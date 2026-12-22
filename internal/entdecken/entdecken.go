@@ -16,13 +16,18 @@ import (
 )
 
 const (
-	// neuPruefenNach: Firmen ohne Karriereseite und die Firmenliste aus OpenStreetMap
-	// werden nach so langer Zeit neu geholt.
-	neuPruefenNach = 30 * 24 * time.Hour
-	// Wie viele Firmen ein Durchgang prüft und wie viele zugleich. Verschiedene
-	// Hosts dürfen parallel laufen, der Client hält pro Host trotzdem 5 Sekunden Abstand.
-	standardProDurchgang = 100
-	standardParallel     = 8
+	// listeNeuNach: die Firmenliste aus OpenStreetMap wird nach so langer Zeit neu geholt.
+	listeNeuNach = 30 * 24 * time.Hour
+	// listeFehlerPause: nach einem Fehler beim Holen der Liste fragen wir so lange nicht mehr.
+	listeFehlerPause = time.Hour
+	// Wie viele Firmen zugleich laufen. Verschiedene Hosts dürfen parallel laufen,
+	// der Client hält pro Host trotzdem 5 Sekunden Abstand.
+	standardParallel = 8
+	// standardPause: so lange wartet die laufende Prüfung, wenn nichts fällig ist.
+	standardPause = 5 * time.Minute
+	// listeRegel zählt hoch, wenn sich ändert, was die Firmenliste enthält (z. B.
+	// die IT-Regel): die Liste wird dann einmal neu geholt.
+	listeRegel = 1
 
 	schluesselStand = "entdeckung_stand"
 )
@@ -31,7 +36,7 @@ const (
 type Speicher interface {
 	EinstellungenLesen(ctx context.Context) (map[string]string, error)
 	EinstellungenSchreiben(ctx context.Context, werte map[string]string) error
-	FirmenErsetzen(ctx context.Context, liste []store.Kandidat, neuPruefenNach time.Duration) error
+	FirmenErsetzen(ctx context.Context, liste []store.Kandidat) error
 	FirmenOffen(ctx context.Context, limit int) ([]store.Kandidat, error)
 	FirmaErgebnis(ctx context.Context, host, ergebnis, karriereseite string) error
 	Quellen(ctx context.Context) ([]model.Quelle, error)
@@ -43,16 +48,20 @@ type Firmenquelle interface {
 	Firmen(ctx context.Context, mitte model.Punkt, radiusKm int) ([]Firma, error)
 }
 
-// Dienst entdeckt Firmen. Pro Aufruf von Lauf wird nur ein Teil geprüft; über
-// mehrere Läufe sind alle dran.
+// Dienst entdeckt Firmen: Aktualisieren holt die Firmenliste, Laufend prüft die
+// Firmen ununterbrochen im Hintergrund. Der Zustand steht in der Datenbank,
+// ein Neustart setzt dort fort, wo die Prüfung stand.
 type Dienst struct {
-	Speicher     Speicher
-	Firmen       Firmenquelle
-	Client       firmen.Holer
-	Log          *slog.Logger
-	ProDurchgang int // Vorgabe 100
-	Parallel     int // Vorgabe 8
-	Jetzt        func() time.Time
+	Speicher Speicher
+	Firmen   Firmenquelle
+	Client   firmen.Holer
+	Log      *slog.Logger
+	Parallel int           // Vorgabe 8
+	Pause    time.Duration // Vorgabe 5 Minuten, wenn nichts fällig ist
+	Jetzt    func() time.Time
+
+	mu          sync.Mutex // schützt die Liste: nie zwei Abfragen zugleich
+	listeSperre time.Time  // vorher nicht erneut versuchen (nach einem Fehler)
 }
 
 // stand merkt sich, für welchen Umkreis die Firmenliste geholt wurde.
@@ -61,26 +70,54 @@ type stand struct {
 	Lon    float64   `json:"lon"`
 	Km     int       `json:"km"`
 	Geholt time.Time `json:"geholt"`
+	Regel  int       `json:"regel"`
 }
 
-// Lauf holt bei Bedarf die Firmenliste und prüft die nächsten Firmen. Er gibt
-// zurück, wie viele neue Quellen angelegt wurden. Fehler einzelner Firmen
-// brechen den Durchgang nicht ab.
-func (d *Dienst) Lauf(ctx context.Context, mitte model.Punkt, radiusKm int) (neueQuellen int, err error) {
-	if d.Jetzt == nil {
-		d.Jetzt = time.Now
+func (d *Dienst) jetzt() time.Time {
+	if d.Jetzt != nil {
+		return d.Jetzt()
 	}
-	if err := d.listeAktualisieren(ctx, mitte, radiusKm); err != nil {
-		return 0, err
+	return time.Now()
+}
+
+// Laufend prüft Firma für Firma, bis ctx endet, unabhängig von den Suchzeiten.
+// ort liefert Mitte und Umkreis aus den Einstellungen (ok=false: noch keine
+// Adresse, nichts zu tun). Ist nichts fällig, wartet die Prüfung die Pause ab.
+func (d *Dienst) Laufend(ctx context.Context, ort func(context.Context) (mitte model.Punkt, radiusKm int, ok bool)) {
+	pause := d.Pause
+	if pause <= 0 {
+		pause = standardPause
 	}
-	limit, parallel := d.ProDurchgang, d.Parallel
-	if limit <= 0 {
-		limit = standardProDurchgang
+	for ctx.Err() == nil {
+		n := 0
+		if mitte, km, ok := ort(ctx); ok {
+			if err := d.Aktualisieren(ctx, mitte, km); err != nil && ctx.Err() == nil {
+				d.Log.Warn("Firmenliste holen fehlgeschlagen", "fehler", err)
+			}
+			var err error
+			if n, err = d.Runde(ctx); err != nil && ctx.Err() == nil {
+				d.Log.Warn("Firmen prüfen fehlgeschlagen", "fehler", err)
+			}
+		}
+		if n == 0 {
+			select {
+			case <-ctx.Done():
+			case <-time.After(pause):
+			}
+		}
 	}
+}
+
+// Runde prüft die nächsten fälligen Firmen (IT zuerst, höchstens vier pro
+// Arbeiter) und gibt zurück, wie viele mit Ergebnis gespeichert sind. Fehler
+// einzelner Firmen brechen die Runde nicht ab. Eine Firma läuft nie zweimal
+// zugleich: die Runde wartet auf alle, bevor die nächste beginnt.
+func (d *Dienst) Runde(ctx context.Context) (int, error) {
+	parallel := d.Parallel
 	if parallel <= 0 {
 		parallel = standardParallel
 	}
-	offen, err := d.Speicher.FirmenOffen(ctx, limit)
+	offen, err := d.Speicher.FirmenOffen(ctx, 4*parallel)
 	if err != nil || len(offen) == 0 {
 		return 0, err
 	}
@@ -97,6 +134,7 @@ func (d *Dienst) Lauf(ctx context.Context, mitte model.Punkt, radiusKm int) (neu
 
 	var mu sync.Mutex
 	var wg sync.WaitGroup
+	gespeichert, neueQuellen := 0, 0
 	sem := make(chan struct{}, parallel)
 	for _, k := range offen {
 		if ctx.Err() != nil {
@@ -132,29 +170,41 @@ func (d *Dienst) Lauf(ctx context.Context, mitte model.Punkt, radiusKm int) (neu
 			}
 			if err := d.Speicher.FirmaErgebnis(ctx, k.Host, ergebnis, seite); err != nil {
 				d.Log.Error("Prüfergebnis speichern", "firma", k.Name, "fehler", err)
+				return
 			}
+			mu.Lock()
+			gespeichert++
+			mu.Unlock()
 		}()
 	}
 	wg.Wait()
-	d.Log.Info("Firmen im Umkreis geprüft", "geprueft", len(offen), "neue_quellen", neueQuellen)
-	return neueQuellen, ctx.Err()
+	d.Log.Info("Firmen im Umkreis geprüft", "geprueft", gespeichert, "neue_quellen", neueQuellen)
+	return gespeichert, ctx.Err()
 }
 
-// listeAktualisieren holt die Firmenliste, wenn sie fehlt, älter als 30 Tage
-// ist oder der Umkreis oder die Mitte (auf einen Kilometer genau) sich geändert hat.
-func (d *Dienst) listeAktualisieren(ctx context.Context, mitte model.Punkt, radiusKm int) error {
+// Aktualisieren holt die Firmenliste, wenn sie fehlt, älter als 30 Tage ist, die
+// Regel sich geändert hat oder der Umkreis oder die Mitte (auf einen Kilometer
+// genau) sich geändert hat. Nach einem Fehler fragt es eine Stunde lang nicht
+// mehr. Aufrufe von mehreren Stellen gleichzeitig sind sicher.
+func (d *Dienst) Aktualisieren(ctx context.Context, mitte model.Punkt, radiusKm int) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
 	roh, err := d.Speicher.EinstellungenLesen(ctx)
 	if err != nil {
 		return err
 	}
 	var alt stand
 	_ = json.Unmarshal([]byte(roh[schluesselStand]), &alt) // leer oder kaputt: neu holen
-	neu := stand{Lat: runden(mitte.Lat), Lon: runden(mitte.Lon), Km: radiusKm, Geholt: d.Jetzt()}
-	if alt.Lat == neu.Lat && alt.Lon == neu.Lon && alt.Km == neu.Km && d.Jetzt().Sub(alt.Geholt) < neuPruefenNach {
+	neu := stand{Lat: runden(mitte.Lat), Lon: runden(mitte.Lon), Km: radiusKm, Geholt: d.jetzt(), Regel: listeRegel}
+	if alt.Lat == neu.Lat && alt.Lon == neu.Lon && alt.Km == neu.Km && alt.Regel == listeRegel && d.jetzt().Sub(alt.Geholt) < listeNeuNach {
+		return nil
+	}
+	if d.jetzt().Before(d.listeSperre) {
 		return nil
 	}
 	liste, err := d.Firmen.Firmen(ctx, mitte, radiusKm)
 	if err != nil {
+		d.listeSperre = d.jetzt().Add(listeFehlerPause)
 		return err
 	}
 	var kandidaten []store.Kandidat
@@ -165,9 +215,13 @@ func (d *Dienst) listeAktualisieren(ctx context.Context, mitte model.Punkt, radi
 			continue
 		}
 		gesehen[h] = true
-		kandidaten = append(kandidaten, store.Kandidat{Host: h, Name: f.Name, Ort: f.Ort, Website: f.Website})
+		k := store.Kandidat{Host: h, Name: f.Name, Ort: f.Ort, Website: f.Website}
+		if f.IT {
+			k.Prioritaet = 1
+		}
+		kandidaten = append(kandidaten, k)
 	}
-	if err := d.Speicher.FirmenErsetzen(ctx, kandidaten, neuPruefenNach); err != nil {
+	if err := d.Speicher.FirmenErsetzen(ctx, kandidaten); err != nil {
 		return err
 	}
 	d.Log.Info("Firmenliste aus OpenStreetMap geholt", "firmen", len(kandidaten), "km", radiusKm)
@@ -205,7 +259,7 @@ func (d *Dienst) pruefen(ctx context.Context, k store.Kandidat) (ergebnis, seite
 }
 
 // alsErgebnis übersetzt eine Sperre oder ein Verbot. Sperren umgehen wir nie:
-// die Firma wird übersprungen und erst nach 30 Tagen wieder versucht.
+// die Firma wird übersprungen und erst nach der langen Frist (store.FristSperre) wieder versucht.
 func alsErgebnis(err error) (string, bool) {
 	switch {
 	case errors.Is(err, crawler.ErrGesperrt):

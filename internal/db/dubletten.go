@@ -1,0 +1,306 @@
+package db
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"sort"
+
+	"github.com/Sorry4Nothing/stellwerk/internal/model"
+)
+
+// markerDubletten steht in schema_migration, wenn die einmalige Zusammenführung gelaufen ist.
+// Sie ist Go statt SQL, weil die Regeln (Rechtsformen, Wortmengen, Adressen bereinigen) in
+// model.Merkmale stehen und in SQL ein zweites Mal gepflegt werden müssten.
+const markerDubletten = "008_dubletten_zusammenfuehren"
+
+// rangStatus sagt, wie weit eine Stelle ist. Ab rangBeworben hat der Mensch bewusst gehandelt.
+var rangStatus = map[string]int{
+	"gefunden": 0, "dossier_bereit": 1, "passt_nicht": 2,
+	"beworben": 3, "antwort": 4, "gespraech": 5, "absage": 6, "zusage": 7,
+}
+
+const rangBeworben = 3
+
+type dublettenJob struct {
+	id     int64
+	rang   int
+	m      model.Merkmale
+	urlKey []string
+}
+
+// dublettenZusammenfuehren füllt die Hilfsschlüssel (firma_key, url_key) nach und fasst Stellen
+// zusammen, die nach den Regeln aus model.Merkmale dieselbe Stelle sind. Alles in einer
+// Transaktion, einmalig. Je Gruppe gewinnt die Stelle, die weiter ist (beworben vor gefunden),
+// dann die ältere; die anderen werden auf sie umgehängt und gelöscht. Es wird nur gegen den
+// Gewinner verglichen (keine Ketten), und zwei Stellen, die beide schon beworben sind, bleiben getrennt.
+func dublettenZusammenfuehren(ctx context.Context, d *sql.DB) error {
+	var schon int
+	if err := d.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migration WHERE name = ?`, markerDubletten).Scan(&schon); err != nil {
+		return err
+	}
+	if schon > 0 {
+		return nil
+	}
+	tx, err := d.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	if err := urlKeysFuellen(ctx, tx); err != nil {
+		return fmt.Errorf("dubletten: %w", err)
+	}
+	vorher, err := zaehlen(ctx, tx)
+	if err != nil {
+		return err
+	}
+	jobs, err := dublettenJobsLaden(ctx, tx)
+	if err != nil {
+		return fmt.Errorf("dubletten: %w", err)
+	}
+	paare := dublettenPaare(jobs)
+	verworfen := 0
+	for _, p := range paare {
+		n, err := stellenZusammenfuehren(ctx, tx, p[0], p[1])
+		if err != nil {
+			return fmt.Errorf("dubletten: Stelle %d in %d: %w", p[1], p[0], err)
+		}
+		verworfen += n
+	}
+	// Nichts darf verloren gehen: Verlauf und Dossiers bleiben vollzählig, Fundorte nur um echte Doppelungen weniger.
+	nachher, err := zaehlen(ctx, tx)
+	if err != nil {
+		return err
+	}
+	if nachher.job != vorher.job-len(paare) || nachher.verlauf != vorher.verlauf ||
+		nachher.dossier != vorher.dossier || nachher.fundort != vorher.fundort-verworfen {
+		return fmt.Errorf("dubletten: Zählung stimmt nicht (vorher %+v, nachher %+v, verworfen %d); nichts übernommen", vorher, nachher, verworfen)
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO schema_migration (name) VALUES (?)`, markerDubletten); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+type zaehlung struct{ job, fundort, verlauf, dossier int }
+
+func zaehlen(ctx context.Context, tx *sql.Tx) (z zaehlung, err error) {
+	err = tx.QueryRowContext(ctx, `SELECT (SELECT COUNT(*) FROM job), (SELECT COUNT(*) FROM fundort),
+		(SELECT COUNT(*) FROM status_verlauf), (SELECT COUNT(*) FROM dossier)`).Scan(&z.job, &z.fundort, &z.verlauf, &z.dossier)
+	return z, err
+}
+
+func urlKeysFuellen(ctx context.Context, tx *sql.Tx) error {
+	rows, err := tx.QueryContext(ctx, `SELECT id, url FROM fundort WHERE url_key = ''`)
+	if err != nil {
+		return err
+	}
+	keys := map[int64]string{}
+	for rows.Next() {
+		var id int64
+		var u string
+		if err := rows.Scan(&id, &u); err != nil {
+			rows.Close()
+			return err
+		}
+		if k := model.AdresseKey(u); k != "" {
+			keys[id] = k
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for id, k := range keys {
+		if _, err := tx.ExecContext(ctx, `UPDATE fundort SET url_key = ? WHERE id = ?`, k, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// dublettenJobsLaden liest alle Stellen, schreibt firma_key und liefert sie nach Stärke sortiert
+// (weiter zuerst, dann älter, dann kleinere id).
+func dublettenJobsLaden(ctx context.Context, tx *sql.Tx) ([]*dublettenJob, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT id, firma, titel, ort, status, firma_key FROM job
+		ORDER BY erstmals_gesehen, id`)
+	if err != nil {
+		return nil, err
+	}
+	var jobs []*dublettenJob
+	alteKeys := map[int64]string{}
+	for rows.Next() {
+		var firma, titel, ort, status, key string
+		j := &dublettenJob{}
+		if err := rows.Scan(&j.id, &firma, &titel, &ort, &status, &key); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		j.rang = rangStatus[status]
+		j.m = model.NeueMerkmale(firma, titel, ort)
+		alteKeys[j.id] = key
+		jobs = append(jobs, j)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for _, j := range jobs {
+		if alteKeys[j.id] != j.m.Firma {
+			if _, err := tx.ExecContext(ctx, `UPDATE job SET firma_key = ? WHERE id = ?`, j.m.Firma, j.id); err != nil {
+				return nil, err
+			}
+		}
+	}
+	byID := map[int64]*dublettenJob{}
+	for _, j := range jobs {
+		byID[j.id] = j
+	}
+	urls, err := tx.QueryContext(ctx, `SELECT DISTINCT job_id, url_key FROM fundort WHERE url_key != ''`)
+	if err != nil {
+		return nil, err
+	}
+	defer urls.Close()
+	for urls.Next() {
+		var id int64
+		var k string
+		if err := urls.Scan(&id, &k); err != nil {
+			return nil, err
+		}
+		if j := byID[id]; j != nil {
+			j.urlKey = append(j.urlKey, k)
+		}
+	}
+	if err := urls.Err(); err != nil {
+		return nil, err
+	}
+	// Stabil nach Rang absteigend; innerhalb gleichen Rangs bleibt «älter zuerst».
+	sort.SliceStable(jobs, func(a, b int) bool { return jobs[a].rang > jobs[b].rang })
+	return jobs, nil
+}
+
+// dublettenPaare liefert (Gewinner, Verlierer) als Stellen-IDs.
+func dublettenPaare(jobs []*dublettenJob) [][2]int64 {
+	byFirma := map[string][]*dublettenJob{}
+	byURL := map[string][]*dublettenJob{}
+	for _, j := range jobs {
+		if j.m.Firma != "" {
+			byFirma[j.m.Firma] = append(byFirma[j.m.Firma], j)
+		}
+		for _, k := range j.urlKey {
+			byURL[k] = append(byURL[k], j)
+		}
+	}
+	weg := map[int64]bool{}
+	var paare [][2]int64
+	for _, h := range jobs {
+		if weg[h.id] {
+			continue
+		}
+		nimm := func(c *dublettenJob, gleich bool) {
+			if !gleich || c == h || weg[c.id] || (h.rang >= rangBeworben && c.rang >= rangBeworben) {
+				return
+			}
+			weg[c.id] = true
+			paare = append(paare, [2]int64{h.id, c.id})
+		}
+		if h.m.Firma != "" {
+			for _, c := range byFirma[h.m.Firma] {
+				nimm(c, h.m.GleicheStelle(c.m))
+			}
+		}
+		for _, k := range h.urlKey {
+			for _, c := range byURL[k] {
+				nimm(c, h.m.GleicheStelleAnGleicherAdresse(c.m))
+			}
+		}
+	}
+	return paare
+}
+
+// stellenZusammenfuehren hängt Fundorte, Verlauf und Dossiers von l an w, füllt leere Felder
+// von w aus l auf und löscht l. Gibt die Zahl der verworfenen Fundorte zurück (gleiche Adresse
+// schon bei w). Statistik-Spalten behält w; nur leere füllt l auf.
+func stellenZusammenfuehren(ctx context.Context, tx *sql.Tx, w, l int64) (verworfen int, err error) {
+	if _, err := tx.ExecContext(ctx, `UPDATE job SET
+		firma = CASE WHEN job.firma = '' THEN l.firma ELSE job.firma END,
+		ort = CASE WHEN job.ort = '' THEN l.ort ELSE job.ort END,
+		ist_vermittler = MAX(job.ist_vermittler, l.ist_vermittler),
+		pensum_min = CASE WHEN job.pensum_min = 0 AND job.pensum_max = 0 THEN l.pensum_min ELSE job.pensum_min END,
+		pensum_max = CASE WHEN job.pensum_min = 0 AND job.pensum_max = 0 THEN l.pensum_max ELSE job.pensum_max END,
+		text = CASE WHEN job.text = '' THEN l.text ELSE job.text END,
+		kontakt = CASE WHEN job.kontakt = '' THEN l.kontakt ELSE job.kontakt END,
+		bewerbungsweg = CASE WHEN job.bewerbungsweg = '' THEN l.bewerbungsweg ELSE job.bewerbungsweg END,
+		erstmals_gesehen = MIN(job.erstmals_gesehen, l.erstmals_gesehen),
+		zuletzt_gesehen = MAX(job.zuletzt_gesehen, l.zuletzt_gesehen),
+		abgelaufen = MIN(job.abgelaufen, l.abgelaufen),
+		vorfilter = CASE WHEN job.vorfilter = '' THEN l.vorfilter ELSE job.vorfilter END,
+		vorfilter_grund = CASE WHEN job.vorfilter = '' THEN l.vorfilter_grund ELSE job.vorfilter_grund END,
+		passt = CASE WHEN job.match IS NULL THEN l.passt ELSE job.passt END,
+		fehlt = CASE WHEN job.match IS NULL THEN l.fehlt ELSE job.fehlt END,
+		match = COALESCE(job.match, l.match),
+		notizen = CASE WHEN l.notizen = '' OR job.notizen = l.notizen THEN job.notizen
+			WHEN job.notizen = '' THEN l.notizen ELSE job.notizen || char(10) || char(10) || l.notizen END,
+		beworben_am = COALESCE(job.beworben_am, l.beworben_am),
+		antwort_am = COALESCE(job.antwort_am, l.antwort_am),
+		gespraech_am = COALESCE(job.gespraech_am, l.gespraech_am),
+		gespraech_ort = CASE WHEN job.gespraech_ort = '' THEN l.gespraech_ort ELSE job.gespraech_ort END,
+		match_bei_bewerbung = COALESCE(job.match_bei_bewerbung, l.match_bei_bewerbung),
+		quelle_art_bei_bewerbung = COALESCE(job.quelle_art_bei_bewerbung, l.quelle_art_bei_bewerbung),
+		quelle_name_bei_bewerbung = COALESCE(job.quelle_name_bei_bewerbung, l.quelle_name_bei_bewerbung)
+		FROM job AS l WHERE job.id = ? AND l.id = ?`, w, l); err != nil {
+		return 0, err
+	}
+	// Fundorte: dieselbe Adresse bei beiden bleibt einmal (mit dem weiteren Zeitraum), der Rest zieht um.
+	if _, err := tx.ExecContext(ctx, `UPDATE fundort SET
+		erstmals_gesehen = MIN(fundort.erstmals_gesehen, x.e), zuletzt_gesehen = MAX(fundort.zuletzt_gesehen, x.z)
+		FROM (SELECT url, erstmals_gesehen AS e, zuletzt_gesehen AS z FROM fundort WHERE job_id = ?) AS x
+		WHERE fundort.job_id = ? AND fundort.url = x.url`, l, w); err != nil {
+		return 0, err
+	}
+	res, err := tx.ExecContext(ctx, `DELETE FROM fundort WHERE job_id = ? AND url IN (SELECT url FROM fundort WHERE job_id = ?)`, l, w)
+	if err != nil {
+		return 0, err
+	}
+	n, _ := res.RowsAffected()
+	verworfen = int(n)
+	if _, err := tx.ExecContext(ctx, `UPDATE fundort SET job_id = ? WHERE job_id = ?`, w, l); err != nil {
+		return 0, err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE status_verlauf SET job_id = ? WHERE job_id = ?`, w, l); err != nil {
+		return 0, err
+	}
+	// Dossiers: die Versionen von l werden hinter die von w gehängt (UNIQUE (job_id, version)).
+	rows, err := tx.QueryContext(ctx, `SELECT id FROM dossier WHERE job_id = ? ORDER BY version`, l)
+	if err != nil {
+		return 0, err
+	}
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+	var version int
+	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(version), 0) FROM dossier WHERE job_id = ?`, w).Scan(&version); err != nil {
+		return 0, err
+	}
+	for _, id := range ids {
+		version++
+		if _, err := tx.ExecContext(ctx, `UPDATE dossier SET job_id = ?, version = ? WHERE id = ?`, w, version, id); err != nil {
+			return 0, err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM job WHERE id = ?`, l); err != nil {
+		return 0, err
+	}
+	return verworfen, nil
+}
