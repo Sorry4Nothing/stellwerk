@@ -24,3 +24,7 @@ coverage.*
 id_rsa*
 id_ed25519*
 secrets.*
+
+# Betrieb
+data/
+config.yaml

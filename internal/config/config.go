@@ -1,0 +1,67 @@
+// Paket config liest die Einstellungen: Umgebungsvariablen für Betrieb und
+// Geheimnisse, config.yaml für Suchbegriffe und Filterregeln.
+package config
+
+import (
+	"fmt"
+	"os"
+
+	"go.yaml.in/yaml/v3"
+)
+
+// Config ist die ganze Konfiguration des Programms.
+type Config struct {
+	Adresse     string // z. B. ":8080"
+	DBPfad      string // Pfad zur SQLite-Datei
+	Token       string // Zugangstoken der API, nur aus der Umgebung
+	DatenOrdner string // Ordner für Dossiers (Word, PDF)
+	Datei       Datei  // Inhalt der config.yaml
+}
+
+// Datei ist der Inhalt von config.yaml: nichts Geheimes, darf ins Repo (als Beispiel).
+type Datei struct {
+	Suche     Suche     `yaml:"suche"`
+	Vorfilter Vorfilter `yaml:"vorfilter"`
+}
+
+// Suche steuert, wonach die Adapter suchen.
+type Suche struct {
+	Begriffe []string `yaml:"begriffe"`
+	Orte     []string `yaml:"orte"`
+}
+
+// Vorfilter sind die groben Regeln, die klar Unpassendes aussortieren.
+type Vorfilter struct {
+	KoTitel    []string `yaml:"ko_titel"`   // Wörter im Titel, die ausschliessen
+	MinPensum  int      `yaml:"min_pensum"` // Prozent; darunter wird aussortiert
+	Regionen   []string `yaml:"regionen"`   // erlaubte Orte; leer = alle
+	Stichworte []string `yaml:"stichworte"` // mindestens eines sollte vorkommen
+}
+
+// Laden liest die Umgebung und, falls vorhanden, die YAML-Datei.
+// Fehlt STELLWERK_CONFIG, bleibt die Dateikonfiguration leer.
+func Laden(env func(string) string) (Config, error) {
+	c := Config{
+		Adresse:     vorgabe(env("STELLWERK_ADDR"), ":8080"),
+		DBPfad:      vorgabe(env("STELLWERK_DB"), "data/stellwerk.db"),
+		Token:       env("STELLWERK_TOKEN"),
+		DatenOrdner: vorgabe(env("STELLWERK_DATEN"), "data/dossiers"),
+	}
+	if pfad := env("STELLWERK_CONFIG"); pfad != "" {
+		roh, err := os.ReadFile(pfad)
+		if err != nil {
+			return c, fmt.Errorf("config lesen: %w", err)
+		}
+		if err := yaml.Unmarshal(roh, &c.Datei); err != nil {
+			return c, fmt.Errorf("config parsen: %w", err)
+		}
+	}
+	return c, nil
+}
+
+func vorgabe(wert, standard string) string {
+	if wert == "" {
+		return standard
+	}
+	return wert
+}
