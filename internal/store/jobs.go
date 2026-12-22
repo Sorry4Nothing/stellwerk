@@ -47,6 +47,8 @@ func scanJob(s scanner) (model.Job, error) {
 
 // StelleSpeichern legt eine Stelle an oder ergänzt sie. Dieselbe Stelle aus
 // einer zweiten Quelle wird kein zweiter Eintrag, sondern ein weiterer Fundort.
+// Als dieselbe gilt sie bei gleichem Schlüssel, gleicher Fund-Adresse oder gleicher
+// Firma mit ähnlichem Titel (siehe bekannteStelle).
 // neu ist true, wenn die Stelle bisher unbekannt war.
 func (s *Store) StelleSpeichern(ctx context.Context, n model.NeueStelle) (job model.Job, neu bool, err error) {
 	if strings.TrimSpace(n.Titel) == "" {
@@ -61,15 +63,17 @@ func (s *Store) StelleSpeichern(ctx context.Context, n model.NeueStelle) (job mo
 	}
 	defer tx.Rollback()
 
-	var id int64
-	err = tx.QueryRowContext(ctx, `SELECT id FROM job WHERE dedupe_key = ?`, key).Scan(&id)
+	id, bekannt, err := bekannteStelle(ctx, tx, n, key)
+	if err != nil {
+		return job, false, err
+	}
 	switch {
-	case errors.Is(err, sql.ErrNoRows):
+	case !bekannt:
 		neu = true
-		res, err := tx.ExecContext(ctx, `INSERT INTO job (dedupe_key, titel, firma, ist_vermittler, ort,
+		res, err := tx.ExecContext(ctx, `INSERT INTO job (dedupe_key, firma_key, titel, firma, ist_vermittler, ort,
 			pensum_min, pensum_max, text, kontakt, bewerbungsweg, erstmals_gesehen, zuletzt_gesehen)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			key, n.Titel, n.Firma, boolInt(n.IstVermittler), n.Ort, n.PensumMin, n.PensumMax,
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			key, model.FirmaKey(n.Firma, n.Ort), n.Titel, n.Firma, boolInt(n.IstVermittler), n.Ort, n.PensumMin, n.PensumMax,
 			n.Text, n.Kontakt, n.Bewerbungsweg, jetzt, jetzt)
 		if err != nil {
 			return job, false, err
@@ -79,8 +83,6 @@ func (s *Store) StelleSpeichern(ctx context.Context, n model.NeueStelle) (job mo
 			VALUES (?, '', ?, ?, 'Stelle gefunden')`, id, model.StatusGefunden, jetzt); err != nil {
 			return job, false, err
 		}
-	case err != nil:
-		return job, false, err
 	default:
 		// Bekannte Stelle: zuletzt gesehen nachführen, wieder als offen markieren,
 		// leere Felder aus dem neuen Fund auffüllen.
@@ -98,10 +100,24 @@ func (s *Store) StelleSpeichern(ctx context.Context, n model.NeueStelle) (job mo
 		if n.QuelleID != 0 {
 			quelle = n.QuelleID
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO fundort (job_id, quelle_id, url, erstmals_gesehen, zuletzt_gesehen)
-			VALUES (?, ?, ?, ?, ?)
-			ON CONFLICT (job_id, url) DO UPDATE SET zuletzt_gesehen = excluded.zuletzt_gesehen`,
-			id, quelle, n.URL, jetzt, jetzt); err != nil {
+		urlKey := model.AdresseKey(n.URL)
+		// Dieselbe Adresse mit anderem Tracking-Anhang ist kein zweiter Fundort.
+		var fundortID int64
+		if urlKey != "" {
+			err = tx.QueryRowContext(ctx, `SELECT id FROM fundort WHERE job_id = ? AND url_key = ? ORDER BY id LIMIT 1`, id, urlKey).Scan(&fundortID)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return job, false, err
+			}
+		}
+		if fundortID != 0 {
+			_, err = tx.ExecContext(ctx, `UPDATE fundort SET zuletzt_gesehen = ? WHERE id = ?`, jetzt, fundortID)
+		} else {
+			_, err = tx.ExecContext(ctx, `INSERT INTO fundort (job_id, quelle_id, url, url_key, erstmals_gesehen, zuletzt_gesehen)
+				VALUES (?, ?, ?, ?, ?, ?)
+				ON CONFLICT (job_id, url) DO UPDATE SET zuletzt_gesehen = excluded.zuletzt_gesehen`,
+				id, quelle, n.URL, urlKey, jetzt, jetzt)
+		}
+		if err != nil {
 			return job, false, err
 		}
 	}
