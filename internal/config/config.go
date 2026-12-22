@@ -22,6 +22,7 @@ type Config struct {
 	DatenOrdner    string // Ordner für Dossiers (Word, PDF)
 	FirmenPfad     string // Liste der Firmen mit Karriereseiten (firmen.yaml, persönlich), optional
 	Zeitzone       string // Zeitzone der Suchzeiten
+	BackupOrdner   string // Ordner für die täglichen Sicherungen der Datenbank
 	ProfilPfad     string // Suchprofil (Markdown, persönlich, ausserhalb von Git), optional
 	StammdatenPfad string // Stammdaten (Markdown, persönlich), optional
 	Datei          Datei  // Inhalt der config.yaml
@@ -64,6 +65,7 @@ func Laden(env func(string) string) (Config, error) {
 		DatenOrdner:    vorgabe(env("STELLWERK_DATEN"), "data/dossiers"),
 		FirmenPfad:     env("STELLWERK_FIRMEN"),
 		Zeitzone:       vorgabe(env("STELLWERK_TZ"), "Europe/Zurich"),
+		BackupOrdner:   vorgabe(env("STELLWERK_BACKUP"), "data/backup"),
 		ProfilPfad:     env("STELLWERK_PROFIL"),
 		StammdatenPfad: env("STELLWERK_STAMMDATEN"),
 	}

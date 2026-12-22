@@ -1,0 +1,29 @@
+# Start: Kopie von .env.example als .env anlegen, Werte eintragen, dann `docker compose up -d`.
+# Persönliche Dateien (Profil, Stammdaten, Vorlage, Firmenliste) liegen im Ordner ./data
+# und ./daten auf dem Server und gehören nie ins Git.
+services:
+  stellwerk:
+    build: .
+    image: stellwerk:latest
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      # Pfade innerhalb des Containers
+      STELLWERK_CONFIG: /data/config.yaml
+      STELLWERK_FIRMEN: /data/firmen.yaml
+      STELLWERK_PROFIL: /daten/_Profil.md
+      STELLWERK_STAMMDATEN: /daten/_Stammdaten.md
+      # Für den MCP-Server: API-Port mit Token (STELLWERK_TOKEN in .env, mindestens 16 Zeichen).
+      # Wird nur im Docker-Netz erreichbar gemacht, nicht unter ports veröffentlichen.
+      # STELLWERK_API_ADRESSE: ":8081"
+    ports:
+      - "${STELLWERK_PORT:-8080}:8080"
+    volumes:
+      - ./data:/data
+      - ./daten:/daten:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true

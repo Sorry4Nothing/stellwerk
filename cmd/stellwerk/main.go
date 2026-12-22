@@ -14,6 +14,7 @@ import (
 	_ "time/tzdata" // Zeitzonen-Daten einbetten, damit Europe/Zurich auch im schlanken Container gefunden wird
 
 	"github.com/Sorry4Nothing/stellwerk/internal/api"
+	"github.com/Sorry4Nothing/stellwerk/internal/backup"
 	"github.com/Sorry4Nothing/stellwerk/internal/config"
 	"github.com/Sorry4Nothing/stellwerk/internal/crawler"
 	"github.com/Sorry4Nothing/stellwerk/internal/crawler/firmen"
@@ -31,7 +32,9 @@ import (
 func main() {
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	var err error
-	if len(os.Args) == 3 && os.Args[1] == "import" {
+	if len(os.Args) == 2 && os.Args[1] == "healthcheck" {
+		err = healthcheck() // für den Docker-Healthcheck: das Image hat kein curl
+	} else if len(os.Args) == 3 && os.Args[1] == "import" {
 		err = importieren(log, os.Args[2]) // stellwerk import <datei>: Stellenliste einlesen
 	} else {
 		err = run(log)
@@ -80,6 +83,7 @@ func run(log *slog.Logger) error {
 		return fmt.Errorf("Zeitzone %q: %w", cfg.Zeitzone, err)
 	}
 	go lauf.Planen(ctx, zeiten, zone)
+	go backup.Taeglich(ctx, d, cfg.BackupOrdner, 14, zone, log)
 
 	deps := api.Deps{
 		Store:          st,
@@ -100,7 +104,7 @@ func run(log *slog.Logger) error {
 		return err
 	}
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /health", server.Health)
+	mux.HandleFunc("GET /health", server.Health(d.PingContext))
 	mux.Handle("/api/", dashAPI)
 	mux.Handle("/", web.Handler())
 	srvs := []*http.Server{server.Neu(cfg.Adresse, mux)}
@@ -188,5 +192,26 @@ func importieren(log *slog.Logger, datei string) error {
 		return err
 	}
 	log.Info("Import fertig", "neu", erg.Neu, "schon_vorhanden", erg.Bekannt, "uebersprungen", len(fehler))
+	return nil
+}
+
+// healthcheck fragt den eigenen /health ab und beendet sich mit Fehler, wenn er nicht ok antwortet.
+func healthcheck() error {
+	adresse := os.Getenv("STELLWERK_ADDR")
+	if adresse == "" {
+		adresse = ":8080"
+	}
+	if adresse[0] == ':' {
+		adresse = "127.0.0.1" + adresse
+	}
+	c := http.Client{Timeout: 3 * time.Second}
+	resp, err := c.Get("http://" + adresse + "/health")
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("health: HTTP %d", resp.StatusCode)
+	}
 	return nil
 }
