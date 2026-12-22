@@ -93,15 +93,23 @@ func run(log *slog.Logger) error {
 	}
 	client := lauf.Client
 	entdecker := &entdecken.Dienst{Speicher: st, Firmen: &entdecken.Overpass{}, Client: client, Log: log}
-	lauf.Entdecken = func(ctx context.Context) {
+	// Mitte und Umkreis aus den Einstellungen; ohne Adresse und Umkreis gibt es nichts zu entdecken.
+	ort := func(ctx context.Context) (model.Punkt, int, bool) {
 		e, err := einst.Lesen(ctx)
 		if err != nil || e.Zuhause == nil || e.UmkreisKm <= 0 {
-			return // ohne Adresse und Umkreis gibt es nichts zu entdecken
+			return model.Punkt{}, 0, false
 		}
-		if _, err := entdecker.Lauf(ctx, *e.Zuhause, e.UmkreisKm); err != nil && ctx.Err() == nil {
-			log.Warn("Firmen entdecken fehlgeschlagen", "fehler", err)
+		return *e.Zuhause, e.UmkreisKm, true
+	}
+	// Der Suchlauf stösst nur die Firmenliste an; geprüft wird laufend im Hintergrund.
+	lauf.Entdecken = func(ctx context.Context) {
+		if mitte, km, ok := ort(ctx); ok {
+			if err := entdecker.Aktualisieren(ctx, mitte, km); err != nil && ctx.Err() == nil {
+				log.Warn("Firmenliste holen fehlgeschlagen", "fehler", err)
+			}
 		}
 	}
+	go entdecker.Laufend(ctx, ort)
 	if _, err := runner.UhrzeitenLesen(cfg.Datei.Lauf.Zeiten); err != nil {
 		return err
 	}

@@ -26,7 +26,7 @@ type Runner struct {
 	Suche      config.Suche                       // Vorgabe aus config.yaml
 	SucheLesen func(context.Context) config.Suche // optional: aktuelle Suchbegriffe aus den Einstellungen, bei jedem Lauf neu
 	Vorfilter  func(model.Job) (ergebnis, grund string)
-	Entdecken  func(context.Context) // optional: sucht Firmen im Umkreis und legt Quellen an; läuft vor jedem Durchgang über alle Quellen
+	Entdecken  func(context.Context) // optional: holt bei Bedarf die Firmenliste im Umkreis; läuft vor jedem Durchgang über alle Quellen (die Prüfung der Firmen läuft getrennt im Hintergrund)
 	Log        *slog.Logger
 
 	mu     sync.Mutex
