@@ -193,6 +193,70 @@ paths:
         "200": {description: Kennzahlen, content: {application/json: {schema: {$ref: "#/components/schemas/Statistik"}}}}
         "400": {$ref: "#/components/responses/Fehler"}
 
+  /profile/structured:
+    get:
+      summary: Strukturiertes Profil (Kenntnisse, Erfahrung, Angaben), dazu offene Unterschiede aus dem neuesten Lebenslauf
+      description: Daraus lesen Match und Dossier. Persönliche Daten. Version 0 heisst, es wurde noch nichts gespeichert.
+      operationId: profilStand
+      responses:
+        "200": {description: Stand, content: {application/json: {schema: {$ref: "#/components/schemas/ProfilStand"}}}}
+    put:
+      summary: Profil ersetzen (neue Version, frühere bleiben)
+      operationId: profilSpeichern
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/Profil"}}}
+      responses:
+        "200": {description: Neuer Stand, content: {application/json: {schema: {$ref: "#/components/schemas/ProfilStand"}}}}
+        "400": {$ref: "#/components/responses/Fehler"}
+        "422": {description: "Profil ungültig (Länge, Stufe, doppelte Kenntnis, E-Mail)", content: {application/json: {schema: {$ref: "#/components/schemas/Fehler"}}}}
+  /profile/upload:
+    post:
+      summary: Lebenslauf hochladen
+      description: |
+        Eine Datei im Feld `datei` (multipart/form-data): .pdf, .docx, .md oder .txt, höchstens 2 MB.
+        Der Typ wird am Inhalt geprüft, der Dateiname nie übernommen. Das Profil ändert sich dabei nicht:
+        die Antwort enthält die Unterschiede zum Übernehmen (`unterschiede`, `upload_id`).
+      operationId: lebenslaufHochladen
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: {type: object, required: [datei], properties: {datei: {type: string, format: binary}}}
+      responses:
+        "200": {description: Stand mit Unterschieden, content: {application/json: {schema: {$ref: "#/components/schemas/ProfilStand"}}}}
+        "400": {$ref: "#/components/responses/Fehler"}
+        "413": {description: Datei grösser als 2 MB, content: {application/json: {schema: {$ref: "#/components/schemas/Fehler"}}}}
+        "415": {description: Dateityp nicht erlaubt, content: {application/json: {schema: {$ref: "#/components/schemas/Fehler"}}}}
+        "422": {description: Datei nicht lesbar oder nichts erkannt, content: {application/json: {schema: {$ref: "#/components/schemas/Fehler"}}}}
+        "429": {$ref: "#/components/responses/Fehler"}
+        "501": {$ref: "#/components/responses/Fehler"}
+  /profile/apply:
+    post:
+      summary: Unterschiede aus dem neuesten Lebenslauf übernehmen
+      description: Leere `ids` heissen «nichts übernehmen»; die Entscheidung ist danach abgeschlossen.
+      operationId: lebenslaufUebernehmen
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/UebernehmenEingabe"}}}
+      responses:
+        "200": {description: Neuer Stand, content: {application/json: {schema: {$ref: "#/components/schemas/ProfilStand"}}}}
+        "400": {$ref: "#/components/responses/Fehler"}
+        "409": {description: Der Lebenslauf ist nicht mehr aktuell, content: {application/json: {schema: {$ref: "#/components/schemas/Fehler"}}}}
+        "422": {$ref: "#/components/responses/Fehler"}
+  /profile/cv:
+    get:
+      summary: Neuesten hochgeladenen Lebenslauf herunterladen
+      operationId: lebenslaufDatei
+      responses:
+        "200":
+          description: Die Datei als Download (fester Dateiname «Lebenslauf.<typ>»)
+          content:
+            application/pdf: {schema: {type: string, format: binary}}
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document: {schema: {type: string, format: binary}}
+            text/plain: {schema: {type: string}}
+        "404": {$ref: "#/components/responses/Fehler"}
+
 components:
   securitySchemes:
     bearer: {type: http, scheme: bearer}
@@ -441,3 +505,65 @@ components:
               job_id: {type: integer, format: int64}
               firma: {type: string}
               datum: {type: string, format: date, nullable: true}
+    Kenntnis:
+      type: object
+      additionalProperties: false
+      required: [name, stufe]
+      properties:
+        name: {type: string, maxLength: 60}
+        stufe: {type: string, enum: [alltag, gut, grundlagen], description: "Im Alltag, Gut, Grundlagen"}
+    Station:
+      type: object
+      additionalProperties: false
+      properties:
+        zeitraum: {type: string, maxLength: 40, example: "2021–2025"}
+        aufgabe: {type: string, maxLength: 200}
+        betrieb: {type: string, maxLength: 500, description: "Betrieb, Ort, kurze Beschreibung"}
+    Angaben:
+      type: object
+      additionalProperties: false
+      properties:
+        email: {type: string, maxLength: 200}
+        telefon: {type: string, maxLength: 200}
+        wohnort: {type: string, maxLength: 200}
+        sprachen: {type: string, maxLength: 200}
+        ausweis: {type: string, maxLength: 200}
+        verfuegbar_ab: {type: string, maxLength: 200}
+        pensum: {type: string, maxLength: 200}
+    Profil:
+      type: object
+      additionalProperties: false
+      properties:
+        name: {type: string, maxLength: 200}
+        titel: {type: string, maxLength: 200, description: Berufsbezeichnung}
+        kenntnisse: {type: array, maxItems: 200, items: {$ref: "#/components/schemas/Kenntnis"}}
+        erfahrung: {type: array, maxItems: 60, items: {$ref: "#/components/schemas/Station"}}
+        angaben: {$ref: "#/components/schemas/Angaben"}
+    Unterschied:
+      type: object
+      properties:
+        id: {type: string, example: "k:go"}
+        art: {type: string, enum: [kenntnis, stufe, erfahrung, angabe]}
+        text: {type: string, example: "Next.js: neu «Im Alltag»"}
+    Lebenslauf:
+      type: object
+      properties:
+        typ: {type: string, enum: [pdf, docx, md, txt]}
+        groesse: {type: integer, description: Bytes}
+        hochgeladen: {type: string, format: date-time}
+    ProfilStand:
+      type: object
+      properties:
+        profil: {$ref: "#/components/schemas/Profil"}
+        version: {type: integer, format: int64, description: "0 = noch nichts gespeichert"}
+        aktualisiert: {type: string, format: date-time, nullable: true}
+        lebenslauf: {allOf: [{$ref: "#/components/schemas/Lebenslauf"}], nullable: true}
+        upload_id: {type: integer, format: int64, description: "0 = keine offene Entscheidung"}
+        unterschiede: {type: array, items: {$ref: "#/components/schemas/Unterschied"}, description: "Nur Hinzufügen und Ändern, nie Löschen"}
+    UebernehmenEingabe:
+      type: object
+      additionalProperties: false
+      required: [upload_id, ids]
+      properties:
+        upload_id: {type: integer, format: int64, minimum: 1}
+        ids: {type: array, maxItems: 1000, items: {type: string}}

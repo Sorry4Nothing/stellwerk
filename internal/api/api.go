@@ -44,8 +44,10 @@ type Deps struct {
 	Vorfilter       func(model.Job) (ergebnis, grund string)
 	Laeufe          Laufstarter
 	Dossier         DossierDienst
-	ProfilPfad      string // Datei mit dem Suchprofil (Markdown), optional
-	StammdatenPfad  string // Datei mit den Stammdaten (Markdown), optional
+	ProfilPfad      string    // Datei mit dem Suchprofil (Markdown), optional
+	StammdatenPfad  string    // Datei mit den Stammdaten (Markdown), optional
+	DatenOrdner     string    // Ablage für Dossiers und Lebensläufe (STELLWERK_DATEN), optional
+	Textleser       Textleser // liest Text aus Lebensläufen; nil = Standard (siehe profilupload.go)
 	Jetzt           func() time.Time
 	MaxFehlversuche int // je IP und Minute, bevor 429 kommt; 0 = 10
 }
@@ -119,6 +121,11 @@ func (a *API) routen() http.Handler {
 	mux.HandleFunc("GET /api/v1/profile", a.profil)
 	mux.HandleFunc("GET /api/v1/stammdaten", a.stammdaten)
 	mux.HandleFunc("GET /api/v1/stats", a.statistik)
+	mux.HandleFunc("GET /api/v1/profile/structured", a.profilStand)
+	mux.HandleFunc("PUT /api/v1/profile/structured", a.profilSpeichern)
+	mux.HandleFunc("POST /api/v1/profile/upload", a.lebenslaufHochladen)
+	mux.HandleFunc("POST /api/v1/profile/apply", a.lebenslaufUebernehmen)
+	mux.HandleFunc("GET /api/v1/profile/cv", a.lebenslaufDatei)
 	// Alles andere unter /api/ ist ein sauberes 404 im selben JSON-Format.
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { fehler(w, http.StatusNotFound, "Route unbekannt") })
 

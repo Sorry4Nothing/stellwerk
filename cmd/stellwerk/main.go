@@ -94,6 +94,7 @@ func run(log *slog.Logger) error {
 		Laeufe:         lauf,
 		Dossier:        dossier.Neu(st, cfg.DatenOrdner),
 		ProfilPfad:     cfg.ProfilPfad,
+		DatenOrdner:    cfg.DatenOrdner,
 		StammdatenPfad: cfg.StammdatenPfad,
 	}
 
