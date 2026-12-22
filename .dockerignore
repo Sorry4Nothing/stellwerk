@@ -12,3 +12,4 @@ web/dist
 *.db
 *.docx
 *.pdf
+zugang.env
