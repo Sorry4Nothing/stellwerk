@@ -17,7 +17,7 @@ const MonatsZiel = 8
 // MinBewerbungen: darunter sagen die Quoten noch wenig.
 const MinBewerbungen = 10
 
-// ErrZeitraum kommt bei einem Zeitraum, der nicht 30, 90 oder alle ist.
+// ErrZeitraum kommt bei einem Zeitraum, der nicht monat, 30, 90 oder alle ist.
 var ErrZeitraum = errors.New("ungültiger Zeitraum")
 
 // Zeiträume der Statistik.
@@ -25,7 +25,26 @@ const (
 	Zeitraum30   = "30"
 	Zeitraum90   = "90"
 	ZeitraumAlle = "alle"
+	// ZeitraumMonat: seit dem Ersten des laufenden Monats (Schweizer Zeit).
+	ZeitraumMonat = "monat"
 )
+
+// ZeitraumGueltig sagt, ob z ein bekannter Zeitraum ist.
+func ZeitraumGueltig(z string) bool {
+	_, ok := ZeitraumTage(z)
+	return ok || z == ZeitraumMonat
+}
+
+// zeitraumBeginn ist der Anfang des Zeitraums. Die Nullzeit heisst «alles».
+func zeitraumBeginn(z string, jetzt time.Time, loc *time.Location) time.Time {
+	if z == ZeitraumMonat {
+		return monatsStart(jetzt, loc)
+	}
+	if tage, _ := ZeitraumTage(z); tage > 0 {
+		return jetzt.Add(-time.Duration(tage) * 24 * time.Hour)
+	}
+	return time.Time{}
+}
 
 // ZeitraumTage übersetzt den Zeitraum in Tage (0 = alles). ok ist false bei
 // jedem anderen Wert: der Client darf nichts anderes einschleusen.
@@ -253,7 +272,7 @@ func quellenName(z BewerbungsZeile) string {
 // Uhr (jetzt) und die Zeitzone kommen als Parameter. Gefunden und Dossiers
 // füllt der Aufrufer (sie stehen nicht in den Bewerbungszeilen).
 func StatistikBerechnen(zeilen []BewerbungsZeile, jetzt time.Time, zeitraum string, loc *time.Location) Statistik {
-	tage, _ := ZeitraumTage(zeitraum)
+	beginn := zeitraumBeginn(zeitraum, jetzt, loc)
 	st := Statistik{
 		Zeitraum: zeitraum, MinBewerbungen: MinBewerbungen,
 		NachMatch: []Gruppe{}, NachQuelle: []Gruppe{}, ProWoche: []Zaehler{}, ProMonat: []Zaehler{},
@@ -271,7 +290,7 @@ func StatistikBerechnen(zeilen []BewerbungsZeile, jetzt time.Time, zeitraum stri
 		if b.beworben.In(loc).Format("2006-01") == st.Monat.Monat {
 			st.Monat.Anzahl++
 		}
-		if tage > 0 && b.beworben.Before(jetzt.Add(-time.Duration(tage)*24*time.Hour)) {
+		if !beginn.IsZero() && b.beworben.Before(beginn) {
 			continue
 		}
 		drin = append(drin, b)
@@ -366,22 +385,26 @@ func StatistikBerechnen(zeilen []BewerbungsZeile, jetzt time.Time, zeitraum stri
 		return *a > *b
 	})
 
-	st.ProWoche, st.ProMonat = zeitreihen(alle, jetzt, tage, loc)
+	st.ProWoche, st.ProMonat = zeitreihen(alle, jetzt, zeitraum, loc)
 	return st
 }
 
-// zeitreihen zählt je Woche (6 Wochen decken 30 Tage ab, sonst 14) und je Monat
+// zeitreihen zählt je Woche (der Monat zeigt seine Wochen, 30 Tage 6, sonst 14) und je Monat
 // (höchstens 12, nur ab dem ersten Monat mit einer Bewerbung), leere Zeiträume mit 0.
 // Es zählt jede Bewerbung der gezeigten Wochen, auch wenn der Zeitraum mitten
 // in einer Woche beginnt: ein Balken zeigt nie weniger, als wirklich war.
-func zeitreihen(drin []bewerbung, jetzt time.Time, tage int, loc *time.Location) (wochen, monate []Zaehler) {
+func zeitreihen(drin []bewerbung, jetzt time.Time, zeitraum string, loc *time.Location) (wochen, monate []Zaehler) {
 	wochen, monate = []Zaehler{}, []Zaehler{}
 	if len(drin) == 0 {
 		return
 	}
 	nWochen := 14
-	if tage == 30 {
+	switch zeitraum {
+	case Zeitraum30:
 		nWochen = 6
+	case ZeitraumMonat:
+		// vom Montag der Woche mit dem Ersten bis zur laufenden Woche
+		nWochen = int(wochenStart(jetzt, loc).Sub(wochenStart(monatsStart(jetzt, loc), loc)).Hours()/(24*7)+0.5) + 1
 	}
 	proWoche, proMonat := map[string]int{}, map[string]int{}
 	erster := monatsStart(drin[0].beworben, loc)
@@ -411,8 +434,7 @@ func zeitreihen(drin []bewerbung, jetzt time.Time, tage int, loc *time.Location)
 // Statistik liest die Bewerbungen und rechnet die Statistik. zeitraum muss
 // gültig sein (siehe ZeitraumTage).
 func (s *Store) Statistik(ctx context.Context, zeitraum string, jetzt time.Time) (Statistik, error) {
-	tage, ok := ZeitraumTage(zeitraum)
-	if !ok {
+	if !ZeitraumGueltig(zeitraum) {
 		return Statistik{}, ErrZeitraum
 	}
 	// Eine Stelle gilt als abgeschickt, sobald ein Bewerbungsdatum oder ein späterer Schritt im Verlauf steht.
@@ -465,8 +487,8 @@ func (s *Store) Statistik(ctx context.Context, zeitraum string, jetzt time.Time)
 	st := StatistikBerechnen(zeilen, jetzt, zeitraum, zuerich)
 	// Leerer Text ist kleiner als jede Zeit: «alles».
 	seit := ""
-	if tage > 0 {
-		seit = zeitText(jetzt.Add(-time.Duration(tage) * 24 * time.Hour))
+	if beginn := zeitraumBeginn(zeitraum, jetzt, zuerich); !beginn.IsZero() {
+		seit = zeitText(beginn)
 	}
 	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM job WHERE erstmals_gesehen >= ?`, seit).Scan(&st.Gefunden); err != nil {
 		return Statistik{}, err

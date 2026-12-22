@@ -18,7 +18,7 @@ function Zeile({ name, sub, q, ton, extra }: { name: ReactNode; sub: string; q: 
         {name}
         <span className="st-leise">{sub}</span>
       </div>
-      <Balken breite={balkenBreite(q)} ton={ton} />
+      <Balken breite={balkenBreite(q)} ton={ton} dick />
       <span className="st-prozent">{prozentText(q)}</span>
     </li>
   );

@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
-import { jobsListe, laufStarten, useApi, type Job } from '../../api';
+import { jobsListe, laufStarten, useApi, useNeueStellen, type Job } from '../../api';
 import {
   Auswahl,
   Button,
@@ -8,6 +8,7 @@ import {
   Haken,
   LeerZustand,
   MatchAnzeige,
+  NeueStellenHinweis,
   Skeleton,
   StatusChip,
   SuchFeld,
@@ -34,6 +35,10 @@ import './stellen.css';
 
 /** So viele Stellen holt die Liste auf einmal (Obergrenze der API). */
 const LIMIT = 500;
+/** Wie oft die Liste still nachlädt; neue Stellen werden nur gemeldet, nicht eingefügt. */
+const NACHLADEN_MS = 60_000;
+/** Kurz nach «Jetzt suchen» schauen wir einmal früher nach. */
+const NACH_SUCHE_MS = 5000;
 
 const STATUS_OPTIONEN: readonly { wert: StatusFilter; label: string }[] = [
   { wert: 'offen', label: 'Noch nicht beworben' },
@@ -71,18 +76,28 @@ const SORT_OPTIONEN: readonly { wert: Sortierung; label: string }[] = [
   { wert: 'titel', label: 'Titel A bis Z' },
 ];
 
+/** Wie viele der selteneren Filter (Firma, Vermittler, Pensum, Aussortierte, Abgelaufene) gesetzt sind. */
+const weitereAktiv = (f: Filter) =>
+  [f.firma !== '', f.vermittler !== 'alle', f.pensum !== 'alle', f.aussortierte, f.abgelaufene].filter(Boolean).length;
+
 export default function StellenSeite() {
   useSeitentitel('Stellen');
-  const stand = useApi((signal) => jobsListe({ limit: LIMIT, sortierung: 'neu' }, { signal }));
+  const stand = useApi((signal) => jobsListe({ limit: LIMIT, sortierung: 'neu' }, { signal }), [], { intervallMs: NACHLADEN_MS });
   const [params, setParams] = useSearchParams();
   const filter = useMemo(() => filterAusAdresse(params), [params]);
   const { zeige } = useToast();
+  const weitereId = useId();
+  // Die selteneren Filter sind eingeklappt, damit die Liste früh beginnt. Wer sie schon benutzt, sieht sie offen.
+  const [weitere, setWeitere] = useState(() => weitereAktiv(filter) > 0);
   const [sucheLaeuft, setSucheLaeuft] = useState(false);
   const [sucheFehler, setSucheFehler] = useState('');
+  const nachlader = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(nachlader.current), []);
 
-  const alle = stand.zustand === 'fertig' ? stand.daten : undefined;
-  const treffer = useMemo(() => (alle ? filtern(alle, filter) : []), [alle, filter]);
-  const firmenListe = useMemo(() => (alle ? firmen(alle) : []), [alle]);
+  const geladen = stand.zustand === 'fertig' ? stand.daten : undefined;
+  const { bekannte: alle, neu, zeigen: neueZeigen } = useNeueStellen(geladen);
+  const treffer = useMemo(() => (geladen ? filtern(alle, filter) : []), [geladen, alle, filter]);
+  const firmenListe = useMemo(() => (geladen ? firmen(alle) : []), [geladen, alle]);
 
   const aendern = (teil: Partial<Filter>) => setParams(filterInAdresse({ ...filter, ...teil }), { replace: true });
   const zuruecksetzen = () => setParams(new URLSearchParams(), { replace: true });
@@ -94,6 +109,8 @@ export default function StellenSeite() {
     try {
       await laufStarten();
       zeige({ text: 'Die Suche läuft. Neue Stellen erscheinen hier, sobald sie gefunden sind.' });
+      clearTimeout(nachlader.current);
+      nachlader.current = setTimeout(stand.neuLaden, NACH_SUCHE_MS);
     } catch (e) {
       setSucheFehler(fehlerMeldung(e));
     } finally {
@@ -111,7 +128,8 @@ export default function StellenSeite() {
       {stand.zustand === 'fehler' && (
         <FehlerZustand titel="Stellen nicht geladen" fehler={stand.fehler} onNochmals={stand.neuLaden} ganzeSeite />
       )}
-      {alle && alle.length === 0 && (
+      {geladen && <NeueStellenHinweis anzahl={neu.length} onZeigen={neueZeigen} />}
+      {geladen && alle.length === 0 && neu.length === 0 && (
         <LeerZustand
           titel="Noch keine Stelle gefunden"
           text="Die Suche läuft automatisch zu festen Zeiten. Sobald eine Quelle Stellen findet, erscheinen sie hier."
@@ -129,43 +147,51 @@ export default function StellenSeite() {
           }
         />
       )}
-      {alle && alle.length > 0 && (
+      {geladen && alle.length > 0 && (
         <>
           <form className="stellen-filter karte" role="search" aria-label="Stellen filtern" onSubmit={(e) => e.preventDefault()}>
-            <SuchFeld
-              label="Suche"
-              placeholder="Titel, Firma, Ort oder Inserat"
-              value={filter.suche}
-              onChange={(suche) => aendern({ suche })}
-              autoComplete="off"
-            />
-            <Auswahl label="Status" wert={filter.status} optionen={STATUS_OPTIONEN} onChange={(status) => aendern({ status })} />
-            <Auswahl label="Match" wert={filter.match} optionen={MATCH_OPTIONEN} onChange={(match) => aendern({ match })} />
-            <Auswahl
-              label="Firma"
-              wert={filter.firma}
-              optionen={[{ wert: '', label: 'Alle' }, ...firmenListe.map((f) => ({ wert: f, label: f }))]}
-              onChange={(firma) => aendern({ firma })}
-            />
-            <Auswahl label="Vermittler" wert={filter.vermittler} optionen={VERMITTLER_OPTIONEN} onChange={(vermittler) => aendern({ vermittler })} />
-            <Auswahl label="Pensum" wert={filter.pensum} optionen={PENSUM_OPTIONEN} onChange={(pensum) => aendern({ pensum })} />
-            <Auswahl label="Sortieren nach" wert={filter.sortierung} optionen={SORT_OPTIONEN} onChange={(sortierung) => aendern({ sortierung })} />
-            <div className="stellen-haken-gruppe">
-              <Haken checked={filter.aussortierte} onChange={(aussortierte) => aendern({ aussortierte })}>
-                Aussortierte zeigen
-              </Haken>
-              <Haken checked={filter.abgelaufene} onChange={(abgelaufene) => aendern({ abgelaufene })}>
-                Abgelaufene zeigen
-              </Haken>
-              {!istStandard(filter) && <Button onClick={zuruecksetzen}>Filter zurücksetzen</Button>}
+            <div className="stellen-filter-haupt">
+              <SuchFeld
+                label="Suche"
+                placeholder="Titel, Firma, Ort oder Inserat"
+                value={filter.suche}
+                onChange={(suche) => aendern({ suche })}
+                autoComplete="off"
+              />
+              <Auswahl label="Status" wert={filter.status} optionen={STATUS_OPTIONEN} onChange={(status) => aendern({ status })} />
+              <Auswahl label="Match" wert={filter.match} optionen={MATCH_OPTIONEN} onChange={(match) => aendern({ match })} />
+              <Button aria-expanded={weitere} aria-controls={weitereId} onClick={() => setWeitere((w) => !w)}>
+                {weitere ? 'Weniger Filter' : `Weitere Filter${weitereAktiv(filter) > 0 ? ` (${weitereAktiv(filter)})` : ''}`}
+              </Button>
+            </div>
+            <div id={weitereId} className="stellen-filter-weitere" hidden={!weitere}>
+              <Auswahl
+                label="Firma"
+                wert={filter.firma}
+                optionen={[{ wert: '', label: 'Alle' }, ...firmenListe.map((f) => ({ wert: f, label: f }))]}
+                onChange={(firma) => aendern({ firma })}
+              />
+              <Auswahl label="Vermittler" wert={filter.vermittler} optionen={VERMITTLER_OPTIONEN} onChange={(vermittler) => aendern({ vermittler })} />
+              <Auswahl label="Pensum" wert={filter.pensum} optionen={PENSUM_OPTIONEN} onChange={(pensum) => aendern({ pensum })} />
+              <Auswahl label="Sortieren nach" wert={filter.sortierung} optionen={SORT_OPTIONEN} onChange={(sortierung) => aendern({ sortierung })} />
+              <div className="stellen-haken-gruppe">
+                <Haken checked={filter.aussortierte} onChange={(aussortierte) => aendern({ aussortierte })}>
+                  Aussortierte zeigen
+                </Haken>
+                <Haken checked={filter.abgelaufene} onChange={(abgelaufene) => aendern({ abgelaufene })}>
+                  Abgelaufene zeigen
+                </Haken>
+              </div>
             </div>
           </form>
 
-          <p className="stellen-anzahl" role="status">
-            {treffer.length} von {alle.length} {alle.length === 1 ? 'Stelle' : 'Stellen'}
-            {alle.length >= LIMIT && ` (die neuesten ${LIMIT}, mehr lädt die Liste nicht)`}
-          </p>
-
+          <div className="stellen-anzahl-zeile">
+            <p className="stellen-anzahl" role="status">
+              {treffer.length} von {alle.length} {alle.length === 1 ? 'Stelle' : 'Stellen'}
+              {alle.length >= LIMIT && ` (die neuesten ${LIMIT}, mehr lädt die Liste nicht)`}
+            </p>
+            {!istStandard(filter) && <Button onClick={zuruecksetzen}>Filter zurücksetzen</Button>}
+          </div>
           {treffer.length === 0 ? (
             <LeerZustand
               titel="Keine Stelle passt zu deinen Filtern"

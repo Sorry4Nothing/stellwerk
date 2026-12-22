@@ -133,6 +133,7 @@
   font-size: var(--schrift-l);
   line-height: 1;
 }
+.umkreis-knopf:hover:not(:disabled) { background: var(--rahmen); }
 .umkreis-knopf:disabled { opacity: 0.5; cursor: not-allowed; }
 
 /* Stichwörter */
@@ -171,6 +172,7 @@
   color: inherit;
   border-radius: var(--radius-voll);
 }
+.stichwort button:hover:not(:disabled) { background: rgb(0 0 0 / 0.15); }
 .stichwort button:disabled { opacity: 0.4; cursor: not-allowed; }
 .stichwort svg { width: 0.75rem; height: 0.75rem; stroke: currentColor; stroke-width: 1.6; fill: none; stroke-linecap: round; }
 

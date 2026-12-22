@@ -12,7 +12,7 @@ const fehlerText = (e: unknown) => fehlerMeldung(e);
 export default function QuellenSeite({ uhr = echteUhr }: { uhr?: () => Date }) {
   useSeitentitel('Quellen');
   const toast = useToast();
-  const stand = useApi((signal) => quellenListe({ signal }));
+  const stand = useApi((signal) => quellenListe({ signal }), [], { intervallMs: 30_000 });
   const jetzt = uhr();
   const nachlader = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(nachlader.current), []);
@@ -62,7 +62,7 @@ export default function QuellenSeite({ uhr = echteUhr }: { uhr?: () => Date }) {
         )}
       </div>
 
-      {stand.zustand === 'laden' && <Skeleton art="zeile" anzahl={5} />}
+      {stand.zustand === 'laden' && <Skeleton art="zeile" anzahl={6} />}
       {stand.zustand === 'fehler' && (
         <FehlerZustand titel="Quellen nicht geladen" fehler={stand.fehler} onNochmals={stand.neuLaden} ganzeSeite />
       )}

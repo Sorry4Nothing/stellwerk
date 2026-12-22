@@ -152,6 +152,7 @@ type JobFilter struct {
 	MinMatch   *int
 	Vorfilter  string // "", "ok" oder "aus"
 	NurOffen   bool   // nicht abgelaufen
+	MitDossier bool   // mindestens ein Dossier-Text abgelegt
 	Sortierung string // "match", "neu" (Standard), "titel"
 	Limit      int    // 0 = 200
 	Offset     int
@@ -186,6 +187,9 @@ func (s *Store) Jobs(ctx context.Context, f JobFilter) ([]model.Job, error) {
 	}
 	if f.NurOffen {
 		wo = append(wo, "abgelaufen = 0")
+	}
+	if f.MitDossier {
+		wo = append(wo, "EXISTS (SELECT 1 FROM dossier d WHERE d.job_id = job.id)")
 	}
 	// Die Sortierung kommt aus einer festen Liste, nie direkt vom Client.
 	order := "erstmals_gesehen DESC, id DESC"

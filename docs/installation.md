@@ -27,7 +27,7 @@ ss -ltn | grep -E ':<port>\b' || echo "Port frei"
 ## 3. Einstellungen und Ordner
 
 ```bash
-grep -v -E '^STELLWERK_(DB|DATEN|BACKUP|CONFIG|FIRMEN|PROFIL|STAMMDATEN)=' .env.example > .env
+cp .env.example .env
 chmod 600 .env
 sed -i "s/^STELLWERK_PORT=.*/STELLWERK_PORT=<port>/" .env
 mkdir -p data daten
@@ -36,7 +36,7 @@ cp config.example.yaml data/config.yaml
 cp firmen.example.yaml data/firmen.yaml
 ```
 
-- Das `grep` lässt die Pfad-Zeilen in `.env` weg. Im Container setzen das Image und `compose.yaml` diese Pfade; relative Pfade aus `.env.example` würden sie überschreiben und passen nicht zum schreibgeschützten Container.
+- Die Pfade (Datenbank, Dossiers, Sicherung, `config.yaml`, Firmenliste, Profil) setzen das Image und `compose.yaml`. Trage sie in `.env` nicht ein, `go run` ohne Container ausgenommen.
 - `data/` gehört dem Benutzer 10001, unter dem der Container läuft. Dort liegen die Datenbank, die Dossiers und die Sicherungen.
 - `daten/` wird nur lesend eingebunden. Hier liegen die persönlichen Dateien `_Profil.md` und `_Stammdaten.md`. Sie müssen für alle lesbar sein (`chmod a+r`). Fehlen sie, antworten die API-Routen `/api/v1/profile` und `/api/v1/stammdaten` mit «Nicht eingerichtet».
 - Die Word-Vorlage für das Dossier gehört nach `data/vorlage.docx`.

@@ -82,7 +82,7 @@ describe('Liste', () => {
     await screen.findByRole('heading', { name: 'Tannrain Software GmbH' });
     expect(within(zeile('Tannrain Software GmbH')).getByText('Heute 06:10, alles gut')).toBeInTheDocument();
     expect(within(zeile('Tannrain Software GmbH')).getByLabelText('9 Stellen beim letzten Lauf')).toBeInTheDocument();
-    expect(within(zeile('Seewarte Energie AG')).getByText(/^Angehalten: Die Seite antwortet mit 429\. Ich suche hier nicht weiter/)).toBeInTheDocument();
+    expect(within(zeile('Seewarte Energie AG')).getByText('Angehalten: Die Seite antwortet mit 429. Stellwerk umgeht keine Sperren, warte besser eine Weile.')).toBeInTheDocument();
     expect(within(zeile('Kornfeld Logistik AG')).getByText('Fehler beim letzten Lauf: 24 von 26 Seiten gelesen.')).toBeInTheDocument();
     expect(within(zeile('Marchwerk AG')).getByText('Noch nie gelaufen')).toBeInTheDocument();
     expect(within(zeile('Marchwerk AG')).getByLabelText('Noch keine Stellen')).toBeInTheDocument();
@@ -94,7 +94,6 @@ describe('Liste', () => {
     zeige();
     await screen.findByRole('heading', { name: 'Seewarte Energie AG' });
     expect(screen.getAllByRole('button', { name: /^Fortsetzen/ })).toHaveLength(1);
-    expect(within(zeile('Seewarte Energie AG')).getByText(/Stellwerk umgeht keine Sperren/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Fortsetzen: Seewarte Energie AG' }));
     await waitFor(() => expect(schreibend()).toEqual([['POST', '/api/v1/sources/2/resume', undefined]]));
     expect(await screen.findByText(/«Seewarte Energie AG» ist fortgesetzt/)).toBeInTheDocument();

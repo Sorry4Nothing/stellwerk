@@ -6,10 +6,11 @@ import { zeitCH } from '../../ui';
 export const NACHFASS_TAGE = 10;
 const TAG_MS = 86_400_000;
 
-/** Spalten der Tafel von links nach rechts. */
-export const SPALTEN = ['dossier_bereit', 'beworben', 'antwort', 'gespraech', 'zusage', 'absage'] as const satisfies readonly Status[];
+/** Alle Stufen von «Vorgemerkt» bis «Absage», in der Reihenfolge des Ablaufs (für «Status ändern»). */
+export const SPALTEN = ['gefunden', 'dossier_bereit', 'beworben', 'antwort', 'gespraech', 'zusage', 'absage'] as const satisfies readonly Status[];
 
 export const SPALTEN_NAMEN: Record<(typeof SPALTEN)[number], string> = {
+  gefunden: 'Vorgemerkt',
   dossier_bereit: 'Dossier bereit',
   beworben: 'Beworben',
   antwort: 'Antwort',
@@ -18,8 +19,27 @@ export const SPALTEN_NAMEN: Record<(typeof SPALTEN)[number], string> = {
   absage: 'Absage',
 };
 
+export interface TafelSpalte {
+  id: string;
+  name: string;
+  /** Welche Status in dieser Spalte stehen. */
+  stati: readonly Status[];
+  /** Status, den eine hierher gezogene Karte bekommt. null: Ziehen geht nicht (Zusage oder Absage wählt man mit dem Knopf). */
+  ziel: Status | null;
+}
+
+/** Die fünf Spalten der Tafel wie im Design. «Antwort» steht bei «Beworben», «Zusage» und «Absage» bei «Entschieden». */
+export const TAFEL: readonly TafelSpalte[] = [
+  { id: 'vorgemerkt', name: 'Vorgemerkt', stati: ['gefunden'], ziel: 'gefunden' },
+  { id: 'dossier', name: 'Dossier bereit', stati: ['dossier_bereit'], ziel: 'dossier_bereit' },
+  { id: 'beworben', name: 'Beworben', stati: ['beworben', 'antwort'], ziel: 'beworben' },
+  { id: 'gespraech', name: 'Gespräch', stati: ['gespraech'], ziel: 'gespraech' },
+  { id: 'entschieden', name: 'Entschieden', stati: ['zusage', 'absage'], ziel: null },
+];
+
 /** Nächste Schritte je Status; der erste steht als Knopf auf der Karte. */
 export const SCHRITTE: Partial<Record<Status, { ziel: Status; label: string }[]>> = {
+  gefunden: [{ ziel: 'dossier_bereit', label: 'Als bereit markieren' }],
   dossier_bereit: [{ ziel: 'beworben', label: 'Als beworben markieren' }],
   beworben: [
     { ziel: 'gespraech', label: 'Als Gespräch markieren' },
@@ -83,6 +103,8 @@ export interface StatusZeile {
 /** Die eine Zeile auf Karte und Zeitachse: was ist jetzt los. */
 export function statusZeile(b: Bewerbung, jetzt: Date): StatusZeile {
   switch (b.status) {
+    case 'gefunden':
+      return { text: 'Dossier-Text liegt vor', ton: 'still' };
     case 'dossier_bereit':
       return { text: 'Bereit zum Abschicken', ton: 'dran' };
     case 'beworben': {
@@ -125,6 +147,25 @@ export function jetztDran(liste: readonly Bewerbung[], jetzt: Date): JetztDran {
       .filter((b) => b.status === 'gespraech' && (zeit(b.gespraech_am) ?? Infinity) >= heute)
       .sort((a, b) => (zeit(a.gespraech_am) ?? Infinity) - (zeit(b.gespraech_am) ?? Infinity)),
   };
+}
+
+/** Reihenfolge der Zeilen auf der Zeitachse: zuerst, was dich braucht, zuletzt, was erledigt ist. */
+export function zeilenRang(b: Bewerbung, jetzt: Date): number {
+  if (nachfassenTage(b, jetzt) !== null) return 0;
+  switch (b.status) {
+    case 'gespraech':
+    case 'zusage':
+      return 1;
+    case 'dossier_bereit':
+      return 2;
+    case 'beworben':
+    case 'antwort':
+      return 3;
+    case 'gefunden':
+      return 4;
+    default:
+      return 5;
+  }
 }
 
 // ---- Statuswechsel ohne Eingabe -------------------------------------------

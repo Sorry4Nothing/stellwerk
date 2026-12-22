@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -24,7 +24,7 @@ function zeige() {
   return render(
     <MemoryRouter>
       <ToastProvider>
-        <StatistikSeite />
+        <StatistikSeite uhr={() => new Date(2026, 11, 22)} />
       </ToastProvider>
     </MemoryRouter>,
   );
@@ -45,7 +45,7 @@ describe('Statistik', () => {
       `Zusage1 von 24${nbsp('4 %')}`,
     ]);
     expect(screen.queryByText(/Verlässlich werden die Quoten/)).toBeNull();
-    expect(fetchMock.mock.calls[0]![0]).toBe('/api/v1/stats?zeitraum=30');
+    expect(fetchMock.mock.calls[0]![0]).toBe('/api/v1/stats?zeitraum=monat');
   });
 
   it('zeigt Stand, Antwortdauer, Match-Bänder und Quellen mit Anzahl', async () => {
@@ -54,7 +54,8 @@ describe('Statistik', () => {
     expect(within(stand).getByText('24 Bewerbungen')).toBeInTheDocument();
     expect(within(stand).getByText('Wartet auf Antwort').parentElement).toHaveTextContent('10');
     expect(within(stand).queryByText('Antwort erhalten')).toBeNull(); // leere Stände fehlen in der Legende
-    expect(within(stand).getByText('7 Tage')).toBeInTheDocument();
+    expect(within(stand).getByText('7 Tagen')).toBeInTheDocument();
+    expect(within(stand).getByText('Antwort kommt nach')).toBeInTheDocument();
     expect(within(stand).getByText('zwischen 2 und 16 Tagen')).toBeInTheDocument();
 
     const match = screen.getByRole('region', { name: 'Bringt ein hoher Match mehr?' });
@@ -79,12 +80,12 @@ describe('Statistik', () => {
     expect(karte.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
   });
 
-  it('wechselt den Zeitraum und lädt neu; «Alles» zeigt Monate mit Ziel', async () => {
+  it('bietet den laufenden Monat und «Alles» an, wechselt und lädt neu; «Alles» zeigt Monate mit Ziel', async () => {
     const user = userEvent.setup();
     zeige();
     await screen.findByRole('heading', { name: 'Von der Bewerbung zur Zusage' });
-    await user.click(screen.getByRole('radio', { name: '90 Tage' }));
-    await waitFor(() => expect(fetchMock).toHaveBeenLastCalledWith('/api/v1/stats?zeitraum=90', expect.anything()));
+    expect(screen.getAllByRole('radio').map((r) => (r as HTMLInputElement).labels?.[0]?.textContent)).toEqual(['Dezember', 'Alles']);
+    expect(screen.getByRole('radio', { name: 'Dezember' })).toBeChecked();
     await user.click(screen.getByRole('radio', { name: 'Alles' }));
     const karte = await screen.findByRole('region', { name: 'Bewerbungen pro Monat' });
     expect(fetchMock).toHaveBeenLastCalledWith('/api/v1/stats?zeitraum=alle', expect.anything());
@@ -143,7 +144,7 @@ describe('Statistik', () => {
     antwort = (z) => json(200, z === 'alle' ? statistikDaten({ zeitraum: 'alle' }) : keineBewerbung());
     const user = userEvent.setup();
     zeige();
-    expect(await screen.findByRole('heading', { name: 'In den letzten 30 Tagen keine Bewerbung' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'In diesem Monat noch keine Bewerbung' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Alles anzeigen' }));
     expect(await screen.findByRole('heading', { name: 'Bewerbungen pro Monat' })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: 'Alles' })).toBeChecked();

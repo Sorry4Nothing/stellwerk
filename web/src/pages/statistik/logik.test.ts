@@ -9,8 +9,10 @@ import {
   monatMitJahr,
   monatsName,
   prozentText,
-  tageText,
+  dauerTitel,
+  dauerWert,
   wochenKurz,
+  zeitraumOptionen,
 } from './logik';
 
 describe('Formate', () => {
@@ -23,11 +25,18 @@ describe('Formate', () => {
     expect(balkenBreite({ anzahl: 0, von: 0 })).toBe(0);
   });
 
-  it('schreibt Tage in Einzahl, Mehrzahl und mit Komma', () => {
-    expect(tageText(1)).toBe('1 Tag');
-    expect(tageText(0)).toBe('0 Tage');
-    expect(tageText(7)).toBe('7 Tage');
-    expect(tageText(6.5)).toBe('6,5 Tage');
+  it('schreibt die Antwortdauer in Einzahl, Mehrzahl und mit Komma, nie «0 Tagen»', () => {
+    expect(dauerWert(1)).toBe('1 Tag');
+    expect(dauerWert(7)).toBe('7 Tagen');
+    expect(dauerWert(6.5)).toBe('6,5 Tagen');
+    expect(dauerWert(0)).toBe('am selben Tag');
+    expect(dauerTitel(7)).toBe('Antwort kommt nach');
+    expect(dauerTitel(0)).toBe('Antwort kommt');
+  });
+
+  it('bietet den laufenden Monat beim Namen und «Alles» an', () => {
+    expect(zeitraumOptionen(new Date(2026, 11, 22)).map((o) => [o.wert, o.label])).toEqual([['monat', 'Dezember'], ['alle', 'Alles']]);
+    expect(zeitraumOptionen(new Date(2027, 2, 1))[0]?.label).toBe('März');
   });
 
   it('erklärt die Spannweite der Antwortdauer oder warum es keine gibt', () => {

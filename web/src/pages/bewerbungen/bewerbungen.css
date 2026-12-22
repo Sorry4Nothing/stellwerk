@@ -16,19 +16,21 @@
 .bw-ton-gespraech { color: var(--gruen); }
 .bw-ton-still { color: var(--gedaempft); }
 
-/* Jetzt dran */
+/* Jetzt dran: drei Kacheln nebeneinander, jede so hoch wie ihr Inhalt */
 .bw-dran {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
-  gap: var(--abstand-3);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--abstand-2);
   margin-bottom: var(--abstand-5);
 }
-.bw-dran-karte { padding: var(--abstand-4); border-radius: var(--radius-l); }
+.bw-dran-karte { padding: var(--abstand-3) var(--abstand-4); border-radius: var(--radius-l); }
+.bw-dran-karte h3 { font-size: 1.0625rem; }
 .bw-dran-karte ul { list-style: none; margin: var(--abstand-1) 0 0; padding: 0; }
 .bw-dran-karte a {
   display: block;
-  min-height: var(--ziel);
-  padding: var(--abstand-2) 0;
+  min-height: 1.5rem; /* WCAG 2.5.8: mindestens 24 px */
+  padding: 0.125rem 0;
   color: inherit;
   text-decoration: none;
   font-size: var(--schrift-s);
@@ -38,16 +40,15 @@
 .bw-dran-gruen { background: var(--gruen); color: var(--bg); }
 .bw-dran-karte :focus-visible { outline-color: currentColor; }
 
-/* Tafel */
+/* Tafel: fünf gleich breite Spalten, alle so hoch wie die höchste */
 .bw-tafel {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: var(--abstand-2);
-  align-items: start;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.625rem;
 }
 .bw-spalte {
-  min-height: 12rem;
-  padding: var(--abstand-2);
+  min-height: 19rem;
+  padding: 0.625rem;
   background: var(--flaeche);
   border-radius: var(--radius-l);
   outline: 2px solid transparent;
@@ -57,76 +58,128 @@
   display: flex;
   justify-content: space-between;
   gap: var(--abstand-2);
-  padding: var(--abstand-2);
+  padding: var(--abstand-2) var(--abstand-2) var(--abstand-3);
   font-size: var(--schrift-s);
 }
 .bw-anzahl { color: var(--gedaempft); font-weight: 400; }
-.bw-karten { display: grid; gap: var(--abstand-2); list-style: none; margin: 0; padding: 0; }
+.bw-karten { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--abstand-2); list-style: none; margin: 0; padding: 0; }
 .bw-karte {
+  position: relative;
   display: grid;
-  gap: var(--abstand-1);
-  padding: var(--abstand-2) var(--abstand-3);
+  grid-template-columns: minmax(0, 1fr);
+  padding: var(--abstand-3);
   background: var(--flaeche-2);
   border-radius: var(--radius-m);
-  cursor: grab;
   overflow-wrap: break-word;
+  hyphens: auto;
+  transition: background 0.12s;
 }
+.bw-karte:hover { background: color-mix(in srgb, var(--flaeche-2), var(--text) 5%); }
 .bw-karte[data-zieht] { opacity: 0.5; }
-.bw-karte-titel { font-size: var(--schrift-s); }
+.bw-karte-titel { padding-right: 1.25rem; font-size: var(--schrift-s); }
 .bw-karte-titel button {
-  min-height: var(--ziel);
+  display: block;
+  min-height: 1.5rem;
   padding: 0;
   border: 0;
   background: none;
   text-align: left;
   font-weight: 650;
   line-height: 1.3;
+  overflow-wrap: inherit;
+  hyphens: inherit;
 }
 .bw-karte-titel button:hover { text-decoration: underline; text-underline-offset: 0.2em; }
+.bw-karte .bw-firma { margin-top: 0.125rem; }
+.bw-karte .bw-zeile { margin-top: var(--abstand-3); }
 .bw-schritt {
-  min-height: var(--ziel);
+  justify-self: start;
+  max-width: 100%;
+  min-height: 1.5rem;
+  margin-top: var(--abstand-3);
   padding: 0;
   border: 0;
   background: none;
+  color: var(--gedaempft);
   text-align: left;
   font-size: var(--schrift-s);
   text-decoration: underline;
   text-underline-offset: 0.2em;
 }
+.bw-schritt:hover { color: var(--text); }
+/* Nur am Griff lässt sich eine Karte ziehen, nur dort zeigt der Mauszeiger die Hand. */
+.bw-griff {
+  position: absolute;
+  top: var(--abstand-2);
+  right: var(--abstand-1);
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.75rem;
+  border-radius: var(--radius-s);
+  color: var(--gedaempft);
+  opacity: 0.5;
+  cursor: grab;
+  transition: opacity 0.12s, background 0.12s;
+}
+.bw-griff:active { cursor: grabbing; }
+.bw-karte:hover .bw-griff { opacity: 1; }
+.bw-griff:hover { background: var(--aktiv); color: var(--text); }
 
 /* Zeitachse */
-.bw-zeit { padding: var(--abstand-2) var(--abstand-4) var(--abstand-4); }
+.bw-zeit { padding: 0 var(--abstand-5) var(--abstand-1); }
 .bw-zeit-liste, .bw-legende { list-style: none; margin: 0; padding: 0; }
 .bw-zeit-zeile {
   display: grid;
-  grid-template-columns: 12rem minmax(0, 1fr);
-  gap: var(--abstand-3);
+  grid-template-columns: 13rem minmax(0, 1fr);
+  gap: var(--abstand-4);
   align-items: center;
-  min-height: 3.5rem;
+  height: 56px; /* Zeichnung rechnet in Pixeln, siehe ZEILE in Zeitachse.tsx */
 }
 .bw-zeit-liste .bw-zeit-zeile { border-top: 1px solid var(--leiste-rand); }
-.bw-zeit-name { padding: var(--abstand-1) 0; overflow-wrap: break-word; }
+.bw-zeit-name { min-width: 0; }
 .bw-zeit-name button {
-  min-height: var(--ziel);
+  display: block;
+  max-width: 100%;
+  min-height: 1.5rem;
   padding: 0;
   border: 0;
   background: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   text-align: left;
+  font-size: var(--schrift-s);
   font-weight: 650;
 }
 .bw-zeit-name button:hover { text-decoration: underline; text-underline-offset: 0.2em; }
-.bw-zeit-kopf { min-height: 2rem; }
-.bw-zeit-svg { display: block; width: 100%; height: auto; overflow: visible; }
-.bw-zeit-tick { fill: var(--gedaempft); font-size: 11px; }
-.bw-zeit-heute-text { fill: var(--akzent-text); font-size: 11px; font-weight: 700; }
+.bw-zeit-name .bw-zeile { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.8125rem; }
+.bw-zeit-kopf { height: 2rem; }
+.bw-zeit-svg { display: block; overflow: visible; }
+.bw-zeit-tick { fill: var(--gedaempft); font-size: 0.8125rem; }
+.bw-zeit-heute-text { fill: var(--akzent-text); font-size: 0.8125rem; font-weight: 700; }
 .bw-zeit-heute { stroke: var(--akzent); stroke-width: 1.5; }
 .bw-balken-dossier { fill: var(--rahmen); }
 .bw-balken-wartet { fill: var(--blau); }
 .bw-balken-dran { fill: var(--akzent); }
 .bw-balken-gespraech { fill: var(--gruen); }
-.bw-legende { display: flex; flex-wrap: wrap; gap: var(--abstand-2) var(--abstand-5); margin-top: var(--abstand-4); font-size: var(--schrift-s); color: var(--gedaempft); }
+.bw-balken-ende { fill: var(--gedaempft); }
+/* Die Legende bleibt am unteren Fensterrand sichtbar, auch wenn die Liste lang ist. */
+.bw-legende {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--abstand-2) var(--abstand-5);
+  margin-top: var(--abstand-3);
+  padding: var(--abstand-3) 0;
+  background: var(--bg);
+  font-size: var(--schrift-s);
+  color: var(--gedaempft);
+}
 .bw-legende li { display: flex; align-items: center; gap: var(--abstand-2); }
-.bw-punkt { width: 0.75rem; height: 0.75rem; border-radius: var(--radius-voll); }
+.bw-punkt { width: 1.5rem; height: 0.5rem; border-radius: var(--radius-voll); }
 .bw-punkt.bw-balken-dossier { background: var(--rahmen); }
 .bw-punkt.bw-balken-wartet { background: var(--blau); }
 .bw-punkt.bw-balken-dran { background: var(--akzent); }
@@ -161,6 +214,7 @@
   border-radius: var(--radius-m);
   background: var(--aktiv);
 }
+.bw-zu:hover { background: var(--rahmen); }
 .bw-box { display: grid; justify-items: start; gap: var(--abstand-2); padding: var(--abstand-4); border-radius: var(--radius-l); }
 .bw-box-akzent { background: var(--akzent); color: var(--auf-akzent); }
 .bw-box-blau { background: var(--blau); color: var(--bg); }
@@ -204,3 +258,6 @@
 }
 
 .bw-notizen { white-space: pre-wrap; overflow-wrap: break-word; font-size: var(--schrift-s); }
+
+/* Lädt: drei mal zwei Blöcke wie im Design */
+.bw-laden .skeleton-liste { grid-template-columns: repeat(3, minmax(0, 1fr)); }

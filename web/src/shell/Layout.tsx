@@ -43,10 +43,8 @@ export function Layout() {
         <nav aria-label="Hauptnavigation">
           {EINTRAEGE.map((e) => (
             <NavLink key={e.to} to={e.to} className="leiste-eintrag">
-              <span className="leiste-marke">
-                {e.icon}
-                {e.label}
-              </span>
+              {e.icon}
+              {e.label}
             </NavLink>
           ))}
         </nav>

@@ -1,11 +1,14 @@
-import { screen, within } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import StellenSeite from './index';
 import { waehle } from '../../test/auswahl';
 import { SAMMLUNG, apiErsatz, json, stelle, zeige } from './testdaten';
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
 
 const routen = { '/stellen': <StellenSeite />, '/stellen/:id': <p>Detailseite</p> };
 const zeilen = () => [...document.querySelectorAll('.stellen-zeile-titel')].map((e) => e.textContent);
@@ -64,6 +67,7 @@ describe('Stellenliste', () => {
     const nutzer = userEvent.setup();
     zeige(routen, '/stellen');
     await screen.findByText('3 von 6 Stellen');
+    await nutzer.click(screen.getByRole('button', { name: 'Weitere Filter' }));
 
     await waehle(nutzer, 'Match', 'ab 80 %');
     expect(zeilen()).toEqual(['Junior Softwareentwickler/-in']);
@@ -83,11 +87,55 @@ describe('Stellenliste', () => {
     expect(zeilen()).toEqual(['ICT-Techniker/-in']);
   });
 
+  it('hält die selteneren Filter eingeklappt, damit die Liste früh beginnt, und zeigt sie offen, wenn sie gesetzt sind', async () => {
+    listeMit(SAMMLUNG);
+    const nutzer = userEvent.setup();
+    zeige(routen, '/stellen');
+    await screen.findByText('3 von 6 Stellen');
+    expect(screen.getByRole('searchbox', { name: 'Suche' })).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Firma' })).not.toBeInTheDocument();
+    const knopf = screen.getByRole('button', { name: 'Weitere Filter' });
+    expect(knopf).toHaveAttribute('aria-expanded', 'false');
+    await nutzer.click(knopf);
+    expect(screen.getByRole('combobox', { name: 'Firma' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Weniger Filter' })).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('klappt die Filter auf und zählt sie, wenn ein seltener Filter schon in der Adresse steht', async () => {
+    listeMit(SAMMLUNG);
+    zeige(routen, '/stellen?vermittler=vermittler');
+    await screen.findByText(/ von 6 Stellen/);
+    expect(screen.getByRole('combobox', { name: 'Vermittler' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Weniger Filter' })).toBeInTheDocument();
+  });
+
+  it('lädt still nach und meldet neue Stellen, statt sie in die Liste zu schieben', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let stand: unknown = SAMMLUNG;
+    apiErsatz((a) => (a.pfad.startsWith('/jobs?') && a.methode === 'GET' ? json(200, stand) : undefined));
+    const nutzer = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    zeige(routen, '/stellen');
+    await screen.findByText('3 von 6 Stellen');
+    expect(screen.queryByText(/neue Stelle/)).not.toBeInTheDocument();
+
+    stand = [...SAMMLUNG, stelle({ id: 7, titel: 'Applikationsbetreuer/-in', match: 84 })];
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(await screen.findByText('1 neue Stelle')).toBeInTheDocument();
+    expect(zeilen()).not.toContain('Applikationsbetreuer/-in');
+    expect(screen.getByText('3 von 6 Stellen')).toBeInTheDocument();
+
+    await nutzer.click(screen.getByRole('button', { name: 'Neue zeigen' }));
+    expect(zeilen()).toContain('Applikationsbetreuer/-in');
+    expect(screen.getByText('4 von 7 Stellen')).toBeInTheDocument();
+    expect(screen.queryByText(/neue Stelle/)).not.toBeInTheDocument();
+  });
+
   it('sortiert nach Titel', async () => {
     listeMit(SAMMLUNG);
     const nutzer = userEvent.setup();
     zeige(routen, '/stellen');
     await screen.findByText('3 von 6 Stellen');
+    await nutzer.click(screen.getByRole('button', { name: 'Weitere Filter' }));
     await waehle(nutzer, 'Sortieren nach', 'Titel A bis Z');
     expect(zeilen()).toEqual(['1st-Level-Support', 'Junior Softwareentwickler/-in', 'Software Engineer .NET']);
   });
@@ -97,6 +145,7 @@ describe('Stellenliste', () => {
     const nutzer = userEvent.setup();
     zeige(routen, '/stellen');
     await screen.findByText('3 von 6 Stellen');
+    await nutzer.click(screen.getByRole('button', { name: 'Weitere Filter' }));
     await nutzer.click(screen.getByRole('checkbox', { name: 'Abgelaufene zeigen' }));
     await nutzer.click(screen.getByRole('checkbox', { name: 'Aussortierte zeigen' }));
     expect(screen.getByText('5 von 6 Stellen')).toBeInTheDocument();

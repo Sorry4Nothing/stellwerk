@@ -5,21 +5,24 @@ import { Gespraeche, Quoten } from './Quoten';
 import { Gruppen } from './Gruppen';
 import { Stand } from './Stand';
 import { Zeitreihe } from './Zeitreihe';
-import { ZEITRAEUME } from './logik';
+import { zeitraumOptionen } from './logik';
 import './statistik.css';
 
-export default function StatistikSeite() {
+const echteUhr = () => new Date();
+
+/** `uhr` ist nur für Tests: sie bestimmt den Monatsnamen im Umschalter. */
+export default function StatistikSeite({ uhr = echteUhr }: { uhr?: () => Date }) {
   useSeitentitel('Statistik');
-  const [zeitraum, setZeitraum] = useState<StatistikZeitraum>('30');
+  const [zeitraum, setZeitraum] = useState<StatistikZeitraum>('monat');
   const [offen, setOffen] = useState(false);
-  const stand = useApi((signal) => statistik(zeitraum, { signal }), [zeitraum]);
+  const stand = useApi((signal) => statistik(zeitraum, { signal }), [zeitraum], { intervallMs: 300_000 });
   const gespraecheId = useId();
 
   return (
     <>
       <div className="seitenkopf st-kopf">
         <h1>Statistik</h1>
-        <Segment legende="Zeitraum" wert={zeitraum} optionen={ZEITRAEUME} onChange={(z) => {
+        <Segment legende="Zeitraum" wert={zeitraum} optionen={zeitraumOptionen(uhr())} onChange={(z) => {
             setZeitraum(z);
             setOffen(false);
           }} />
@@ -42,8 +45,8 @@ export default function StatistikSeite() {
           />
         ) : (
           <LeerZustand
-            titel={`In den letzten ${zeitraum} Tagen keine Bewerbung`}
-            text="Wähle einen längeren Zeitraum, um ältere Bewerbungen zu sehen."
+            titel="In diesem Monat noch keine Bewerbung"
+            text="Wähle «Alles», um ältere Bewerbungen zu sehen."
             aktion={<Button variante="primaer" onClick={() => setZeitraum('alle')}>Alles anzeigen</Button>}
           />
         )

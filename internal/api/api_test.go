@@ -278,3 +278,20 @@ func TestProfilAusDatei(t *testing.T) {
 		t.Fatalf("Profil: %v", m)
 	}
 }
+
+func TestBewerbungenEnthaltenVorgemerkte(t *testing.T) {
+	u := neueUmgebung(t, nil)
+	if rec := u.anfrage("POST", "/api/v1/jobs", `{"titel":"ICT-Techniker","firma":"Gemeinde Seematt"}`); rec.Code != http.StatusCreated {
+		t.Fatalf("anlegen: %d %s", rec.Code, rec.Body)
+	}
+	if apps := lies[[]bewerbung](t, u.anfrage("GET", "/api/v1/applications", "")); len(apps) != 0 {
+		t.Fatalf("ohne Dossier-Text keine Bewerbung: %+v", apps)
+	}
+	if _, err := u.store.DossierAnlegen(context.Background(), 1, `{"brief":{}}`); err != nil {
+		t.Fatal(err)
+	}
+	apps := lies[[]bewerbung](t, u.anfrage("GET", "/api/v1/applications", ""))
+	if len(apps) != 1 || apps[0].Status != model.StatusGefunden {
+		t.Fatalf("vorgemerkt: %+v", apps)
+	}
+}

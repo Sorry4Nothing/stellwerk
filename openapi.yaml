@@ -114,7 +114,7 @@ paths:
         "404": {$ref: "#/components/responses/Fehler"}
   /applications:
     get:
-      summary: Bewerbungen (ab «Dossier bereit», ohne «Passt nicht») mit Nachfass-Hinweis
+      summary: Bewerbungen (ab «Dossier bereit», dazu gefundene Stellen mit abgelegtem Dossier-Text, ohne «Passt nicht») mit Nachfass-Hinweis
       operationId: bewerbungen
       responses:
         "200": {description: Liste, content: {application/json: {schema: {type: array, items: {$ref: "#/components/schemas/Bewerbung"}}}}}
@@ -188,7 +188,7 @@ paths:
       summary: Statistik der abgeschickten Bewerbungen (Quoten, Stand, Antwortdauer, Match, Quelle, Wochen)
       operationId: statistik
       parameters:
-        - {name: zeitraum, in: query, description: "Zeitraum der Bewerbungen, Standard 30", schema: {type: string, enum: ["30", "90", alle]}}
+        - {name: zeitraum, in: query, description: "Zeitraum der Bewerbungen, Standard 30. monat = seit dem Ersten des laufenden Monats", schema: {type: string, enum: [monat, "30", "90", alle]}}
       responses:
         "200": {description: Kennzahlen, content: {application/json: {schema: {$ref: "#/components/schemas/Statistik"}}}}
         "400": {$ref: "#/components/responses/Fehler"}
@@ -481,7 +481,7 @@ components:
         Match und Quelle gelten zum Zeitpunkt der Bewerbung. Bewerbungen ohne Match
         stehen in «Noch nicht bewertet», nie in einem Band. Tage und Wochen zählen in Schweizer Zeit.
       properties:
-        zeitraum: {type: string, enum: ["30", "90", alle]}
+        zeitraum: {type: string, enum: [monat, "30", "90", alle]}
         gefunden: {type: integer, description: "Neue Stellen im Zeitraum"}
         dossiers: {type: integer, description: "Stellen mit Dossier im Zeitraum"}
         beworben: {type: integer, description: "Abgeschickte Bewerbungen im Zeitraum"}
