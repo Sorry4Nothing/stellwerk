@@ -28,6 +28,7 @@ import (
 	"github.com/Sorry4Nothing/stellwerk/internal/runner"
 	"github.com/Sorry4Nothing/stellwerk/internal/server"
 	"github.com/Sorry4Nothing/stellwerk/internal/store"
+	"github.com/Sorry4Nothing/stellwerk/internal/vorfilter"
 	"github.com/Sorry4Nothing/stellwerk/internal/web"
 )
 
@@ -68,8 +69,8 @@ func run(log *slog.Logger) error {
 		return err
 	}
 	// Suchbegriffe, Stichwörter und Suchzeiten kommen aus den Einstellungen im Dashboard,
-	// config.yaml liefert nur die Vorgaben. Der Vorfilter und der Runner lesen sie bei jedem Lauf neu.
-	einst := &einstellungen.Dienst{Store: st, Datei: cfg.Datei, Log: log}
+	// dann aus config.yaml; K.o.-Wörter und Mindestpensum zusätzlich aus dem Suchprofil (STELLWERK_PROFIL). Der Vorfilter und der Runner lesen sie bei jedem Lauf neu.
+	einst := &einstellungen.Dienst{Store: st, Datei: cfg.Datei, Log: log, Profil: &vorfilter.ProfilDatei{Pfad: cfg.ProfilPfad, Log: log}}
 	pruefen := einst.VorfilterFunc()
 	lauf := &runner.Runner{
 		Store:      st,
@@ -209,7 +210,7 @@ func importieren(log *slog.Logger, datei string) error {
 	}
 	defer d.Close()
 	st := store.New(d)
-	einst := &einstellungen.Dienst{Store: st, Datei: cfg.Datei}
+	einst := &einstellungen.Dienst{Store: st, Datei: cfg.Datei, Profil: &vorfilter.ProfilDatei{Pfad: cfg.ProfilPfad, Log: log}}
 	erg, err := importer.Importieren(ctx, st, zeilen, einst.VorfilterFunc())
 	if err != nil {
 		return err
