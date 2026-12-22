@@ -57,6 +57,8 @@ type Deps struct {
 	Einstellungen   *einstellungen.Dienst // nil = nur die Datenbank, ohne Vorgaben aus config.yaml
 	Geo             *geo.Geocoder         // Adresse und Orte -> Koordinaten; nil = «501 nicht eingerichtet»
 	APIPortAktiv    bool                  // läuft der API-Port für den MCP-Server? Nur zur Anzeige
+	// WebsucheVerbrauch liefert den Verbrauch der Websuche im Monat für die Anzeige; nil = nicht anzeigen.
+	WebsucheVerbrauch WebsucheVerbrauch
 }
 
 // API hängt alle Routen an einen Handler.
@@ -130,6 +132,7 @@ func (a *API) routen() http.Handler {
 	mux.HandleFunc("GET /api/v1/sources/{id}/runs", a.quelleLaeufe)
 	mux.HandleFunc("POST /api/v1/runs", a.laufStarten)
 	mux.HandleFunc("GET /api/v1/runs", a.laufStatus)
+	mux.HandleFunc("GET /api/v1/firmen/fortschritt", a.firmenFortschritt)
 	mux.HandleFunc("GET /api/v1/profile", a.profil)
 	mux.HandleFunc("GET /api/v1/stammdaten", a.stammdaten)
 	mux.HandleFunc("GET /api/v1/stats", a.statistik)

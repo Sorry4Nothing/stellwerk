@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Quelle } from '../../api';
+import type { FirmenFortschritt, Quelle } from '../../api';
 import { ToastProvider } from '../../ui';
 import QuellenSeite from './index';
 import { zeilenText, zeitText } from './logik';
@@ -31,9 +31,19 @@ function quelle(id: number, ueber: Partial<Quelle> = {}): Quelle {
 
 let daten: Quelle[];
 let fetchMock: ReturnType<typeof vi.fn>;
+let fortschritt: FirmenFortschritt | null;
 let aufrufe: [string, string, unknown][];
 
+const FORTSCHRITT: FirmenFortschritt = {
+  firmen: { gesamt: 1380, geprueft: 412, offen: 968, mit_stellen: 57, keine: 340, nicht_gelesen: 15, stellen: 130, passend: 12 },
+  quellen: [
+    { art: 'adzuna', name: 'Adzuna', eingerichtet: false, letzter_lauf: null, letzte_anzahl: 0 },
+    { art: 'websuche', name: 'Websuche', eingerichtet: true, letzter_lauf: lokal(6, 10), letzte_anzahl: 4, verbraucht: 120, grenze: 900 },
+  ],
+};
+
 beforeEach(() => {
+  fortschritt = FORTSCHRITT;
   aufrufe = [];
   daten = [
     quelle(1, { name: 'Tannrain Software GmbH', adresse: 'https://tannrain.example/jobs', letzte_anzahl: 9 }),
@@ -61,6 +71,7 @@ beforeEach(() => {
       if (methode === 'PATCH') return json(200, Object.assign(q, body));
     }
     if (url === '/api/v1/runs') return json(202, { status: 'gestartet' });
+    if (url === '/api/v1/firmen/fortschritt') return fortschritt ? json(200, fortschritt) : json(500, { fehler: 'kaputt' });
     return json(404, { fehler: 'Nicht gefunden' });
   });
   vi.stubGlobal('fetch', fetchMock);
@@ -190,11 +201,20 @@ describe('Zustände', () => {
   it('lädt: Platzhalter statt Liste', () => {
     fetchMock.mockImplementation(() => new Promise(() => {}));
     zeige();
-    expect(screen.getByText('Wird geladen')).toBeInTheDocument();
+    expect(screen.getAllByText('Wird geladen').length).toBeGreaterThan(0);
   });
 
   it('Fehler: Text und «Nochmals versuchen»', async () => {
-    fetchMock.mockRejectedValueOnce(new TypeError('offline'));
+    // Nur der erste Abruf der Quellenliste scheitert; der Fortschritt lädt unabhängig davon.
+    const normal = fetchMock.getMockImplementation() as (url: string, init?: RequestInit) => Promise<Response>;
+    let erster = true;
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      if (url === '/api/v1/sources' && erster) {
+        erster = false;
+        return Promise.reject(new TypeError('offline'));
+      }
+      return normal(url, init);
+    });
     const user = userEvent.setup();
     zeige();
     expect(await screen.findByRole('alert')).toHaveTextContent('Quellen nicht geladen');
@@ -212,5 +232,42 @@ describe('Logik', () => {
 
   it('Angehalten geht vor Ausgeschaltet', () => {
     expect(zeilenText(quelle(1, { aktiv: false, zustand: 'angehalten' }), JETZT).ton).toBe('warn');
+  });
+});
+
+describe('Quellen: Firmen im Umkreis', () => {
+  it('zeigt geprüft von gesamt, Stellen und passende Stellen', async () => {
+    zeige();
+    const block = await screen.findByRole('region', { name: 'Firmen im Umkreis' });
+    expect(within(block).getByText(/von 1.380 Firmen geprüft, 968 warten noch/)).toBeInTheDocument();
+    const balken = within(block).getByRole('progressbar', { name: 'Firmen geprüft' });
+    expect(balken).toHaveAttribute('aria-valuenow', '412');
+    expect(balken).toHaveAttribute('aria-valuemax', '1380');
+    expect(within(block).getByText('Mit Stellen').nextSibling).toHaveTextContent('57');
+    expect(within(block).getByText('Davon passend').nextSibling).toHaveTextContent('12');
+    expect(within(block).getByText(/15 Firmen nicht gelesen/)).toBeInTheDocument();
+  });
+
+  it('zeigt Quellen mit Schlüssel: nicht eingerichtet, und den Verbrauch der Websuche', async () => {
+    zeige();
+    const block = await screen.findByRole('region', { name: 'Firmen im Umkreis' });
+    const liste = within(block).getByRole('list', { name: 'Quellen mit Schlüssel' });
+    expect(within(liste).getByText('nicht eingerichtet')).toBeInTheDocument();
+    expect(within(liste).getByText(/Diesen Monat 120 von 900 Anfragen gebraucht/)).toBeInTheDocument();
+  });
+
+  it('ohne Firmen: erklärt, was fehlt, statt einer leeren Zahl', async () => {
+    fortschritt = { ...FORTSCHRITT, firmen: { ...FORTSCHRITT.firmen, gesamt: 0, geprueft: 0, offen: 0, mit_stellen: 0, keine: 0, nicht_gelesen: 0, stellen: 0, passend: 0 } };
+    zeige();
+    const block = await screen.findByRole('region', { name: 'Firmen im Umkreis' });
+    expect(within(block).getByText(/Noch keine Firmen geladen/)).toBeInTheDocument();
+    expect(within(block).queryByRole('progressbar')).not.toBeInTheDocument();
+  });
+
+  it('Fehler beim Laden stört die Quellenliste nicht', async () => {
+    fortschritt = null;
+    zeige();
+    expect(await screen.findByText(/Fortschritt der Firmensuche ist gerade nicht lesbar/)).toBeInTheDocument();
+    expect(await screen.findByText('Tannrain Software GmbH')).toBeInTheDocument();
   });
 });

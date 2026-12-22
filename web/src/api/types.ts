@@ -80,6 +80,29 @@ export interface Bewerbung extends Job {
 
 export type QuellenArt = 'portal' | 'firma' | 'mail' | 'adzuna' | 'websuche';
 
+/** Wie weit die Suche bei den Firmen im Umkreis ist, und der Stand der Quellen mit Schlüssel. */
+export interface FirmenFortschritt {
+  firmen: {
+    gesamt: number;
+    geprueft: number;
+    offen: number;
+    mit_stellen: number;
+    keine: number;
+    nicht_gelesen: number;
+    stellen: number;
+    passend: number;
+  };
+  quellen: {
+    art: 'adzuna' | 'websuche';
+    name: string;
+    eingerichtet: boolean;
+    letzter_lauf: string | null;
+    letzte_anzahl: number;
+    verbraucht?: number;
+    grenze?: number;
+  }[];
+}
+
 export interface Quelle {
   id: number;
   name: string;

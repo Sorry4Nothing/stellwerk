@@ -14,6 +14,7 @@ import type {
   MatchEingabe,
   Profil,
   ProfilStand,
+  FirmenFortschritt,
   Quelle,
   QuelleEingabe,
   StelleEingabe,
@@ -51,6 +52,7 @@ export const quelleAendern = (id: number, aktiv: boolean) =>
 export const quelleFortsetzen = (id: number) => anfrage<Quelle>(`/sources/${id}/resume`, { methode: 'POST' });
 export const quelleLaeufe = async (id: number, limit?: number, o: Signal = {}) =>
   liste(await anfrage<Lauf[] | null>(`/sources/${id}/runs`, { query: { limit }, ...o }));
+export const firmenFortschritt = (o: Signal = {}) => anfrage<FirmenFortschritt>('/firmen/fortschritt', o);
 export const laufStarten = (quelleId?: number) =>
   anfrage<{ status: string }>('/runs', { methode: 'POST', body: quelleId ? { quelle_id: quelleId } : {} });
 /** Läuft gerade eine Suche? */

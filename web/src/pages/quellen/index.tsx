@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { laufStarten, quelleAendern, quelleFortsetzen, quellenListe, useApi, type Quelle } from '../../api';
 import { Button, FehlerZustand, LeerZustand, Skeleton, fehlerMeldung, useSeitentitel, useToast } from '../../ui';
+import { FirmenBlock } from './FirmenBlock';
 import { QuelleZeile } from './QuelleZeile';
 import './quellen.css';
 
@@ -61,6 +62,8 @@ export default function QuellenSeite({ uhr = echteUhr }: { uhr?: () => Date }) {
           </Button>
         )}
       </div>
+
+      <FirmenBlock jetzt={jetzt} />
 
       {stand.zustand === 'laden' && <Skeleton art="zeile" anzahl={6} />}
       {stand.zustand === 'fehler' && (

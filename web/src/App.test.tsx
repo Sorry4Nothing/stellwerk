@@ -118,9 +118,9 @@ describe('Navigation', () => {
   });
 
   it('Serverfehler zeigt «Nochmals versuchen» und lädt neu', async () => {
-    let api = 0; // /health (StartPruefung) bleibt ok, nur der erste API-Aufruf scheitert
+    let api = 0; // /health (StartPruefung) bleibt ok, nur der erste Aufruf der Quellenliste scheitert
     fetchMock.mockImplementation(async (url: string) => {
-      if (String(url).startsWith('/api/') && ++api === 1) throw new TypeError('x');
+      if (String(url).startsWith('/api/v1/sources') && ++api === 1) throw new TypeError('x');
       return antwort(200, []);
     });
     const user = userEvent.setup();

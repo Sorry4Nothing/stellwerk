@@ -174,6 +174,12 @@ paths:
       responses:
         "202": {description: Gestartet, content: {application/json: {schema: {type: object, properties: {status: {type: string}}}}}}
         "501": {$ref: "#/components/responses/Fehler"}
+  /firmen/fortschritt:
+    get:
+      summary: Wie weit die Suche bei den Firmen im Umkreis ist, und der Stand der Quellen mit Schlüssel (Adzuna, Websuche)
+      operationId: firmenFortschritt
+      responses:
+        "200": {description: Stand, content: {application/json: {schema: {$ref: "#/components/schemas/FirmenFortschritt"}}}}
   /profile:
     get:
       summary: Suchprofil (Markdown)
@@ -380,6 +386,32 @@ components:
         version: {type: integer}
         json: {type: string}
         erstellt: {type: string, format: date-time}
+    FirmenFortschritt:
+      type: object
+      properties:
+        firmen:
+          type: object
+          properties:
+            gesamt: {type: integer, description: Firmen im Umkreis, die geprüft werden}
+            geprueft: {type: integer, description: Alle mit einem Ergebnis}
+            offen: {type: integer}
+            mit_stellen: {type: integer, description: Karriereseite mit Stellen gefunden}
+            keine: {type: integer}
+            nicht_gelesen: {type: integer, description: robots.txt verbietet es oder die Seite sperrt; wird nie umgangen}
+            stellen: {type: integer, description: Offene Stellen von Firmenseiten, je Stelle einmal}
+            passend: {type: integer, description: Davon Vorfilter ok}
+        quellen:
+          type: array
+          items:
+            type: object
+            properties:
+              art: {type: string, enum: [adzuna, websuche]}
+              name: {type: string}
+              eingerichtet: {type: boolean, description: Schlüssel gesetzt, die Quelle läuft}
+              letzter_lauf: {type: string, format: date-time, nullable: true}
+              letzte_anzahl: {type: integer}
+              verbraucht: {type: integer, description: Nur Websuche, Anfragen in diesem Monat}
+              grenze: {type: integer, description: Nur Websuche, höchstens so viele im Monat}
     Quelle:
       type: object
       properties:
