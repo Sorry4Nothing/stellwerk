@@ -138,6 +138,9 @@ func (r *Runner) quelle(ctx context.Context, q model.Quelle) {
 		if err := r.Store.QuelleZustandSetzen(ctx, q.ID, model.ZustandOK, ""); err != nil {
 			log.Error("Zustand setzen", "fehler", err)
 		}
+		if t, ok := adapter.(crawler.Teillauf); ok && t.Teillauf() {
+			break // nur ein Ausschnitt gelesen: nichts als abgelaufen markieren
+		}
 		if n, err := r.Store.AbgelaufenMarkieren(ctx, q.ID, lauf.Start); err != nil {
 			log.Error("Abgelaufene markieren", "fehler", err)
 		} else if n > 0 {

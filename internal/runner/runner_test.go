@@ -204,3 +204,22 @@ func TestUhrzeitenLesen(t *testing.T) {
 		t.Fatal("abc muss scheitern")
 	}
 }
+
+// teilAdapter liest nur einen Ausschnitt: was er nicht sieht, ist deshalb nicht abgelaufen.
+type teilAdapter struct{ fakeAdapter }
+
+func (*teilAdapter) Teillauf() bool { return true }
+
+func TestTeillaufLaesstStellenNichtAblaufen(t *testing.T) {
+	a := &teilAdapter{fakeAdapter{stellen: []model.NeueStelle{stelle("Support")}}}
+	r, _ := neuerRunner(t, &a.fakeAdapter)
+	r.Adapter[model.ArtFirma] = a
+	r.durchgang(context.Background(), 0)
+	time.Sleep(1100 * time.Millisecond)
+	a.stellen = nil
+	r.durchgang(context.Background(), 0)
+	jobs, _ := r.Store.Jobs(context.Background(), store.JobFilter{})
+	if len(jobs) != 1 || jobs[0].Abgelaufen {
+		t.Fatalf("Teillauf hat die Stelle ablaufen lassen: %+v", jobs)
+	}
+}
