@@ -18,6 +18,7 @@ import (
 	"github.com/Sorry4Nothing/stellwerk/internal/backup"
 	"github.com/Sorry4Nothing/stellwerk/internal/config"
 	"github.com/Sorry4Nothing/stellwerk/internal/crawler"
+	"github.com/Sorry4Nothing/stellwerk/internal/crawler/adzuna"
 	"github.com/Sorry4Nothing/stellwerk/internal/crawler/firmen"
 	"github.com/Sorry4Nothing/stellwerk/internal/db"
 	"github.com/Sorry4Nothing/stellwerk/internal/dossier"
@@ -75,6 +76,20 @@ func run(log *slog.Logger) error {
 	// gesetztem Schlüssel adapter[model.ArtX] = ...Neu(...). Ohne Schlüssel kein Adapter, keine Anfrage.
 	//
 	// adzuna (#72):
+	if err := schluesselQuelle(ctx, st, "Adzuna", model.ArtAdzuna, cfg.AdzunaID != "" && cfg.AdzunaKey != "", log); err != nil {
+		return err
+	}
+	if cfg.AdzunaID != "" && cfg.AdzunaKey != "" {
+		adzunaEinst := &einstellungen.Dienst{Store: st, Datei: cfg.Datei, Log: log}
+		adapter[model.ArtAdzuna] = adzuna.Neu(cfg.AdzunaID, cfg.AdzunaKey, adzuna.Optionen{
+			Umkreis: func(ctx context.Context) int { // Umkreis aus den Einstellungen, bei jedem Lauf neu gelesen
+				if e, err := adzunaEinst.Lesen(ctx); err == nil {
+					return e.UmkreisKm
+				}
+				return 0
+			},
+		})
+	}
 	//
 	// Suchbegriffe, Stichwörter und Suchzeiten kommen aus den Einstellungen im Dashboard,
 	// dann aus config.yaml; K.o.-Wörter und Mindestpensum zusätzlich aus dem Suchprofil (STELLWERK_PROFIL). Der Vorfilter und der Runner lesen sie bei jedem Lauf neu.
