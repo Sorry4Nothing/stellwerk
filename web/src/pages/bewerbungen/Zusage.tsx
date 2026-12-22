@@ -122,7 +122,10 @@ export function Zusage({ b, vorher, onZu }: Props) {
       if (phase === 'fahrt') {
         e.stopPropagation(); // Das erste Escape überspringt nur, es schliesst nicht auch noch das Seitenpanel.
         ueberspringen();
-      } else schliessen();
+      } else {
+        e.stopPropagation(); // Auch das zweite Escape gehört der Meldung, das Seitenpanel dahinter bleibt offen.
+        schliessen();
+      }
     };
     // Nur mitgehört: die Eingabe selbst geht unverändert an ihr Ziel.
     const klick = () => (phase === 'fahrt' ? ueberspringen() : schliessen());
