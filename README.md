@@ -6,6 +6,18 @@ Stellwerk sucht automatisch IT-Stellen, filtert sie grob, zeigt sie in einem Das
 
 Status: im Aufbau.
 
+## So sieht es aus
+
+Dunkles Dashboard mit erfundenen Beispieldaten (Firmen, Orte und Personen gibt es nicht).
+
+![Karte: offene Stellen mit Match-Wert und Entfernung rund um das Zuhause, links die Liste nach Match sortiert](docs/bilder/karte.png)
+
+![Stellen: Liste der noch nicht beworbenen Stellen mit Match in Prozent, Firma, Ort, Pensum und Funddatum](docs/bilder/stellen.png)
+
+![Bewerbungen: Tafel mit den Spalten Vorgemerkt, Dossier bereit, Beworben, Gespräch und Entschieden, oben die Hinweise zum Nachfassen und zu anstehenden Gesprächen](docs/bilder/bewerbungen.png)
+
+![Statistik: Quoten von der Bewerbung bis zur Zusage, Stand der Bewerbungen, Antwortdauer, Gesprächsquote nach Match und Quelle, Bewerbungen pro Monat](docs/bilder/statistik.png)
+
 ## Architektur
 
 ```mermaid
