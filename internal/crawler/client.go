@@ -29,9 +29,10 @@ const (
 
 // Antwort ist eine erfolgreich gelesene Seite.
 type Antwort struct {
-	URL    string // endgültige Adresse
-	Status int
-	Body   []byte
+	URL         string // endgültige Adresse
+	Status      int
+	ContentType string // Kopfzeile Content-Type, leer wenn der Server keine schickt
+	Body        []byte
 }
 
 // Client ruft Seiten höflich ab. Er ist für mehrere Goroutinen gleichzeitig benutzbar.
@@ -170,7 +171,7 @@ func (c *Client) abrufen(ctx context.Context, u *url.URL) (*Antwort, error) {
 		return nil, err
 	}
 	req.Header.Set("User-Agent", c.UserAgent)
-	req.Header.Set("Accept", "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5")
+	req.Header.Set("Accept", "text/html,application/xhtml+xml,application/pdf;q=0.9,text/plain;q=0.8,*/*;q=0.5")
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return nil, err
@@ -180,7 +181,7 @@ func (c *Client) abrufen(ctx context.Context, u *url.URL) (*Antwort, error) {
 	if err != nil {
 		return nil, err
 	}
-	a := &Antwort{URL: resp.Request.URL.String(), Status: resp.StatusCode, Body: body}
+	a := &Antwort{URL: resp.Request.URL.String(), Status: resp.StatusCode, ContentType: resp.Header.Get("Content-Type"), Body: body}
 
 	if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusTooManyRequests {
 		return a, fmt.Errorf("%w: HTTP %d", ErrGesperrt, resp.StatusCode)

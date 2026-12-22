@@ -5,6 +5,8 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+
+	"github.com/Sorry4Nothing/stellwerk/internal/crawler/firmen"
 )
 
 // maxKarrierelinks: so viele Links der Startseite prüfen wir als Karriereseite.
@@ -19,7 +21,9 @@ var (
 
 // karriereLinks sucht auf der Startseite Links, die nach einer Karriereseite
 // aussehen: Pfad zuerst, dann Linktext. Nur dieselbe Firma (gleicher Host oder
-// Unterhost wie jobs.beispiel.ch); externe Bewerbungsportale lassen wir weg.
+// Unterhost wie jobs.beispiel.ch) und Links auf bekannte Bewerbungssysteme
+// (firmen.IstPortal); die zählen auch ohne Stichwort, weil ein Link der
+// Firmenseite dorthin fast sicher zu ihren Stellen führt.
 // shortcut: reguläre Ausdrücke statt HTML-Parser; bei Problemen golang.org/x/net/html nehmen.
 func karriereLinks(startseite string, body []byte) []string {
 	basis, err := url.Parse(startseite)
@@ -39,7 +43,8 @@ func karriereLinks(startseite string, body []byte) []string {
 			continue
 		}
 		h := hostSchluessel(u.String())
-		if h != firma && !strings.HasSuffix(h, "."+firma) {
+		portal := firmen.IstPortal(u.Hostname())
+		if h != firma && !strings.HasSuffix(h, "."+firma) && !portal {
 			continue
 		}
 		u.Fragment = ""
@@ -49,7 +54,7 @@ func karriereLinks(startseite string, body []byte) []string {
 		}
 		text := html.UnescapeString(tagRegex.ReplaceAllString(string(m[3]), " "))
 		switch {
-		case karriereWort.MatchString(u.Path):
+		case portal || karriereWort.MatchString(u.Path):
 			gesehen[l] = true
 			nachPfad = append(nachPfad, l)
 		case karriereWort.MatchString(text):
