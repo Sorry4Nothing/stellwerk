@@ -1,13 +1,14 @@
 import { Suspense, useEffect, useRef } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router';
 import { Skeleton } from '../ui';
-import { BewerbungenIcon, Logo, QuellenIcon, StellenIcon } from './icons';
+import { BewerbungenIcon, Logo, QuellenIcon, StatistikIcon, StellenIcon } from './icons';
 import { ErrorBoundary } from './ErrorBoundary';
 import './shell.css';
 
 const EINTRAEGE = [
   { to: '/stellen', label: 'Stellen', icon: <StellenIcon /> },
   { to: '/bewerbungen', label: 'Bewerbungen', icon: <BewerbungenIcon /> },
+  { to: '/statistik', label: 'Statistik', icon: <StatistikIcon /> },
   { to: '/quellen', label: 'Quellen', icon: <QuellenIcon /> },
 ];
 
