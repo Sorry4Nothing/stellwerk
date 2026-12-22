@@ -3,10 +3,15 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
+import { einstellungen, karte } from './pages/karte/testdaten';
 import { ToastProvider } from './ui';
 
 const antwort = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+
+// Die Karte ist die Startseite und braucht Einstellungen und Kartendaten; alles andere bekommt eine leere Liste.
+const standard = async (url: string) =>
+  url.endsWith('/settings') ? antwort(200, einstellungen()) : url.endsWith('/map') ? antwort(200, karte()) : antwort(200, []);
 
 let fetchMock: ReturnType<typeof vi.fn>;
 beforeEach(() => {
@@ -26,10 +31,10 @@ function zeige(pfad: string) {
 }
 
 describe('ohne Anmeldung', () => {
-  it('startet direkt auf /stellen, ohne Token und ohne Speicher im Browser', async () => {
-    fetchMock.mockImplementation(async () => antwort(200, []));
+  it('startet direkt auf der Karte, ohne Token und ohne Speicher im Browser', async () => {
+    fetchMock.mockImplementation(standard);
     zeige('/');
-    expect(await screen.findByRole('heading', { name: 'Stellen' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: /Stellen in 18 km/ })).toBeInTheDocument();
     expect(screen.queryByLabelText('Zugangstoken')).toBeNull();
     expect(screen.queryByRole('button', { name: /Abmelden/ })).toBeNull();
     await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url).startsWith('/api/v1'))).toBe(true));
@@ -59,25 +64,28 @@ describe('nur für den Computer', () => {
 
 describe('Navigation', () => {
   beforeEach(() => {
-    fetchMock.mockImplementation(async () => antwort(200, []));
+    fetchMock.mockImplementation(standard);
   });
 
-  it('leitet / auf /stellen weiter und hat Skip-Link, Navigation und Inhalt', async () => {
+  it('leitet / auf /karte weiter und hat Skip-Link, Navigation und Inhalt', async () => {
     zeige('/');
-    expect(await screen.findByRole('heading', { name: 'Stellen' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: /Stellen in 18 km/ })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Zum Inhalt springen' })).toHaveAttribute('href', '#inhalt');
     const nav = screen.getByRole('navigation', { name: 'Hauptnavigation' });
+    expect(nav).toHaveTextContent('Karte');
     expect(nav).toHaveTextContent('Stellen');
     expect(nav).toHaveTextContent('Bewerbungen');
     expect(nav).toHaveTextContent('Quellen');
-    expect(nav).not.toHaveTextContent('Karte');
+    expect(nav).toHaveTextContent('Einstellungen');
     expect(screen.getByRole('main')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Stellen' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'Karte' })).toHaveAttribute('aria-current', 'page');
   });
 
   it.each([
     ['/bewerbungen', 'Bewerbungen'],
     ['/quellen', 'Quellen'],
+    ['/stellen', 'Stellen'],
+    ['/einstellungen', 'Einstellungen'],
   ])('lädt %s', async (pfad, titel) => {
     zeige(pfad);
     expect(await screen.findByRole('heading', { level: 1, name: titel })).toBeInTheDocument();

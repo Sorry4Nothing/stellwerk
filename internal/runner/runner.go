@@ -20,12 +20,13 @@ import (
 // Runner startet Läufe. Es läuft nie mehr als ein Durchgang gleichzeitig:
 // das schont die Quellen und die Datenbank.
 type Runner struct {
-	Store     *store.Store
-	Client    *crawler.Client
-	Adapter   map[string]crawler.Adapter // nach Quellenart (model.ArtFirma ...)
-	Suche     config.Suche
-	Vorfilter func(model.Job) (ergebnis, grund string)
-	Log       *slog.Logger
+	Store      *store.Store
+	Client     *crawler.Client
+	Adapter    map[string]crawler.Adapter         // nach Quellenart (model.ArtFirma ...)
+	Suche      config.Suche                       // Vorgabe aus config.yaml
+	SucheLesen func(context.Context) config.Suche // optional: aktuelle Suchbegriffe aus den Einstellungen, bei jedem Lauf neu
+	Vorfilter  func(model.Job) (ergebnis, grund string)
+	Log        *slog.Logger
 
 	mu     sync.Mutex
 	laeuft bool
@@ -109,7 +110,11 @@ func (r *Runner) quelle(ctx context.Context, q model.Quelle) {
 		log.Error("Lauf starten", "fehler", err)
 		return
 	}
-	stellen, suchFehler := adapter.Suchen(ctx, q, r.Client, r.Suche)
+	suche := r.Suche
+	if r.SucheLesen != nil {
+		suche = r.SucheLesen(ctx)
+	}
+	stellen, suchFehler := adapter.Suchen(ctx, q, r.Client, suche)
 
 	// Auch bei einem Fehler zählen die bis dahin gefundenen Stellen.
 	gefunden, neu := r.speichern(ctx, q, stellen)
@@ -175,19 +180,37 @@ func (r *Runner) speichern(ctx context.Context, q model.Quelle, stellen []model.
 // Planen führt zu den gegebenen Uhrzeiten (Vorgabe: alle vier Stunden von 06:00 bis 18:00) einen Durchgang
 // aus, bis ctx endet. Es blockiert: in einer Goroutine aufrufen.
 func (r *Runner) Planen(ctx context.Context, zeiten []Uhrzeit, ort *time.Location) {
+	r.PlanenDynamisch(ctx, func(context.Context) ([]Uhrzeit, bool) { return zeiten, true }, ort)
+}
+
+// PlanenDynamisch wie Planen, aber die Uhrzeiten und der Schalter «tägliche Suche» werden
+// laufend neu gelesen (aus den Einstellungen): eine Änderung gilt spätestens nach einer Minute.
+func (r *Runner) PlanenDynamisch(ctx context.Context, zeiten func(context.Context) (uhrzeiten []Uhrzeit, aktiv bool), ort *time.Location) {
 	r.mu.Lock()
 	r.basis = ctx
 	r.mu.Unlock()
+	var gemeldet time.Time
 	for {
-		naechster := Naechster(time.Now(), zeiten, ort)
-		r.Log.Info("nächster geplanter Lauf", "zeit", naechster.Format(time.RFC3339))
-		t := time.NewTimer(time.Until(naechster))
+		z, aktiv := zeiten(ctx)
+		warte := time.Minute
+		var naechster time.Time
+		if aktiv && len(z) > 0 {
+			naechster = Naechster(time.Now(), z, ort)
+			warte = min(time.Until(naechster), time.Minute)
+			if !naechster.Equal(gemeldet) {
+				gemeldet = naechster
+				r.Log.Info("nächster geplanter Lauf", "zeit", naechster.Format(time.RFC3339))
+			}
+		}
+		t := time.NewTimer(warte)
 		select {
 		case <-ctx.Done():
 			t.Stop()
 			return
 		case <-t.C:
-			_ = r.Starten(ctx, 0)
+			if !naechster.IsZero() && !time.Now().Before(naechster) {
+				_ = r.Starten(ctx, 0)
+			}
 		}
 	}
 }

@@ -257,6 +257,39 @@ paths:
             text/plain: {schema: {type: string}}
         "404": {$ref: "#/components/responses/Fehler"}
 
+  /settings:
+    get:
+      summary: Einstellungen lesen (Zuhause, Umkreis, Stichwörter, Pensum, Startdatum, tägliche Suche, Verbindung zu Claude)
+      description: |
+        Ohne gespeicherte Angaben gelten die Vorgaben aus `config.yaml`. Die Adresse ist persönlich und bleibt in der Datenbank.
+      operationId: einstellungenLesen
+      responses:
+        "200": {description: Einstellungen, content: {application/json: {schema: {$ref: "#/components/schemas/Einstellungen"}}}}
+    patch:
+      summary: Einstellungen ändern (nur die mitgeschickten Felder)
+      description: |
+        Eine neue Adresse geht einmal an OpenStreetMap Nominatim (nur vom Server aus) und das Ergebnis wird gespeichert.
+        Stichwörter mit Minus davor («-Senior») schliessen aus. Der Runner und der Vorfilter lesen die Einstellungen bei jedem Lauf neu.
+      operationId: einstellungenAendern
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/EinstellungenPatch"}}}
+      responses:
+        "200": {description: Gespeichert, content: {application/json: {schema: {$ref: "#/components/schemas/Einstellungen"}}}}
+        "400": {$ref: "#/components/responses/Fehler"}
+        "422": {description: "Eingabe ungültig oder «Adresse nicht gefunden»", content: {application/json: {schema: {$ref: "#/components/schemas/Fehler"}}}}
+        "501": {$ref: "#/components/responses/Fehler"}
+        "502": {description: Adressdienst nicht erreichbar, content: {application/json: {schema: {$ref: "#/components/schemas/Fehler"}}}}
+  /map:
+    get:
+      summary: Karte, Zuhause und Stellen mit Entfernung
+      description: |
+        Offene Stellen (Status gefunden oder Dossier bereit) mit Koordinaten ihres Ortes. Orte, die noch nicht nachgeschlagen sind,
+        werden im Hintergrund gesucht (`ortungen_offen` > 0: nach ein paar Sekunden nochmals fragen). Stellen weiter weg als 100 km fehlen.
+        Die Vorfilter-Regeln gelten live: `stichwort` ist false, wenn nur die Stichwörter die Stelle ausschliessen.
+      operationId: karte
+      responses:
+        "200": {description: Karte, content: {application/json: {schema: {$ref: "#/components/schemas/Karte"}}}}
 components:
   securitySchemes:
     bearer: {type: http, scheme: bearer}
@@ -567,3 +600,68 @@ components:
       properties:
         upload_id: {type: integer, format: int64, minimum: 1}
         ids: {type: array, maxItems: 1000, items: {type: string}}
+    Punkt:
+      type: object
+      properties:
+        lat: {type: number}
+        lon: {type: number}
+        name: {type: string}
+    Einstellungen:
+      type: object
+      properties:
+        adresse: {type: string, maxLength: 200}
+        zuhause: {allOf: [{$ref: "#/components/schemas/Punkt"}], nullable: true}
+        umkreis_km: {type: integer, minimum: 1, maximum: 100}
+        stichwoerter: {type: array, maxItems: 30, items: {type: string, maxLength: 40}}
+        pensum_min: {type: integer, enum: [0, 60, 80, 100]}
+        start_datum: {type: string, description: "JJJJ-MM-TT oder leer"}
+        suche:
+          type: object
+          properties:
+            aktiv: {type: boolean}
+            zeiten: {type: array, maxItems: 8, items: {type: string, pattern: "^[0-2][0-9]:[0-5][0-9]$"}}
+        claude:
+          type: object
+          description: Nur Anzeige
+          properties:
+            port_aktiv: {type: boolean, description: "Läuft der API-Port für den MCP-Server?"}
+            zuletzt: {type: string, format: date-time, nullable: true, description: "Letzter Zugriff mit Token über den API-Port"}
+    EinstellungenPatch:
+      type: object
+      additionalProperties: false
+      properties:
+        adresse: {type: string, maxLength: 200, description: "Leer = Zuhause entfernen"}
+        umkreis_km: {type: integer, minimum: 1, maximum: 100}
+        stichwoerter: {type: array, maxItems: 30, items: {type: string, maxLength: 40}}
+        pensum_min: {type: integer, enum: [0, 60, 80, 100]}
+        start_datum: {type: string}
+        suche:
+          type: object
+          additionalProperties: false
+          properties:
+            aktiv: {type: boolean}
+            zeiten: {type: array, maxItems: 8, items: {type: string}}
+    Karte:
+      type: object
+      properties:
+        zuhause: {allOf: [{$ref: "#/components/schemas/Punkt"}], nullable: true}
+        umkreis_km: {type: integer}
+        ortungen_offen: {type: integer}
+        treffer:
+          type: array
+          items:
+            type: object
+            properties:
+              id: {type: integer, format: int64}
+              titel: {type: string}
+              firma: {type: string}
+              ort: {type: string}
+              match: {type: integer, nullable: true}
+              passt: {type: string}
+              fehlt: {type: string}
+              status: {$ref: "#/components/schemas/Status"}
+              erstmals_gesehen: {type: string, format: date-time}
+              lat: {type: number, nullable: true}
+              lon: {type: number, nullable: true}
+              distanz_km: {type: number, nullable: true}
+              stichwort: {type: boolean}

@@ -1,0 +1,31 @@
+import { useEffect, useRef } from 'react';
+import { karteLesen, useApi } from '../../api';
+
+const ABSTAND_MS = 3000;
+const MAX_VERSUCHE = 20;
+
+/**
+ * Lädt die Karte. Schlägt der Server noch Orte nach (`ortungen_offen`), fragt es
+ * alle paar Sekunden nochmals, höchstens eine Minute lang.
+ */
+export function useKarte() {
+  const stand = useApi((signal) => karteLesen({ signal }));
+  const versuche = useRef(0);
+  const offen = stand.daten?.ortungen_offen ?? 0;
+  const { neuLaden, daten } = stand;
+
+  useEffect(() => {
+    if (offen <= 0) {
+      versuche.current = 0;
+      return;
+    }
+    if (versuche.current >= MAX_VERSUCHE) return;
+    const t = setTimeout(() => {
+      versuche.current += 1;
+      neuLaden();
+    }, ABSTAND_MS);
+    return () => clearTimeout(t);
+  }, [offen, daten, neuLaden]);
+
+  return stand;
+}

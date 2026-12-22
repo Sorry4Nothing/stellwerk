@@ -14,6 +14,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Sorry4Nothing/stellwerk/internal/einstellungen"
+	"github.com/Sorry4Nothing/stellwerk/internal/geo"
 	"github.com/Sorry4Nothing/stellwerk/internal/model"
 	"github.com/Sorry4Nothing/stellwerk/internal/store"
 )
@@ -49,13 +51,17 @@ type Deps struct {
 	DatenOrdner     string    // Ablage für Dossiers und Lebensläufe (STELLWERK_DATEN), optional
 	Textleser       Textleser // liest Text aus Lebensläufen; nil = Standard (siehe profilupload.go)
 	Jetzt           func() time.Time
-	MaxFehlversuche int // je IP und Minute, bevor 429 kommt; 0 = 10
+	MaxFehlversuche int                   // je IP und Minute, bevor 429 kommt; 0 = 10
+	Einstellungen   *einstellungen.Dienst // nil = nur die Datenbank, ohne Vorgaben aus config.yaml
+	Geo             *geo.Geocoder         // Adresse und Orte -> Koordinaten; nil = «501 nicht eingerichtet»
+	APIPortAktiv    bool                  // läuft der API-Port für den MCP-Server? Nur zur Anzeige
 }
 
 // API hängt alle Routen an einen Handler.
 type API struct {
 	Deps
-	limit *anmeldeLimit
+	limit   *anmeldeLimit
+	zugriff zugriffMerker
 }
 
 // Handler baut den Handler für alles unter /api/v1/ mit Token-Pflicht.
@@ -97,6 +103,9 @@ func neu(d Deps) (*API, error) {
 	if d.MaxFehlversuche == 0 {
 		d.MaxFehlversuche = 10
 	}
+	if d.Einstellungen == nil {
+		d.Einstellungen = &einstellungen.Dienst{Store: d.Store, Log: d.Log}
+	}
 	return &API{Deps: d, limit: neuerLimit(d.MaxFehlversuche, time.Minute)}, nil
 }
 
@@ -126,6 +135,9 @@ func (a *API) routen() http.Handler {
 	mux.HandleFunc("POST /api/v1/profile/upload", a.lebenslaufHochladen)
 	mux.HandleFunc("POST /api/v1/profile/apply", a.lebenslaufUebernehmen)
 	mux.HandleFunc("GET /api/v1/profile/cv", a.lebenslaufDatei)
+	mux.HandleFunc("GET /api/v1/settings", a.einstellungenLesen)
+	mux.HandleFunc("PATCH /api/v1/settings", a.einstellungenAendern)
+	mux.HandleFunc("GET /api/v1/map", a.karte)
 	// Alles andere unter /api/ ist ein sauberes 404 im selben JSON-Format.
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { fehler(w, http.StatusNotFound, "Route unbekannt") })
 
@@ -150,6 +162,7 @@ func (a *API) anmelden(next http.Handler) http.Handler {
 			fehler(w, http.StatusUnauthorized, "Nicht angemeldet")
 			return
 		}
+		a.zugriffMerken(r.Context())
 		next.ServeHTTP(w, r)
 	})
 }

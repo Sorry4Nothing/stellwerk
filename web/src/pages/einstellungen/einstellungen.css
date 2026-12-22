@@ -1,0 +1,55 @@
+/* Einstellungen: Formular links, Karte rechts. Klassen mit Präfix einst-. Karte und Stichwörter teilen sich ../karte/karte.css (in index.tsx eingebunden). */
+.einst-seite {
+  display: grid;
+  grid-template-columns: minmax(26rem, 34rem) minmax(0, 1fr);
+  min-height: 100vh;
+}
+.einst-formular {
+  display: flex;
+  flex-direction: column;
+  padding: var(--abstand-5) var(--abstand-5) var(--abstand-6);
+  background: var(--flaeche);
+  border-right: 1px solid var(--leiste-rand);
+  min-width: 0;
+}
+.einst-kopf { display: flex; align-items: baseline; justify-content: space-between; gap: var(--abstand-3); margin-bottom: var(--abstand-4); }
+.einst-formular .zustand { margin-bottom: var(--abstand-3); }
+
+.einst-karte { position: sticky; top: 0; height: 100vh; background: var(--bg); min-width: 0; }
+
+.einst-zeile {
+  display: grid;
+  grid-template-columns: 8.5rem minmax(0, 1fr);
+  gap: var(--abstand-4);
+  align-items: start;
+  padding: var(--abstand-4) 0;
+  border-top: 1px solid var(--leiste-rand);
+}
+.einst-name { display: grid; gap: var(--abstand-1); font-weight: 650; font-size: var(--schrift-s); padding-top: 0.7rem; }
+.einst-hinweis { font-weight: 400; color: var(--gedaempft); font-size: var(--schrift-xs); }
+.einst-wert { min-width: 0; }
+.einst-wert .segment legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+.einst-adresse, .einst-start { display: grid; gap: var(--abstand-1); }
+.einst-adresse input, .einst-start input, .einst-uhrzeit input {
+  width: 100%;
+  min-height: var(--ziel);
+  padding: var(--abstand-2) var(--abstand-3);
+  background: var(--bg);
+  border: 1px solid var(--rahmen);
+  border-radius: var(--radius-m);
+}
+.einst-start input { max-width: 12rem; }
+.einst-adresse input[aria-invalid='true'], .einst-start input[aria-invalid='true'] { border-color: var(--akzent-text); border-width: 2px; }
+.einst-adresse p, .einst-start p { margin: 0; }
+
+.einst-suche { display: grid; gap: var(--abstand-3); }
+.einst-suche-kopf { display: flex; align-items: center; justify-content: space-between; gap: var(--abstand-3); }
+.einst-uhrzeit { display: flex; flex-wrap: wrap; align-items: center; gap: var(--abstand-2); }
+.einst-uhrzeit label { font-size: var(--schrift-s); }
+.einst-uhrzeit input { width: auto; }
+
+.einst-claude { display: flex; align-items: center; justify-content: space-between; gap: var(--abstand-4); }
+.einst-claude p { margin: 0; }
+.einst-claude-ok { color: var(--gruen); font-weight: 650; }
+.einst-claude-aus { color: var(--akzent-text); font-weight: 650; }

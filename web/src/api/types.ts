@@ -264,3 +264,60 @@ export interface ProfilStand {
   upload_id: number;
   unterschiede: Unterschied[];
 }
+
+export interface Punkt {
+  lat: number;
+  lon: number;
+  name: string;
+}
+
+export interface Einstellungen {
+  /** Heimadresse. Persönlich: nur anzeigen, nie loggen oder weitergeben. */
+  adresse: string;
+  zuhause: Punkt | null;
+  umkreis_km: number;
+  /** «React» sucht, «-Senior» schliesst aus. */
+  stichwoerter: string[];
+  /** 0 (egal), 60, 80 oder 100 */
+  pensum_min: number;
+  /** JJJJ-MM-TT oder leer */
+  start_datum: string;
+  suche: { aktiv: boolean; zeiten: string[] };
+  claude: { port_aktiv: boolean; zuletzt: string | null };
+}
+
+export interface EinstellungenPatch {
+  adresse?: string;
+  umkreis_km?: number;
+  stichwoerter?: string[];
+  pensum_min?: number;
+  start_datum?: string;
+  suche?: { aktiv?: boolean; zeiten?: string[] };
+}
+
+export interface KarteTreffer {
+  id: number;
+  titel: string;
+  firma: string;
+  ort: string;
+  /** null = noch nicht bewertet */
+  match: number | null;
+  passt: string;
+  fehlt: string;
+  status: Status;
+  erstmals_gesehen: string;
+  /** null = Ort unbekannt oder noch nicht gefunden */
+  lat: number | null;
+  lon: number | null;
+  distanz_km: number | null;
+  /** false: nur wegen der Stichwörter ausgeblendet */
+  stichwort: boolean;
+}
+
+export interface Karte {
+  zuhause: Punkt | null;
+  umkreis_km: number;
+  /** Orte, die der Server noch nachschlägt: nach ein paar Sekunden nochmals laden. */
+  ortungen_offen: number;
+  treffer: KarteTreffer[];
+}
