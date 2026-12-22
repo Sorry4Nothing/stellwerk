@@ -46,7 +46,7 @@ func run(log *slog.Logger) error {
 	defer d.Close()
 	st := store.New(d)
 
-	apiHandler, err := api.Handler(api.Deps{
+	deps := api.Deps{
 		Store:          st,
 		Log:            log,
 		Token:          cfg.Token,
@@ -54,27 +54,53 @@ func run(log *slog.Logger) error {
 		Dossier:        dossier.Neu(st, cfg.DatenOrdner),
 		ProfilPfad:     cfg.ProfilPfad,
 		StammdatenPfad: cfg.StammdatenPfad,
-	})
+	}
+
+	// Dashboard-Port: Oberfläche und API ohne Token. Das Netz ist hier die
+	// Zugangskontrolle: dieser Port gehört nur ins Heimnetz oder ins Tailscale,
+	// nie ins Internet.
+	dashAPI, err := api.HandlerOhneAnmeldung(deps)
 	if err != nil {
 		return err
 	}
-
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", server.Health)
-	mux.Handle("/api/", apiHandler)
+	mux.Handle("/api/", dashAPI)
 	mux.Handle("/", web.Handler())
-	srv := server.Neu(cfg.Adresse, mux)
+	srvs := []*http.Server{server.Neu(cfg.Adresse, mux)}
+
+	// API-Port mit Token für den MCP-Server, nur wenn STELLWERK_API_ADRESSE
+	// gesetzt ist. Nicht nach aussen veröffentlichen.
+	if cfg.APIAdresse != "" {
+		tokenAPI, err := api.Handler(deps)
+		if err != nil {
+			return err
+		}
+		apiMux := http.NewServeMux()
+		apiMux.Handle("/api/", tokenAPI)
+		srvs = append(srvs, server.Neu(cfg.APIAdresse, apiMux))
+	}
 
 	go func() {
 		<-ctx.Done()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		_ = srv.Shutdown(shutdownCtx)
+		for _, s := range srvs {
+			_ = s.Shutdown(shutdownCtx)
+		}
 	}()
 
-	log.Info("Server startet", "adresse", cfg.Adresse)
-	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		return err
+	// Jeder Server läuft in einer eigenen Goroutine; der erste Fehler beendet das Programm.
+	fehler := make(chan error, len(srvs))
+	for _, s := range srvs {
+		log.Info("Server startet", "adresse", s.Addr)
+		go func() { fehler <- s.ListenAndServe() }()
+	}
+	for range srvs {
+		if err := <-fehler; err != nil && !errors.Is(err, http.ErrServerClosed) {
+			stop()
+			return err
+		}
 	}
 	return nil
 }

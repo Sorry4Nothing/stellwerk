@@ -48,3 +48,26 @@ func TestLadenFehlendeDatei(t *testing.T) {
 		t.Fatal("Fehler erwartet")
 	}
 }
+
+func envAus(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
+
+func TestAPIPortBrauchtToken(t *testing.T) {
+	// Ohne API-Port ist kein Token nötig.
+	if _, err := Laden(envAus(nil)); err != nil {
+		t.Fatalf("ohne API-Port: %v", err)
+	}
+	// Mit API-Port: Token fehlt, zu kurz, oder gleicher Port wie das Dashboard.
+	for name, m := range map[string]map[string]string{
+		"ohne Token":    {"STELLWERK_API_ADRESSE": "127.0.0.1:8081"},
+		"zu kurz":       {"STELLWERK_API_ADRESSE": "127.0.0.1:8081", "STELLWERK_TOKEN": "kurz"},
+		"gleicher Port": {"STELLWERK_API_ADRESSE": ":8080", "STELLWERK_TOKEN": "ein-langes-token-0123456789"},
+	} {
+		if _, err := Laden(envAus(m)); err == nil {
+			t.Errorf("%s: Fehler erwartet", name)
+		}
+	}
+	c, err := Laden(envAus(map[string]string{"STELLWERK_API_ADRESSE": "127.0.0.1:8081", "STELLWERK_TOKEN": "ein-langes-token-0123456789"}))
+	if err != nil || c.APIAdresse != "127.0.0.1:8081" {
+		t.Fatalf("gültig: %+v %v", c, err)
+	}
+}

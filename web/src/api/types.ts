@@ -1,0 +1,159 @@
+// Typen passend zu openapi.yaml (von Hand gepflegt, bei Vertragsänderung nachziehen).
+
+export type Status =
+  | 'gefunden'
+  | 'dossier_bereit'
+  | 'beworben'
+  | 'antwort'
+  | 'gespraech'
+  | 'zusage'
+  | 'absage'
+  | 'passt_nicht';
+
+export interface Fundort {
+  id: number;
+  job_id: number;
+  quelle_id: number;
+  url: string;
+  erstmals_gesehen: string;
+  zuletzt_gesehen: string;
+}
+
+export interface Job {
+  id: number;
+  titel: string;
+  firma: string;
+  ist_vermittler: boolean;
+  ort: string;
+  /** Prozent, 0 = unbekannt */
+  pensum_min: number;
+  pensum_max: number;
+  /** Inserat-Text: fremder Inhalt, nur als Text anzeigen, nie als HTML. */
+  text: string;
+  kontakt: string;
+  bewerbungsweg: string;
+  erstmals_gesehen: string;
+  zuletzt_gesehen: string;
+  abgelaufen: boolean;
+  vorfilter: '' | 'ok' | 'aus';
+  vorfilter_grund: string;
+  /** null = noch nicht bewertet. Nie eine Zahl erfinden. */
+  match: number | null;
+  passt: string;
+  fehlt: string;
+  status: Status;
+  notizen: string;
+  beworben_am: string | null;
+  antwort_am: string | null;
+  gespraech_am: string | null;
+  gespraech_ort: string;
+  fundorte?: Fundort[];
+}
+
+export interface Verlauf {
+  id: number;
+  job_id: number;
+  von: string;
+  nach: string;
+  zeit: string;
+  notiz: string;
+}
+
+export interface Dossier {
+  id: number;
+  job_id: number;
+  version: number;
+  json: string;
+  erstellt: string;
+}
+
+export interface JobDetail extends Job {
+  verlauf: Verlauf[];
+  dossiers: Dossier[];
+}
+
+export interface Bewerbung extends Job {
+  /** 10 Tage nach «beworben» ohne Antwort */
+  nachfassen: boolean;
+  tage_seit_bewerbung: number;
+}
+
+export type QuellenArt = 'portal' | 'firma' | 'mail';
+
+export interface Quelle {
+  id: number;
+  name: string;
+  art: QuellenArt;
+  adresse: string;
+  aktiv: boolean;
+  zustand: 'ok' | 'angehalten' | 'fehler';
+  zustand_grund: string;
+  letzter_lauf: string | null;
+  letzte_anzahl: number;
+}
+
+export interface Lauf {
+  id: number;
+  quelle_id: number;
+  start: string;
+  ende: string | null;
+  gefunden: number;
+  neu: number;
+  fehler: string;
+}
+
+export interface JobsFilter {
+  /** Kommagetrennte Status */
+  status?: string;
+  suche?: string;
+  min_match?: number;
+  vorfilter?: 'ok' | 'aus';
+  offen?: '1';
+  sortierung?: 'neu' | 'match' | 'titel';
+  limit?: number;
+  offset?: number;
+}
+
+export interface StelleEingabe {
+  titel: string;
+  firma?: string;
+  ist_vermittler?: boolean;
+  ort?: string;
+  pensum_min?: number;
+  pensum_max?: number;
+  text?: string;
+  kontakt?: string;
+  bewerbungsweg?: string;
+  url?: string;
+}
+
+export interface JobPatch {
+  status?: Status;
+  /** Kommt in den Verlauf */
+  status_notiz?: string;
+  notizen?: string;
+  kontakt?: string;
+  bewerbungsweg?: string;
+  /** ISO-Zeit, nicht in der Zukunft */
+  beworben_am?: string;
+  antwort_am?: string;
+  gespraech_am?: string;
+  gespraech_ort?: string;
+  abgelaufen?: boolean;
+}
+
+export interface MatchEingabe {
+  match: number;
+  passt?: string;
+  fehlt?: string;
+}
+
+export interface QuelleEingabe {
+  name: string;
+  art: QuellenArt;
+  adresse?: string;
+}
+
+export interface Textdatei {
+  text: string;
+}

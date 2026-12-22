@@ -95,6 +95,37 @@ func TestJedeRouteBrauchtToken(t *testing.T) {
 	}
 }
 
+func TestHandlerOhneAnmeldung(t *testing.T) {
+	d, err := db.Oeffnen(context.Background(), filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { d.Close() })
+	// Kein Token nötig: der Dashboard-Port ist nur im Heimnetz erreichbar.
+	h, err := HandlerOhneAnmeldung(Deps{Store: store.New(d), Log: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for pfad, erwartet := range map[string]int{
+		"/api/v1/jobs":          http.StatusOK,
+		"/api/v1/sources":       http.StatusOK,
+		"/api/v1/applications":  http.StatusOK,
+		"/api/v1/gibt-es-nicht": http.StatusNotFound,
+	} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest("GET", pfad, nil))
+		if rec.Code != erwartet {
+			t.Errorf("%s: erwartet %d, bekam %d", pfad, erwartet, rec.Code)
+		}
+		if rec.Header().Get("X-Content-Type-Options") != "nosniff" {
+			t.Errorf("%s: Sicherheitskopfzeilen fehlen", pfad)
+		}
+	}
+	if _, err := HandlerOhneAnmeldung(Deps{}); err == nil {
+		t.Error("ohne Store müsste ein Fehler kommen")
+	}
+}
+
 func TestFehlversuchBremse(t *testing.T) {
 	u := neueUmgebung(t, func(d *Deps) { d.MaxFehlversuche = 10 })
 	var letzter int

@@ -1,0 +1,68 @@
+/* Nur für den Computer (ab 1024 px, sonst zeigt App.tsx «Fenster zu schmal»): Leiste links wie im Design. */
+.skip-link {
+  position: absolute;
+  left: var(--abstand-3);
+  top: var(--abstand-3);
+  z-index: 100;
+  padding: var(--abstand-3) var(--abstand-4);
+  background: var(--akzent);
+  color: var(--auf-akzent);
+  font-weight: 650;
+  border-radius: var(--radius-s);
+  transform: translateY(-200%);
+}
+.skip-link:focus { transform: none; }
+
+.leiste {
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: 20;
+  width: var(--leiste-breite);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding: var(--abstand-4) var(--abstand-1);
+  background: var(--leiste);
+  border-right: 1px solid var(--leiste-rand);
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.leiste nav { display: flex; flex-direction: column; gap: var(--abstand-1); }
+
+.logo { display: flex; justify-content: center; padding: var(--abstand-2) 0 var(--abstand-4); }
+.logo svg { width: 2rem; height: 2rem; }
+
+.leiste-eintrag {
+  min-height: 3.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--abstand-1) 0;
+  border: 0;
+  background: none;
+  color: var(--gedaempft);
+  font-size: var(--schrift-xs);
+  font-weight: 600;
+  text-decoration: none;
+  text-align: center;
+}
+.leiste-eintrag:hover, .leiste-eintrag[aria-current='page'] { color: var(--text); }
+.leiste-eintrag[aria-current='page'] > .leiste-marke { background: var(--aktiv); }
+.leiste-marke {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: var(--abstand-1);
+  border-radius: var(--radius-m);
+}
+.leiste-eintrag svg { width: 1.5rem; height: 1.5rem; flex: none; }
+
+.seite {
+  margin-left: var(--leiste-breite);
+  padding: var(--abstand-6) var(--abstand-6) var(--abstand-7);
+  max-width: 80rem;
+}
+.seite:focus { outline: none; }
+
+.zu-schmal { padding: var(--abstand-6) var(--abstand-4); }

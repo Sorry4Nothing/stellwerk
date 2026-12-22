@@ -40,7 +40,7 @@ type DossierDienst interface {
 type Deps struct {
 	Store           *store.Store
 	Log             *slog.Logger
-	Token           string // Pflicht
+	Token           string // Pflicht bei Handler (>= 16 Zeichen), unbenutzt bei HandlerOhneAnmeldung
 	Vorfilter       func(model.Job) (ergebnis, grund string)
 	Laeufe          Laufstarter
 	Dossier         DossierDienst
@@ -56,14 +56,35 @@ type API struct {
 	limit *anmeldeLimit
 }
 
-// Handler baut den Handler für alles unter /api/v1/.
+// Handler baut den Handler für alles unter /api/v1/ mit Token-Pflicht.
+// Er ist für den API-Port des MCP-Servers gedacht (SR-12, SR-54).
 func Handler(d Deps) (http.Handler, error) {
-	if d.Store == nil {
-		return nil, errors.New("api: Store fehlt")
-	}
 	if len(d.Token) < 16 {
 		// Ohne langes Token startet nichts (fail secure, SR-54).
 		return nil, errors.New("api: Token fehlt oder ist kürzer als 16 Zeichen")
+	}
+	a, err := neu(d)
+	if err != nil {
+		return nil, err
+	}
+	return sicherheitsKopfzeilen(a.anmelden(a.routen())), nil
+}
+
+// HandlerOhneAnmeldung baut dieselben Routen ohne Token. Nur für den
+// Dashboard-Port, der ausschliesslich im Heimnetz oder über Tailscale
+// erreichbar ist: dort ist das Netz die Zugangskontrolle, nicht ein Token.
+// Nie auf einem Port freigeben, der aus dem Internet erreichbar ist.
+func HandlerOhneAnmeldung(d Deps) (http.Handler, error) {
+	a, err := neu(d)
+	if err != nil {
+		return nil, err
+	}
+	return sicherheitsKopfzeilen(a.routen()), nil
+}
+
+func neu(d Deps) (*API, error) {
+	if d.Store == nil {
+		return nil, errors.New("api: Store fehlt")
 	}
 	if d.Log == nil {
 		d.Log = slog.Default()
@@ -74,8 +95,11 @@ func Handler(d Deps) (http.Handler, error) {
 	if d.MaxFehlversuche == 0 {
 		d.MaxFehlversuche = 10
 	}
-	a := &API{Deps: d, limit: neuerLimit(d.MaxFehlversuche, time.Minute)}
+	return &API{Deps: d, limit: neuerLimit(d.MaxFehlversuche, time.Minute)}, nil
+}
 
+// routen hängt alle Routen an einen Mux, ohne Anmeldung.
+func (a *API) routen() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/jobs", a.jobsListe)
 	mux.HandleFunc("POST /api/v1/jobs", a.jobAnlegen)
@@ -97,7 +121,7 @@ func Handler(d Deps) (http.Handler, error) {
 	// Alles andere unter /api/ ist ein sauberes 404 im selben JSON-Format.
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { fehler(w, http.StatusNotFound, "Route unbekannt") })
 
-	return sicherheitsKopfzeilen(a.anmelden(mux)), nil
+	return mux
 }
 
 // anmelden verlangt bei jeder Route ein gültiges Bearer-Token (deny by default, SR-12).
