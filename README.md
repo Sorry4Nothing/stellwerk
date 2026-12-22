@@ -35,3 +35,5 @@ npm --prefix web ci && npm --prefix web run build && go run ./cmd/stellwerk
 ```
 
 Zum Entwickeln mit Neuladen: den Go-Server auf Port 8080 laufen lassen und in einem zweiten Terminal `npm --prefix web run dev` starten. Der Entwicklungsserver leitet `/api` an `localhost:8080` weiter. Prüfen: `npm --prefix web run lint`, `typecheck`, `test`.
+
+Stellenliste einlesen (Markdown-Tabelle, persönlich, nicht im Repo): `go run ./cmd/stellwerk import pfad/zur/liste.md`. Ein zweiter Lauf erzeugt keine Doppelten.

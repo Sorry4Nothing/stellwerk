@@ -19,6 +19,7 @@ import (
 	"github.com/Sorry4Nothing/stellwerk/internal/crawler/firmen"
 	"github.com/Sorry4Nothing/stellwerk/internal/db"
 	"github.com/Sorry4Nothing/stellwerk/internal/dossier"
+	"github.com/Sorry4Nothing/stellwerk/internal/importer"
 	"github.com/Sorry4Nothing/stellwerk/internal/model"
 	"github.com/Sorry4Nothing/stellwerk/internal/runner"
 	"github.com/Sorry4Nothing/stellwerk/internal/server"
@@ -29,7 +30,13 @@ import (
 
 func main() {
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
-	if err := run(log); err != nil {
+	var err error
+	if len(os.Args) == 3 && os.Args[1] == "import" {
+		err = importieren(log, os.Args[2]) // stellwerk import <datei>: Stellenliste einlesen
+	} else {
+		err = run(log)
+	}
+	if err != nil {
 		log.Error("Programm beendet", "fehler", err)
 		os.Exit(1)
 	}
@@ -151,5 +158,35 @@ func quellenAusFirmenliste(ctx context.Context, st *store.Store, pfad string, lo
 		}
 	}
 	log.Info("Firmenliste gelesen", "firmen", len(liste))
+	return nil
+}
+
+// importieren liest eine Stellenliste (Markdown-Tabelle) in die Datenbank und beendet sich.
+func importieren(log *slog.Logger, datei string) error {
+	cfg, err := config.Laden(os.Getenv)
+	if err != nil {
+		return err
+	}
+	f, err := os.Open(datei)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	zeilen, fehler := importer.Lesen(f)
+	for _, e := range fehler {
+		log.Warn("Zeile übersprungen", "fehler", e)
+	}
+
+	ctx := context.Background()
+	d, err := db.Oeffnen(ctx, cfg.DBPfad)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	erg, err := importer.Importieren(ctx, store.New(d), zeilen, vorfilter.Neu(cfg.Datei.Vorfilter))
+	if err != nil {
+		return err
+	}
+	log.Info("Import fertig", "neu", erg.Neu, "schon_vorhanden", erg.Bekannt, "uebersprungen", len(fehler))
 	return nil
 }
