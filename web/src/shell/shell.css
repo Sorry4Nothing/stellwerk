@@ -54,10 +54,12 @@
 .leiste-eintrag[aria-current='page'] { color: var(--text); background: var(--aktiv); }
 .leiste-eintrag svg { width: 1.375rem; height: 1.375rem; flex: none; }
 
-/* Auf breiten Fenstern steht der Inhalt in der Mitte des Platzes neben der Leiste. */
+/* Die Hülle liegt neben der Leiste. Die Karte steht fest dahinter (bleibt nach dem ersten Besuch bestehen),
+   die anderen Seiten liegen als Panel darüber und rücken auf breiten Fenstern in die Mitte. */
+.huelle { margin-left: var(--leiste-breite); }
+.huelle:focus { outline: none; }
+.karte-halter { position: fixed; inset: 0 0 0 var(--leiste-breite); z-index: 0; overflow: hidden; }
 .seite {
-  margin-left: var(--leiste-breite);
-  padding: 1.75rem max(var(--seite-rand), calc((100% - var(--leiste-breite) - var(--seite-max)) / 2)) var(--abstand-7);
+  padding: 1.75rem max(var(--seite-rand), calc((100% - var(--seite-max)) / 2)) var(--abstand-7);
 }
-.seite:focus { outline: none; }
-
+.seiten-panel { position: relative; z-index: 1; min-height: 100vh; background: var(--bg); }
