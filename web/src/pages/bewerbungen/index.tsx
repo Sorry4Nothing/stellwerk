@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { ApiFehler, bewerbungen, jobAendern, useApi, type Bewerbung, type JobPatch, type Status } from '../../api';
-import { ButtonLink, FehlerZustand, LeerZustand, Segment, Skeleton, useSeitentitel, useToast } from '../../ui';
+import { bewerbungen, jobAendern, useApi, type Bewerbung, type JobPatch, type Status } from '../../api';
+import { ButtonLink, FehlerZustand, LeerZustand, Segment, Skeleton, fehlerMeldung, useSeitentitel, useToast } from '../../ui';
 import './bewerbungen.css';
 import { Detail } from './Detail';
 import { JetztDran } from './JetztDran';
@@ -16,8 +16,7 @@ const ANSICHTEN = [
 
 const echteUhr = () => new Date();
 
-const fehlerText = (e: unknown) =>
-  e instanceof ApiFehler && !e.keineAntwort ? e.message : 'Der Server hat nicht geantwortet. Es ist nichts verloren.';
+const fehlerText = (e: unknown) => fehlerMeldung(e);
 
 const spaltenName = (s: Status) => SPALTEN_NAMEN[s as keyof typeof SPALTEN_NAMEN] ?? s;
 
@@ -78,7 +77,7 @@ export default function BewerbungenSeite({ uhr = echteUhr }: { uhr?: () => Date 
 
       {stand.zustand === 'laden' && <Skeleton art="karte" anzahl={6} />}
       {stand.zustand === 'fehler' && (
-        <FehlerZustand titel="Bewerbungen nicht geladen" fehler={stand.fehler} onNochmals={stand.neuLaden} />
+        <FehlerZustand titel="Bewerbungen nicht geladen" fehler={stand.fehler} onNochmals={stand.neuLaden} ganzeSeite />
       )}
       {stand.zustand === 'fertig' && liste.length === 0 && (
         <LeerZustand

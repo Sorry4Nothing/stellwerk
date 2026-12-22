@@ -3,6 +3,7 @@ import { lazy } from 'react';
 import { Navigate, Route, Routes } from 'react-router';
 import { Layout } from './shell/Layout';
 import NotFound from './pages/NotFound';
+import { StartPruefung } from './shell/StartPruefung';
 import { ZuSchmal } from './shell/ZuSchmal';
 import { useBreit } from './shell/useBreit';
 
@@ -13,7 +14,13 @@ const Quellen = lazy(() => import('./pages/quellen'));
 
 export function App() {
   // Nur für den Computer: schmale Fenster bekommen eine Hinweisseite statt der App.
-  return useBreit() ? <Routen /> : <ZuSchmal />;
+  return useBreit() ? (
+    <StartPruefung>
+      <Routen />
+    </StartPruefung>
+  ) : (
+    <ZuSchmal />
+  );
 }
 
 function Routen() {

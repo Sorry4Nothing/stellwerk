@@ -66,3 +66,4 @@
 .seite:focus { outline: none; }
 
 .zu-schmal { padding: var(--abstand-6) var(--abstand-4); }
+.vollseite { padding: var(--abstand-7) var(--abstand-6); }

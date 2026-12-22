@@ -10,8 +10,9 @@ Alle Seiten importieren aus `../../ui` (Barrel `index.ts`, lädt auch `ui.css`).
 | `ToastProvider`, `useToast()` | `zeige({ text, aktion: { label: 'Rückgängig', onClick } })`. Ein Toast zugleich, 8 s. Der Provider sitzt schon in `main.tsx`. |
 | `Skeleton` | Ladeplatzhalter, `art`: `zeile`, `karte`, `titel`; `anzahl`. |
 | `LeerZustand` | `titel`, `text`, `aktion` (nächster Schritt). |
-| `FehlerZustand` | `titel` («Quellen nicht geladen»), `fehler` (aus `useApi`), `onNochmals`. Zeigt «Der Server hat nicht geantwortet. Es ist nichts verloren.» oder den Text der API. |
-| `Fehlerseite` | Ganze Seite mit Gleis (404, 500), `code`, `titel`, `text`, `gleis`, `aktionen`. |
+| `FehlerZustand` | `titel` («Quellen nicht geladen»), `fehler` (aus `useApi`), `onNochmals`. Karte mit «Nochmals versuchen». Bei 403, 503, 504, 507 und ohne Netz sagt sie, was hilft; sonst der Text der API oder «Der Server hat nicht geantwortet. Es ist nichts verloren.». Mit `ganzeSeite` (Fehler betrifft die ganze Seite) erscheint dafür die Fehlerseite mit Gleis. |
+| `Fehlerseite` | Ganze Seite mit Gleis (404, Fenster zu schmal), `code`, `titel`, `text`, `gleis`, `aktionen`, `rolle`, `fokus`, `eingebettet` (h2 statt h1). |
+| `FehlerAnsicht`, `fehlerArt(fehler)`, `fehlerMeldung(fehler)` | Fehlerseiten 403, 500, 503, 504, 507, «kein Netz», «Start» aus dem Design (`FEHLERARTEN`). `fehlerArt` ordnet `ApiFehler` zu: 403, 503, 502/504 (als 504), 507, 5xx (als 500); status 0 nur ohne Netz (`navigator.onLine`). 404 und andere 4xx kennt jede Seite selbst. `fehlerMeldung` ist der eine Satz für Toasts und Formulare. «Kein Netz» lädt beim Ereignis `online` neu, 503 und Start sobald `/health` ok ist. `StartPruefung` (Shell) zeigt beim Öffnen die Seite, wenn `/health` nicht ok ist. |
 | `StatusChip`, `STATUS_NAMEN`, `STATUS_ALLE` | Die 8 Status mit deutschen Namen. |
 | `MatchAnzeige` | «91 %»; bei `null` «noch nicht bewertet», nie eine erfundene Zahl. |
 | `Feld`, `TextFeld`, `TextBereich` | Label, Hinweis, Fehlertext, mit `aria-describedby` und `aria-invalid` verknüpft. |

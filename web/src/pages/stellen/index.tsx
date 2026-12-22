@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
-import { ApiFehler, jobsListe, laufStarten, useApi, type Job } from '../../api';
+import { jobsListe, laufStarten, useApi, type Job } from '../../api';
 import {
   Button,
   FehlerZustand,
@@ -10,6 +10,7 @@ import {
   StatusChip,
   TextFeld,
   datumCH,
+  fehlerMeldung,
   useSeitentitel,
   useToast,
 } from '../../ui';
@@ -93,9 +94,7 @@ export default function StellenSeite() {
       await laufStarten();
       zeige({ text: 'Die Suche läuft. Neue Stellen erscheinen hier, sobald sie gefunden sind.' });
     } catch (e) {
-      setSucheFehler(
-        e instanceof ApiFehler && !e.keineAntwort ? e.message : 'Der Server hat nicht geantwortet. Es ist nichts verloren.',
-      );
+      setSucheFehler(fehlerMeldung(e));
     } finally {
       setSucheLaeuft(false);
     }
@@ -109,7 +108,7 @@ export default function StellenSeite() {
 
       {stand.zustand === 'laden' && <Skeleton anzahl={6} />}
       {stand.zustand === 'fehler' && (
-        <FehlerZustand titel="Stellen nicht geladen" fehler={stand.fehler} onNochmals={stand.neuLaden} />
+        <FehlerZustand titel="Stellen nicht geladen" fehler={stand.fehler} onNochmals={stand.neuLaden} ganzeSeite />
       )}
       {alle && alle.length === 0 && (
         <LeerZustand

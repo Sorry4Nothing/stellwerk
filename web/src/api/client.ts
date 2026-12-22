@@ -66,6 +66,16 @@ async function senden(pfad: string, o: Optionen): Promise<Response> {
   return res;
 }
 
+/** Fragt /health ab (liegt ausserhalb von /api/v1). Ob der Server bereit ist, mit Datenbank. */
+export async function serverStatus(signal?: AbortSignal): Promise<number> {
+  try {
+    const res = await fetch('/health', { cache: 'no-store', referrerPolicy: 'no-referrer', signal });
+    return res.status;
+  } catch {
+    return 0;
+  }
+}
+
 export async function anfrage<T>(pfad: string, o: Optionen = {}): Promise<T> {
   const res = await senden(pfad, o);
   return (await res.json()) as T;

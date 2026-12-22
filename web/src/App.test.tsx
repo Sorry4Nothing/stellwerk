@@ -32,7 +32,8 @@ describe('ohne Anmeldung', () => {
     expect(await screen.findByRole('heading', { name: 'Stellen' })).toBeInTheDocument();
     expect(screen.queryByLabelText('Zugangstoken')).toBeNull();
     expect(screen.queryByRole('button', { name: /Abmelden/ })).toBeNull();
-    expect(fetchMock.mock.calls[0]![1].headers).not.toHaveProperty('Authorization');
+    const apiAufruf = fetchMock.mock.calls.find(([url]) => String(url).startsWith('/api/v1'))!;
+    expect(apiAufruf[1].headers).not.toHaveProperty('Authorization');
     expect(sessionStorage.length).toBe(0);
   });
 });
@@ -92,8 +93,26 @@ describe('Navigation', () => {
     expect(await screen.findByRole('heading', { name: 'Diese Stelle ist nicht mehr da' })).toBeInTheDocument();
   });
 
+  it('507 der API zeigt «Der Speicher ist voll» mit Knopf, der neu lädt', async () => {
+    let voll = true;
+    fetchMock.mockImplementation(async (url: string) =>
+      String(url).startsWith('/api/') && voll ? antwort(507, { fehler: 'Fehler 507' }) : antwort(200, []),
+    );
+    const user = userEvent.setup();
+    zeige('/quellen');
+    expect(await screen.findByRole('heading', { name: 'Der Speicher ist voll' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Quellen' })).toBeInTheDocument();
+    voll = false;
+    await user.click(screen.getByRole('button', { name: 'Neu laden' }));
+    await waitFor(() => expect(screen.getByText('Noch keine Quelle')).toBeInTheDocument());
+  });
+
   it('Serverfehler zeigt «Nochmals versuchen» und lädt neu', async () => {
-    fetchMock.mockRejectedValueOnce(new TypeError('x')).mockResolvedValue(antwort(200, []));
+    let api = 0; // /health (StartPruefung) bleibt ok, nur der erste API-Aufruf scheitert
+    fetchMock.mockImplementation(async (url: string) => {
+      if (String(url).startsWith('/api/') && ++api === 1) throw new TypeError('x');
+      return antwort(200, []);
+    });
     const user = userEvent.setup();
     zeige('/quellen');
     await user.click(await screen.findByRole('button', { name: 'Nochmals versuchen' }));
