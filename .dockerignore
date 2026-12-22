@@ -1,0 +1,14 @@
+.git
+.github
+daten
+data
+dossier/__pycache__
+**/node_modules
+internal/web/dist
+web/dist
+.env
+.env.*
+!.env.example
+*.db
+*.docx
+*.pdf

@@ -37,3 +37,13 @@ npm --prefix web ci && npm --prefix web run build && go run ./cmd/stellwerk
 Zum Entwickeln mit Neuladen: den Go-Server auf Port 8080 laufen lassen und in einem zweiten Terminal `npm --prefix web run dev` starten. Der Entwicklungsserver leitet `/api` an `localhost:8080` weiter. Prüfen: `npm --prefix web run lint`, `typecheck`, `test`.
 
 Stellenliste einlesen (Markdown-Tabelle, persönlich, nicht im Repo): `go run ./cmd/stellwerk import pfad/zur/liste.md`. Ein zweiter Lauf erzeugt keine Doppelten.
+
+## Betrieb mit Docker
+
+```
+cp .env.example .env     # Werte eintragen, vor allem STELLWERK_TOKEN
+mkdir -p data && cp config.example.yaml data/config.yaml
+docker compose up -d --build
+```
+
+Das Image enthält das Dashboard, das Go-Programm, Python und LibreOffice. Die Datenbank liegt auf dem Volume `./data`, täglich um 03:30 entsteht dort unter `backup/` eine Sicherung (die letzten 14 bleiben). `/health` prüft die Datenbank und eignet sich für Uptime Kuma.
