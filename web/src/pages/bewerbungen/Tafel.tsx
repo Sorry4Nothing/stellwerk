@@ -17,13 +17,15 @@ export function Tafel({ liste, jetzt, onOeffnen, onVerschieben }: TafelProps) {
   const idBasis = useId();
   const tafel = useRef<HTMLDivElement>(null);
   // Beim Verschieben zieht die Karte in eine andere Spalte um und verliert den Fokus: danach wandert er mit.
-  const fokus = useRef<{ id: number; status: Status; seit: number } | null>(null);
+  const fokus = useRef<{ id: number; status: Status } | null>(null);
+  const verfall = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(verfall.current), []);
 
   useEffect(() => {
     const f = fokus.current;
     if (!f) return;
     const b = liste.find((x) => x.id === f.id);
-    if (!b || Date.now() - f.seit > 10_000) {
+    if (!b) {
       fokus.current = null;
       return;
     }
@@ -34,7 +36,10 @@ export function Tafel({ liste, jetzt, onOeffnen, onVerschieben }: TafelProps) {
   }, [liste]);
 
   function verschieben(b: Bewerbung, ziel: Status) {
-    fokus.current = { id: b.id, status: b.status, seit: Date.now() };
+    // Schlägt das Speichern fehl, soll der Fokus später nicht unvermittelt springen.
+    fokus.current = { id: b.id, status: b.status };
+    clearTimeout(verfall.current);
+    verfall.current = setTimeout(() => (fokus.current = null), 10_000);
     onVerschieben(b, ziel);
   }
 

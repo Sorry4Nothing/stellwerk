@@ -14,6 +14,9 @@ const ANSICHTEN = [
   { wert: 'zeitachse', label: 'Zeitachse' },
 ] as const;
 
+/** Die Tafel lädt still nach, damit sie nach Änderungen auf anderem Weg (Mail, Stelle) nicht veraltet. */
+const NACHLADEN_MS = 60_000;
+
 const echteUhr = () => new Date();
 
 const fehlerText = (e: unknown) => fehlerMeldung(e);
@@ -24,7 +27,7 @@ const spaltenName = (s: Status) => SPALTEN_NAMEN[s as keyof typeof SPALTEN_NAMEN
 export default function BewerbungenSeite({ uhr = echteUhr }: { uhr?: () => Date }) {
   useSeitentitel('Bewerbungen');
   const toast = useToast();
-  const stand = useApi((signal) => bewerbungen({ signal }));
+  const stand = useApi((signal) => bewerbungen({ signal }), [], { intervallMs: NACHLADEN_MS });
   const [ansicht, setAnsicht] = useState<Ansicht>('tafel');
   const [offenId, setOffenId] = useState<number | null>(null);
   const [version, setVersion] = useState(0);

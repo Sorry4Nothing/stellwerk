@@ -3,13 +3,15 @@ import { karteLesen, useApi } from '../../api';
 
 const ABSTAND_MS = 3000;
 const MAX_VERSUCHE = 20;
+/** Stilles Nachladen im Hintergrund; neue Treffer meldet die Seite, sie schiebt die Liste nicht um. */
+const NACHLADEN_MS = 60_000;
 
 /**
  * Lädt die Karte. Schlägt der Server noch Orte nach (`ortungen_offen`), fragt es
  * alle paar Sekunden nochmals, höchstens eine Minute lang.
  */
 export function useKarte() {
-  const stand = useApi((signal) => karteLesen({ signal }));
+  const stand = useApi((signal) => karteLesen({ signal }), [], { intervallMs: NACHLADEN_MS });
   const versuche = useRef(0);
   const offen = stand.daten?.ortungen_offen ?? 0;
   const { neuLaden, daten } = stand;

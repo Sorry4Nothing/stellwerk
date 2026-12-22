@@ -24,6 +24,7 @@ import type { Statistik, StatistikZeitraum } from './types';
 export * from './types';
 export { ApiFehler, KEINE_ANTWORT, serverStatus } from './client';
 export { useApi } from './useApi';
+export { useNeueStellen } from './useNeueStellen';
 
 type Signal = { signal?: AbortSignal };
 

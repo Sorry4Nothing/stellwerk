@@ -1,7 +1,7 @@
 // Karte: Zuhause in der Mitte, Umkreis per Regler oder Ziehen, Treffer als Punkte, links die Liste.
 import { useRef, useState } from 'react';
-import { ApiFehler, KEINE_ANTWORT, jobAendern, laufStarten, type KarteTreffer } from '../../api';
-import { Button, FehlerZustand, LeerZustand, Skeleton, useSeitentitel, useToast } from '../../ui';
+import { ApiFehler, KEINE_ANTWORT, jobAendern, laufStarten, useNeueStellen, type KarteTreffer } from '../../api';
+import { Button, FehlerZustand, LeerZustand, NeueStellenHinweis, Skeleton, useSeitentitel, useToast } from '../../ui';
 import { AdresseEingeben } from './AdresseEingeben';
 import { KartenFlaeche } from './KartenFlaeche';
 import { SpeicherAnzeige, SpeicherFehler } from './SpeicherAnzeige';
@@ -19,6 +19,7 @@ export default function KartenSeite() {
   useSeitentitel('Karte');
   const toast = useToast();
   const karte = useKarte();
+  const { bekannte: alle, neu, zeigen: neueZeigen } = useNeueStellen(karte.daten?.treffer);
   const einst = useEinstellungen(karte.neuLaden);
   const [gewaehlt, setGewaehlt] = useState<number | null>(null);
   const [sortierung, setSortierung] = useState<Sortierung>('match');
@@ -55,12 +56,12 @@ export default function KartenSeite() {
     );
   }
 
-  const alle = karte.daten?.treffer ?? [];
   const imKreis = alle.filter((t) => imUmkreis(t, e.umkreis_km));
   const passend = imKreis.filter((t) => t.stichwort);
   const sichtbar = sortieren(passend, sortierung);
   const ohneOrt = alle.filter((t) => t.distanz_km === null && t.stichwort);
   const nurStichwoerter = imKreis.length - passend.length;
+  const neuAnzahl = neu.filter((t) => t.stichwort && imUmkreis(t, e.umkreis_km)).length;
   const orteOffen = karte.daten?.ortungen_offen ?? 0;
 
   async function suchen() {
@@ -147,6 +148,7 @@ export default function KartenSeite() {
                 Die Lage von {orteOffen} {orteOffen === 1 ? 'Ort' : 'Orten'} wird noch gesucht.
               </p>
             )}
+            <NeueStellenHinweis anzahl={neuAnzahl} onZeigen={neueZeigen} />
             {passend.length === 0 && ohneOrt.length === 0 ? (
               leerHinweis()
             ) : (

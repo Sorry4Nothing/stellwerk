@@ -15,7 +15,7 @@ export default function StatistikSeite({ uhr = echteUhr }: { uhr?: () => Date })
   useSeitentitel('Statistik');
   const [zeitraum, setZeitraum] = useState<StatistikZeitraum>('monat');
   const [offen, setOffen] = useState(false);
-  const stand = useApi((signal) => statistik(zeitraum, { signal }), [zeitraum]);
+  const stand = useApi((signal) => statistik(zeitraum, { signal }), [zeitraum], { intervallMs: 300_000 });
   const gespraecheId = useId();
 
   return (

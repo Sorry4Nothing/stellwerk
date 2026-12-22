@@ -1,6 +1,6 @@
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
-import { jobsListe, laufStarten, useApi, type Job } from '../../api';
+import { jobsListe, laufStarten, useApi, useNeueStellen, type Job } from '../../api';
 import {
   Auswahl,
   Button,
@@ -8,6 +8,7 @@ import {
   Haken,
   LeerZustand,
   MatchAnzeige,
+  NeueStellenHinweis,
   Skeleton,
   StatusChip,
   SuchFeld,
@@ -34,6 +35,10 @@ import './stellen.css';
 
 /** So viele Stellen holt die Liste auf einmal (Obergrenze der API). */
 const LIMIT = 500;
+/** Wie oft die Liste still nachlädt; neue Stellen werden nur gemeldet, nicht eingefügt. */
+const NACHLADEN_MS = 60_000;
+/** Kurz nach «Jetzt suchen» schauen wir einmal früher nach. */
+const NACH_SUCHE_MS = 5000;
 
 const STATUS_OPTIONEN: readonly { wert: StatusFilter; label: string }[] = [
   { wert: 'offen', label: 'Noch nicht beworben' },
@@ -77,7 +82,7 @@ const weitereAktiv = (f: Filter) =>
 
 export default function StellenSeite() {
   useSeitentitel('Stellen');
-  const stand = useApi((signal) => jobsListe({ limit: LIMIT, sortierung: 'neu' }, { signal }));
+  const stand = useApi((signal) => jobsListe({ limit: LIMIT, sortierung: 'neu' }, { signal }), [], { intervallMs: NACHLADEN_MS });
   const [params, setParams] = useSearchParams();
   const filter = useMemo(() => filterAusAdresse(params), [params]);
   const { zeige } = useToast();
@@ -86,10 +91,13 @@ export default function StellenSeite() {
   const [weitere, setWeitere] = useState(() => weitereAktiv(filter) > 0);
   const [sucheLaeuft, setSucheLaeuft] = useState(false);
   const [sucheFehler, setSucheFehler] = useState('');
+  const nachlader = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(nachlader.current), []);
 
-  const alle = stand.zustand === 'fertig' ? stand.daten : undefined;
-  const treffer = useMemo(() => (alle ? filtern(alle, filter) : []), [alle, filter]);
-  const firmenListe = useMemo(() => (alle ? firmen(alle) : []), [alle]);
+  const geladen = stand.zustand === 'fertig' ? stand.daten : undefined;
+  const { bekannte: alle, neu, zeigen: neueZeigen } = useNeueStellen(geladen);
+  const treffer = useMemo(() => (geladen ? filtern(alle, filter) : []), [geladen, alle, filter]);
+  const firmenListe = useMemo(() => (geladen ? firmen(alle) : []), [geladen, alle]);
 
   const aendern = (teil: Partial<Filter>) => setParams(filterInAdresse({ ...filter, ...teil }), { replace: true });
   const zuruecksetzen = () => setParams(new URLSearchParams(), { replace: true });
@@ -101,6 +109,8 @@ export default function StellenSeite() {
     try {
       await laufStarten();
       zeige({ text: 'Die Suche läuft. Neue Stellen erscheinen hier, sobald sie gefunden sind.' });
+      clearTimeout(nachlader.current);
+      nachlader.current = setTimeout(stand.neuLaden, NACH_SUCHE_MS);
     } catch (e) {
       setSucheFehler(fehlerMeldung(e));
     } finally {
@@ -118,7 +128,8 @@ export default function StellenSeite() {
       {stand.zustand === 'fehler' && (
         <FehlerZustand titel="Stellen nicht geladen" fehler={stand.fehler} onNochmals={stand.neuLaden} ganzeSeite />
       )}
-      {alle && alle.length === 0 && (
+      {geladen && <NeueStellenHinweis anzahl={neu.length} onZeigen={neueZeigen} />}
+      {geladen && alle.length === 0 && neu.length === 0 && (
         <LeerZustand
           titel="Noch keine Stelle gefunden"
           text="Die Suche läuft automatisch zu festen Zeiten. Sobald eine Quelle Stellen findet, erscheinen sie hier."
@@ -136,7 +147,7 @@ export default function StellenSeite() {
           }
         />
       )}
-      {alle && alle.length > 0 && (
+      {geladen && alle.length > 0 && (
         <>
           <form className="stellen-filter karte" role="search" aria-label="Stellen filtern" onSubmit={(e) => e.preventDefault()}>
             <div className="stellen-filter-haupt">

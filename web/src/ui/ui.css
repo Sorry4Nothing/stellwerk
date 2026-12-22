@@ -137,6 +137,32 @@
 }
 .toast :focus-visible { outline-color: var(--toast-text); }
 
+/* Neue Stellen: wie der Toast, bleibt aber in der Seite stehen, bis du «Neue zeigen» drückst */
+.neu-hinweis-bereich:has(.neu-hinweis) { margin-bottom: var(--abstand-2); }
+.neu-hinweis {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--abstand-4);
+  padding: var(--abstand-1) var(--abstand-1) var(--abstand-1) var(--abstand-4);
+  background: var(--toast-bg);
+  color: var(--toast-text);
+  border-radius: var(--radius-m);
+  font-size: var(--schrift-s);
+  font-weight: 600;
+}
+.neu-hinweis button {
+  min-height: var(--ziel);
+  padding: 0 var(--abstand-3);
+  border: 0;
+  background: none;
+  color: var(--toast-link);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  border-radius: var(--radius-s);
+}
+.neu-hinweis :focus-visible { outline-color: var(--toast-text); }
+
 /* Laden */
 .skeleton-liste { display: grid; gap: var(--abstand-3); }
 .skeleton {

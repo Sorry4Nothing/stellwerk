@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import KartenSeite from './index';
@@ -11,7 +11,10 @@ function start(ueber: Parameters<typeof neuerServer>[0] = {}) {
   vi.stubGlobal('fetch', server.fetch);
   return zeige(<KartenSeite />);
 }
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
 
 const BEISPIEL = [
   treffer(1, { titel: 'Junior Softwareentwickler/-in', match: 91, distanz_km: 11, passt: 'EFZ, React, SQL', fehlt: 'Nichts Wichtiges' }),
@@ -132,6 +135,23 @@ describe('Karte mit Adresse', () => {
     await user.click(await screen.findByRole('button', { name: 'Jetzt suchen' }));
     await waitFor(() => expect(server.aufrufe.some((a) => a.methode === 'POST' && a.pfad === '/runs')).toBe(true));
     expect(await screen.findByText(/Die Suche läuft/)).toBeInTheDocument();
+  });
+
+  it('lädt still nach und meldet neue Treffer, ohne die Liste umzubauen', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    start({ karte: karte(BEISPIEL) });
+    await screen.findByRole('heading', { level: 1, name: /Stellen in 18 km/ });
+    expect(screen.queryByText(/neue Stelle/)).toBeNull();
+
+    server.karte = karte([...BEISPIEL, treffer(9, { titel: 'IT-Techniker/-in', match: 71, distanz_km: 6, ort: 'Beispieldorf' })]);
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(await screen.findByText('1 neue Stelle')).toBeInTheDocument();
+    expect(screen.queryByText('IT-Techniker/-in')).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Neue zeigen' }));
+    expect(await screen.findByText('IT-Techniker/-in')).toBeInTheDocument();
+    expect(screen.queryByText(/neue Stelle/)).toBeNull();
   });
 
   it('«Passt nicht» blendet aus und lässt sich rückgängig machen', async () => {

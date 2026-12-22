@@ -3,6 +3,7 @@ import './ui.css';
 export * from './Button';
 export * from './Dialog';
 export * from './Toast';
+export * from './NeueStellen';
 export * from './Zustaende';
 export * from './StatusChip';
 export * from './MatchAnzeige';
