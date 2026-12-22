@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,9 +20,6 @@ import (
 	"github.com/Sorry4Nothing/stellwerk/internal/model"
 	"github.com/Sorry4Nothing/stellwerk/internal/store"
 )
-
-// ErrUngueltig sagt: der JSON-Text des Dossiers ist nicht brauchbar.
-var ErrUngueltig = errors.New("Dossier-Text ungültig")
 
 // Befehl führt ein Programm aus. args[0] ist das Programm, der Rest seine
 // Argumente. Wird im Test durch eine Attrappe ersetzt.
@@ -71,9 +69,38 @@ func ausfuehren(ctx context.Context, args ...string) error {
 		if len(meldung) > 500 {
 			meldung = meldung[len(meldung)-500:]
 		}
-		return fmt.Errorf("%w: %s", err, meldung)
+		// Ins Log gehört alles, zum Nutzer nur der Satz, den das Skript selbst meldet.
+		return &model.DossierGescheitert{Grund: grundAus(meldung), Ursache: fmt.Errorf("%w: %s", err, meldung)}
 	}
 	return nil
+}
+
+// grundAus holt aus der Ausgabe des Skripts die Zeile «Fehler: ...». Das Skript
+// schreibt dort nur Sätze ohne Pfade. Alles andere (Absturz, Stacktrace) bleibt
+// aussen vor.
+func grundAus(ausgabe string) string {
+	for _, zeile := range strings.Split(ausgabe, "\n") {
+		if grund, ok := strings.CutPrefix(strings.TrimSpace(zeile), "Fehler: "); ok && grund != "" {
+			if r := []rune(grund); len(r) > 200 {
+				grund = string(r[:200])
+			}
+			return grund
+		}
+	}
+	return "Skript fehlgeschlagen"
+}
+
+// gescheitert macht aus jedem Fehler beim Erzeugen ein DossierGescheitert.
+func gescheitert(err error) error {
+	var g *model.DossierGescheitert
+	if errors.As(err, &g) {
+		return err
+	}
+	grund := "Dokumente konnten nicht erzeugt werden"
+	if errors.Is(err, context.DeadlineExceeded) {
+		grund = "Zeitlimit überschritten"
+	}
+	return &model.DossierGescheitert{Grund: grund, Ursache: err}
 }
 
 // TextAblegen prüft den JSON-Text und speichert ihn als nächste Version.
@@ -96,17 +123,17 @@ func pruefen(jsonText string) error {
 		CV         json.RawMessage `json:"cv"`
 	}
 	if err := json.Unmarshal([]byte(jsonText), &s); err != nil {
-		return fmt.Errorf("%w: kein gültiges JSON-Objekt", ErrUngueltig)
+		return fmt.Errorf("%w: kein gültiges JSON-Objekt", model.ErrUngueltig)
 	}
 	switch {
 	case strings.TrimSpace(s.Person.Name) == "":
-		return fmt.Errorf("%w: person.name fehlt", ErrUngueltig)
+		return fmt.Errorf("%w: person.name fehlt", model.ErrUngueltig)
 	case strings.TrimSpace(s.Untertitel) == "":
-		return fmt.Errorf("%w: untertitel fehlt", ErrUngueltig)
+		return fmt.Errorf("%w: untertitel fehlt", model.ErrUngueltig)
 	case !vorhanden(s.Brief):
-		return fmt.Errorf("%w: brief fehlt", ErrUngueltig)
+		return fmt.Errorf("%w: brief fehlt", model.ErrUngueltig)
 	case !vorhanden(s.CV):
-		return fmt.Errorf("%w: cv fehlt", ErrUngueltig)
+		return fmt.Errorf("%w: cv fehlt", model.ErrUngueltig)
 	}
 	return nil
 }
@@ -119,7 +146,28 @@ func vorhanden(r json.RawMessage) bool {
 // ergebnis ist die Datei ergebnis.json, die das Skript in den Ausgabeordner schreibt.
 type ergebnis struct {
 	AnschreibenDocx string `json:"anschreiben_docx"`
+	AnschreibenPDF  string `json:"anschreiben_pdf"`
+	LebenslaufDocx  string `json:"lebenslauf_docx"`
+	LebenslaufPDF   string `json:"lebenslauf_pdf"`
 	GesamtPDF       string `json:"gesamt_pdf"`
+}
+
+// dateiname ordnet ein Format aus der API dem Dateinamen zu. «docx» und «pdf»
+// sind die Kurzform für das Anschreiben und die Gesamt-PDF.
+func (e ergebnis) dateiname(format string) (string, bool) {
+	switch format {
+	case "docx", "anschreiben-docx":
+		return e.AnschreibenDocx, true
+	case "anschreiben-pdf":
+		return e.AnschreibenPDF, true
+	case "lebenslauf-docx":
+		return e.LebenslaufDocx, true
+	case "lebenslauf-pdf":
+		return e.LebenslaufPDF, true
+	case "pdf", "gesamt-pdf":
+		return e.GesamtPDF, true
+	}
+	return "", false
 }
 
 // Erzeugen macht aus einer Version Word und PDF. Die Dateien entstehen zuerst
@@ -148,12 +196,12 @@ func (d *Dienst) Erzeugen(ctx context.Context, jobID int64, version int) (model.
 	lauf, abbruch := context.WithTimeout(ctx, d.zeitlimit)
 	defer abbruch()
 	if err := d.befehl(lauf, d.python, d.skript, "--daten", daten, "--vorlage", d.vorlage, "--ziel", zwischen, "--pdf"); err != nil {
-		return model.Dossier{}, fmt.Errorf("Dossier gescheitert: %w", err)
+		return model.Dossier{}, gescheitert(err)
 	}
 
 	erg, err := ergebnisLesen(zwischen)
 	if err != nil {
-		return model.Dossier{}, err
+		return model.Dossier{}, gescheitert(err)
 	}
 	rel := filepath.Join(strconv.FormatInt(jobID, 10), "v"+strconv.Itoa(version))
 	ziel := filepath.Join(d.ordner, rel)
@@ -173,23 +221,23 @@ func (d *Dienst) Erzeugen(ctx context.Context, jobID int64, version int) (model.
 	return d.store.Dossier(ctx, jobID, version)
 }
 
-// ergebnisLesen liest ergebnis.json und prüft, dass die Namen nur Dateinamen sind
-// und die Dateien da sind (SR-24).
+// ergebnisLesen liest ergebnis.json und prüft, dass alle Namen nur Dateinamen
+// sind und die Dateien da sind (SR-24).
 func ergebnisLesen(ordner string) (ergebnis, error) {
 	var e ergebnis
 	b, err := os.ReadFile(filepath.Join(ordner, "ergebnis.json"))
 	if err != nil {
-		return e, fmt.Errorf("Dossier gescheitert: ergebnis.json fehlt: %w", err)
+		return e, err
 	}
 	if err := json.Unmarshal(b, &e); err != nil {
-		return e, fmt.Errorf("Dossier gescheitert: ergebnis.json ungültig: %w", err)
+		return e, fmt.Errorf("ergebnis.json ungültig: %w", err)
 	}
-	for _, name := range []string{e.AnschreibenDocx, e.GesamtPDF} {
+	for _, name := range []string{e.AnschreibenDocx, e.AnschreibenPDF, e.LebenslaufDocx, e.LebenslaufPDF, e.GesamtPDF} {
 		if name == "" || name != filepath.Base(name) || name == "." || name == ".." {
-			return e, fmt.Errorf("Dossier gescheitert: ungültiger Dateiname %q", name)
+			return e, fmt.Errorf("ungültiger Dateiname %q in ergebnis.json", name)
 		}
-		if _, err := os.Stat(filepath.Join(ordner, name)); err != nil {
-			return e, fmt.Errorf("Dossier gescheitert: Datei %q fehlt", name)
+		if info, err := os.Stat(filepath.Join(ordner, name)); err != nil || !info.Mode().IsRegular() {
+			return e, fmt.Errorf("Datei %q fehlt: %w", name, err)
 		}
 	}
 	return e, nil
@@ -208,32 +256,35 @@ func (d *Dienst) bereitMelden(ctx context.Context, jobID int64, version int) err
 	return d.store.StatusSetzen(ctx, jobID, model.StatusDossierBereit, "Dossier v"+strconv.Itoa(version)+" erzeugt")
 }
 
-// Datei liefert den Pfad der Datei einer Version. format ist "docx" oder "pdf".
+// Datei liefert den Pfad einer Datei der Version. format ist "docx", "pdf",
+// "anschreiben-docx", "anschreiben-pdf", "lebenslauf-docx", "lebenslauf-pdf" oder
+// "gesamt-pdf". Die Namen stehen in ergebnis.json im Ordner der Version.
 func (d *Dienst) Datei(ctx context.Context, jobID int64, version int, format string) (string, error) {
 	dos, err := d.store.Dossier(ctx, jobID, version)
 	if err != nil {
 		return "", err
 	}
-	var rel string
-	switch format {
-	case "docx":
-		rel = dos.DocxPfad
-	case "pdf":
-		rel = dos.PDFPfad
-	default:
+	if _, ok := (ergebnis{}).dateiname(format); !ok {
 		return "", store.ErrNichtGefunden
 	}
-	if rel == "" {
+	if dos.DocxPfad == "" {
 		return "", model.ErrNichtErzeugt
 	}
-	pfad, err := d.imOrdner(rel)
+	// Der Ordner der Version ergibt sich aus dem gespeicherten Pfad; jeder Pfad
+	// wird einzeln gegen den Datenordner geprüft.
+	ordner, err := d.imOrdner(filepath.Dir(dos.DocxPfad))
 	if err != nil {
 		return "", err
 	}
-	if info, err := os.Stat(pfad); err != nil || !info.Mode().IsRegular() {
+	erg, err := ergebnisLesen(ordner)
+	if errors.Is(err, fs.ErrNotExist) {
 		return "", model.ErrNichtErzeugt
 	}
-	return pfad, nil
+	if err != nil {
+		return "", err
+	}
+	name, _ := erg.dateiname(format)
+	return filepath.Join(ordner, name), nil // ordner ist geprüft, name ist ein reiner Dateiname
 }
 
 // imOrdner macht aus einem gespeicherten Pfad einen absoluten und stellt sicher,

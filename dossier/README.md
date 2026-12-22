@@ -9,7 +9,8 @@ pip install -r requirements.txt
 python dossier.py --daten stelle.json --vorlage vorlage.docx --ziel ausgabe [--pdf]
 ```
 
-Bei einem Fehler steht eine Meldung auf stderr und der Exit-Code ist 1.
+Bei einem Fehler steht eine Zeile `Fehler: <Grund>` auf stderr und der Exit-Code ist 1.
+Der Grund ist ein knapper Satz ohne Pfade: der Server zeigt ihn dem Nutzer.
 Im Ausgabeordner liegt zuletzt `ergebnis.json` mit den Dateinamen.
 
 ## JSON

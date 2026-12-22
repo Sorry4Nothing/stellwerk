@@ -36,10 +36,13 @@ class Fehler(Exception):
 # --- JSON prüfen -------------------------------------------------------------
 
 def lade_daten(pfad):
+    # Die Meldungen von Fehler gehen bis zum Nutzer: keine Pfade darin.
     try:
         daten = json.loads(Path(pfad).read_text(encoding="utf-8"))
-    except (OSError, ValueError) as e:
-        raise Fehler(f"JSON nicht lesbar: {e}")
+    except OSError:
+        raise Fehler("JSON-Datei nicht lesbar")
+    except ValueError as e:
+        raise Fehler(f"JSON ungültig: {e}")
     pruefe_daten(daten)
     return daten
 
@@ -104,8 +107,8 @@ def lade_vorlage(pfad, farben):
     """Öffnet die Vorlage. farben: {"9E1B1E": "1D4E5F"} tauscht Farbwerte (Hex) aus."""
     try:
         d = docx.Document(str(pfad))
-    except Exception as e:  # python-docx wirft je nach Schaden verschiedene Fehler
-        raise Fehler(f"Vorlage nicht lesbar: {e}")
+    except Exception:  # python-docx wirft je nach Schaden verschiedene Fehler
+        raise Fehler("Vorlage nicht lesbar")
     for teil in (d.element, d.styles.element):
         for c in teil.iter(qn("w:color")):
             neu = farben.get(c.get(qn("w:val")))
@@ -268,10 +271,10 @@ def nach_pdf(docx_pfad, ordner):
         try:
             lauf = subprocess.run(befehl, capture_output=True, text=True, timeout=SOFFICE_LIMIT)
         except subprocess.TimeoutExpired:
-            raise Fehler(f"LibreOffice braucht länger als {SOFFICE_LIMIT} s")
+            raise Fehler(f"PDF-Umwandlung dauert länger als {SOFFICE_LIMIT} s")
     pdf = Path(ordner) / (Path(docx_pfad).stem + ".pdf")
     if lauf.returncode != 0 or not pdf.exists():
-        raise Fehler("PDF-Umwandlung gescheitert: " + (lauf.stderr or lauf.stdout).strip()[-300:])
+        raise Fehler("PDF-Umwandlung gescheitert")
     return pdf
 
 
@@ -295,7 +298,7 @@ def erzeuge(daten_pfad, vorlage, ziel, pdf=False):
     """Erzeugt die Dateien in ziel und schreibt ergebnis.json mit den Dateinamen."""
     daten = lade_daten(daten_pfad)
     if not Path(vorlage).is_file():
-        raise Fehler(f"Vorlage nicht gefunden: {vorlage}")
+        raise Fehler("Vorlage nicht gefunden")
     ziel = Path(ziel)
     ziel.mkdir(parents=True, exist_ok=True)
     namen = dateinamen(daten)
@@ -308,11 +311,11 @@ def erzeuge(daten_pfad, vorlage, ziel, pdf=False):
 
     if pdf:
         teile = []
-        for datei in (brief, cv):
+        for titel, datei in (("Anschreiben", brief), ("Lebenslauf", cv)):
             seiten_pdf = nach_pdf(datei, ziel)
             n = seitenzahl(seiten_pdf)
             if n != 1:
-                raise Fehler(f"{datei.name} hat {n} Seiten, erlaubt ist 1: Text kürzen")
+                raise Fehler(f"{titel} hat {n} Seiten, erlaubt ist 1: Text kürzen")
             teile.append(seiten_pdf)
         gesamt = ziel / (namen["gesamt"] + ".pdf")
         pdf_zusammen(teile, gesamt)
