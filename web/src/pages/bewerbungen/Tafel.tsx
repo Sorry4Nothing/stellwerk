@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { Bewerbung, Status } from '../../api';
+import { KURVE, abbrechen, animiere, fertig } from '../../bewegung';
 import { SCHRITTE, TAFEL, firmaOderTitel, statusZeile, zeilenRang, type TafelSpalte } from './logik';
 
 interface TafelProps {
@@ -8,36 +9,138 @@ interface TafelProps {
   onOeffnen: (b: Bewerbung) => void;
   /** Ziehen und Knopf lösen dasselbe aus. */
   onVerschieben: (b: Bewerbung, ziel: Status) => void;
+  /**
+   * Karten, deren Statuswechsel diese Person ausgelöst hat (Klick, Ziehen, Menü, auch das Zurückgleiten nach einem
+   * Fehler). Nur dafür bewegt sich die Tafel; stilles Nachladen ändert sie ohne Bewegung. Die Tafel nimmt Ids heraus,
+   * sobald sie sie gezeigt hat.
+   */
+  ausgeloest?: Set<number>;
 }
 
+interface Stand {
+  pos: Map<number, { x: number; y: number }>;
+  status: Map<number, Status>;
+  anzahl: number[];
+}
+
+const LIFT_MS = 200;
+const GLEITEN_MS = 350;
+const NACHRUECKEN_MS = 380;
+const ZAEHLER_MS = 600;
+
 /** Fünf Spalten wie im Design. Karten lassen sich am Griff ziehen; jede Karte hat zusätzlich einen Knopf für den nächsten Schritt. */
-export function Tafel({ liste, jetzt, onOeffnen, onVerschieben }: TafelProps) {
+export function Tafel({ liste, jetzt, onOeffnen, onVerschieben, ausgeloest }: TafelProps) {
   const [zieht, setZieht] = useState<number | null>(null);
   const [ueber, setUeber] = useState<string | null>(null);
   const idBasis = useId();
   const tafel = useRef<HTMLDivElement>(null);
   // Beim Verschieben zieht die Karte in eine andere Spalte um und verliert den Fokus: danach wandert er mit.
-  const fokus = useRef<{ id: number; status: Status } | null>(null);
+  const fokus = useRef<{ id: number; li: Element | null } | null>(null);
+  const vorher = useRef<Stand | null>(null);
+  const lauf = useRef<Animation[]>([]);
   const verfall = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(verfall.current), []);
+  useEffect(
+    () => () => {
+      clearTimeout(verfall.current);
+      lauf.current.forEach(abbrechen);
+    },
+    [],
+  );
 
   useEffect(() => {
     const f = fokus.current;
     if (!f) return;
-    const b = liste.find((x) => x.id === f.id);
-    if (!b) {
+    const li = tafel.current?.querySelector(`[data-karte="${f.id}"]`);
+    if (!li) {
       fokus.current = null;
       return;
     }
-    if (b.status === f.status) return; // Speichern läuft noch
-    fokus.current = null;
+    if (li === f.li) return; // Karte ist nicht umgezogen
+    f.li = li; // bleibt scharf: schlägt das Speichern fehl, zieht die Karte nochmals um
     if (document.activeElement && document.activeElement !== document.body) return; // Fokus ist schon woanders gut aufgehoben
-    tafel.current?.querySelector<HTMLElement>(`[data-karte="${f.id}"] .bw-karte-titel button`)?.focus();
+    li.querySelector<HTMLElement>('.bw-karte-titel button')?.focus();
+  }, [liste]);
+
+  /** Positionen nur aus dem Layout (offset*): Transformationen laufender Bewegungen zählen nicht mit. */
+  function messen(): Stand | null {
+    const wurzel = tafel.current;
+    if (!wurzel) return null;
+    const pos = new Map<number, { x: number; y: number }>();
+    wurzel.querySelectorAll<HTMLElement>('[data-karte]').forEach((el) => {
+      pos.set(Number(el.dataset.karte), { x: el.offsetLeft - wurzel.offsetLeft, y: el.offsetTop - wurzel.offsetTop });
+    });
+    return {
+      pos,
+      status: new Map(liste.map((b) => [b.id, b.status])),
+      anzahl: TAFEL.map((s) => liste.filter((b) => s.stati.includes(b.status)).length),
+    };
+  }
+
+  // FLIP: Karten stehen schon am neuen Platz; vor dem Zeichnen zurück an den alten Platz versetzen und gleiten lassen.
+  useLayoutEffect(() => {
+    const alt = vorher.current;
+    const neu = messen();
+    vorher.current = neu;
+    const wurzel = tafel.current;
+    if (!alt) ausgeloest?.clear(); // Nichts übrig aus der Zeit, in der die Tafel nicht da war
+    if (!alt || !neu || !wurzel || !ausgeloest) return;
+    const bewegt = liste.filter((b) => ausgeloest.has(b.id) && alt.status.has(b.id) && alt.status.get(b.id) !== b.status);
+    if (bewegt.length === 0) return;
+    bewegt.forEach((b) => ausgeloest.delete(b.id));
+    lauf.current.forEach(abbrechen); // eine neue Bewegung löst die alte ab
+    lauf.current = [];
+    const ids = new Set(bewegt.map((b) => b.id));
+    wurzel.querySelectorAll<HTMLElement>('[data-karte]').forEach((el) => {
+      const id = Number(el.dataset.karte);
+      const von = alt.pos.get(id);
+      const nach = neu.pos.get(id);
+      if (!von || !nach) return;
+      const dx = von.x - nach.x;
+      const dy = von.y - nach.y;
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+      const start = `translate(${dx}px, ${dy}px)`;
+      const a = ids.has(id)
+        ? animiere(
+            el,
+            [
+              { transform: start, offset: 0, easing: KURVE },
+              { transform: `${start} scale(1.05) rotate(-1.5deg)`, background: 'var(--aktiv)', offset: LIFT_MS / (LIFT_MS + GLEITEN_MS), easing: KURVE },
+              { transform: 'none', offset: 1 },
+            ],
+            LIFT_MS + GLEITEN_MS,
+            { easing: 'linear' },
+          )
+        : animiere(el, [{ transform: start }, { transform: 'none' }], NACHRUECKEN_MS);
+      if (!a) return;
+      lauf.current.push(a);
+      if (ids.has(id)) {
+        el.style.setProperty('z-index', '3');
+        void fertig(a).then(() => el.style.removeProperty('z-index'));
+      }
+    });
+    wurzel.querySelectorAll<HTMLElement>('.bw-anzahl').forEach((el, i) => {
+      if (alt.anzahl[i] === neu.anzahl[i]) return;
+      const a = animiere(el, [{ transform: 'translateY(-8px)', color: 'var(--akzent-text)' }, { transform: 'none', color: 'var(--gedaempft)' }], ZAEHLER_MS);
+      if (a) lauf.current.push(a);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [liste]);
+
+  // Nach einer Grössenänderung gelten andere Plätze: Stand neu messen, solange nichts läuft.
+  useEffect(() => {
+    const neu = () => {
+      if (lauf.current.some((a) => a.playState === 'running')) return;
+      const m = messen();
+      if (m) vorher.current = m;
+    };
+    window.addEventListener('resize', neu);
+    return () => window.removeEventListener('resize', neu);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [liste]);
 
   function verschieben(b: Bewerbung, ziel: Status) {
     // Schlägt das Speichern fehl, soll der Fokus später nicht unvermittelt springen.
-    fokus.current = { id: b.id, status: b.status };
+    fokus.current = { id: b.id, li: tafel.current?.querySelector(`[data-karte="${b.id}"]`) ?? null };
     clearTimeout(verfall.current);
     verfall.current = setTimeout(() => (fokus.current = null), 10_000);
     onVerschieben(b, ziel);

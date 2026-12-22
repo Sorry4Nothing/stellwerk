@@ -1,0 +1,31 @@
+/* Zusage: Meldung oben, die Strecke fährt durch. Die Fläche selbst fängt keine Klicks ab. */
+.bw-zusage {
+  position: fixed;
+  z-index: 55; /* über dem Seitenpanel (30), unter dem Toast (60) */
+  top: var(--abstand-5);
+  left: calc(var(--leiste-breite) + var(--abstand-4));
+  right: var(--abstand-4);
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.bw-zusage-karte {
+  width: min(30rem, 100%);
+  padding: var(--abstand-4) var(--abstand-5);
+  background: var(--flaeche-2);
+  border: 1px solid var(--rahmen);
+  border-radius: var(--radius-l);
+}
+.bw-zusage-text { display: grid; gap: 0.125rem; }
+.bw-zusage-text strong { font-size: var(--schrift-l); }
+.bw-zusage-text span { color: var(--gedaempft); font-size: var(--schrift-s); overflow-wrap: break-word; }
+.bw-zusage-svg { display: block; width: 100%; height: auto; margin-top: var(--abstand-3); overflow: visible; }
+.bw-zusage-grund, .bw-zusage-linie { fill: none; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
+.bw-zusage-grund { stroke: var(--aktiv); }
+.bw-zusage-linie { stroke: var(--gruen); stroke-dasharray: 1 1; stroke-dashoffset: 0; }
+.bw-zusage-station,
+.bw-zusage-puls { transform-box: fill-box; transform-origin: center; }
+.bw-zusage-station { fill: var(--flaeche-2); stroke: var(--aktiv); stroke-width: 3; }
+.bw-zusage-station[data-erreicht] { stroke: var(--gruen); }
+.bw-zusage-puls { fill: none; stroke: var(--gruen); stroke-width: 2; opacity: 0; }
+.bw-zusage-svg text { fill: var(--gedaempft); font-size: 13px; }
