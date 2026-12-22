@@ -26,6 +26,18 @@ export const QuellenIcon = () => (
     <path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.5 5.5a9 9 0 0 0 0 13M18.5 5.5a9 9 0 0 1 0 13" />
   </Icon>
 );
+export const KarteIcon = () => (
+  <Icon>
+    <path d="M3 6.5 9 4l6 2.5L21 4v13.5L15 20l-6-2.5L3 20zM9 4v13.5M15 6.5V20" />
+  </Icon>
+);
+export const EinstellungenIcon = () => (
+  <Icon>
+    <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
+    <circle cx="15" cy="7" r="2" />
+    <circle cx="9" cy="17" r="2" />
+  </Icon>
+);
 export const StatistikIcon = () => (
   <Icon>
     <path d="M5 20V11M12 20V5M19 20v-6" />

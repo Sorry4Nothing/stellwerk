@@ -7,6 +7,8 @@ import { StartPruefung } from './shell/StartPruefung';
 import { ZuSchmal } from './shell/ZuSchmal';
 import { useBreit } from './shell/useBreit';
 
+const Karte = lazy(() => import('./pages/karte'));
+const Einstellungen = lazy(() => import('./pages/einstellungen'));
 const Stellen = lazy(() => import('./pages/stellen'));
 const StelleDetail = lazy(() => import('./pages/stellen/Detail'));
 const Bewerbungen = lazy(() => import('./pages/bewerbungen'));
@@ -29,13 +31,15 @@ function Routen() {
   return (
     <Routes>
       <Route element={<Layout />}>
-        <Route index element={<Navigate to="/stellen" replace />} />
+        <Route index element={<Navigate to="/karte" replace />} />
+        <Route path="karte" element={<Karte />} />
         <Route path="stellen" element={<Stellen />} />
         <Route path="stellen/:id" element={<StelleDetail />} />
         <Route path="bewerbungen" element={<Bewerbungen />} />
         <Route path="quellen" element={<Quellen />} />
         <Route path="statistik" element={<Statistik />} />
         <Route path="profil" element={<Profil />} />
+        <Route path="einstellungen" element={<Einstellungen />} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>

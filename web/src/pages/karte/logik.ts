@@ -1,0 +1,133 @@
+// Rechnen für die Karte: Koordinaten in Bildpunkte, Sortierung, Verteilen von Punkten. Reine Funktionen.
+import type { KarteTreffer, Punkt } from '../../api';
+
+/** Grösse der Zeichenfläche in Bildpunkten. Vor der ersten Messung (und in Tests) gilt diese Vorgabe. */
+export const VORGABE_GROESSE = { breite: 1000, hoehe: 700 };
+
+export interface Geometrie {
+  breite: number;
+  hoehe: number;
+  mitte: { x: number; y: number };
+  /** Halbmesser des Umkreisrings. Er bleibt immer gleich gross, der Massstab richtet sich nach dem Umkreis. */
+  ring: number;
+}
+
+/** Die Mitte der Fläche ist das Zuhause; oben und unten bleibt Platz für die Leisten. */
+export function geometrie(breite: number, hoehe: number): Geometrie {
+  return { breite, hoehe, mitte: { x: breite / 2, y: hoehe / 2 }, ring: Math.max(60, Math.min(breite, hoehe) / 2 - 90) };
+}
+
+export const MIN_KM = 1;
+export const MAX_KM = 100;
+
+/** Ganze Kilometer zwischen 1 und 100. */
+export const begrenzen = (km: number) => Math.min(MAX_KM, Math.max(MIN_KM, Math.round(km)));
+
+const KM_JE_GRAD_LAT = 110.574;
+const KM_JE_GRAD_LON_AEQUATOR = 111.32;
+
+/** Bildpunkt eines Ortes; das Zuhause liegt in der Mitte, Norden oben (flache Näherung, auf 100 km genau genug). */
+export function aufKarte(g: Geometrie, zuhause: Punkt, umkreisKm: number, lat: number, lon: number) {
+  const massstab = g.ring / umkreisKm; // Bildpunkte je Kilometer
+  const ostKm = (lon - zuhause.lon) * KM_JE_GRAD_LON_AEQUATOR * Math.cos((zuhause.lat * Math.PI) / 180);
+  const nordKm = (lat - zuhause.lat) * KM_JE_GRAD_LAT;
+  return { x: g.mitte.x + ostKm * massstab, y: g.mitte.y - nordKm * massstab };
+}
+
+const SCHRITTE = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50];
+
+/** Rasterweite in km: die grösste runde Zahl, die höchstens ein Drittel des Umkreises beträgt. */
+export function rasterKm(umkreisKm: number): number {
+  const grenze = umkreisKm / 3;
+  return [...SCHRITTE].reverse().find((s) => s <= grenze) ?? SCHRITTE[0]!;
+}
+
+/** «0,2 km», «5 km» im Schweizer Format. */
+export const kmText = (km: number) => `${km.toLocaleString('de-CH', { maximumFractionDigits: 1 })}\u00a0km`;
+
+export type Sortierung = 'match' | 'naehe' | 'neu';
+
+/** Neue Reihenfolge, das Original bleibt unverändert. Ohne Match kommt zuletzt, ohne Entfernung ebenso. */
+export function sortieren(treffer: readonly KarteTreffer[], art: Sortierung): KarteTreffer[] {
+  const l = [...treffer];
+  switch (art) {
+    case 'match':
+      return l.sort((a, b) => (b.match ?? -1) - (a.match ?? -1) || neuer(a, b));
+    case 'naehe':
+      return l.sort((a, b) => (a.distanz_km ?? Infinity) - (b.distanz_km ?? Infinity) || neuer(a, b));
+    case 'neu':
+      return l.sort(neuer);
+  }
+}
+const neuer = (a: KarteTreffer, b: KarteTreffer) => b.erstmals_gesehen.localeCompare(a.erstmals_gesehen);
+
+export const imUmkreis = (t: KarteTreffer, umkreisKm: number) => t.distanz_km !== null && t.distanz_km <= umkreisKm;
+
+/** Die nächste Stelle ausserhalb des Umkreises (nur solche, die zu den Stichwörtern passen). */
+export function naechsteAusserhalb(treffer: readonly KarteTreffer[], umkreisKm: number): KarteTreffer | undefined {
+  return treffer
+    .filter((t) => t.stichwort && t.distanz_km !== null && t.distanz_km > umkreisKm)
+    .sort((a, b) => a.distanz_km! - b.distanz_km!)[0];
+}
+
+export interface Markierung {
+  treffer: KarteTreffer;
+  x: number;
+  y: number;
+}
+export interface Beschriftung {
+  text: string;
+  x: number;
+  y: number;
+}
+
+/** Erster Ort aus «Musterstadt, Beispieldorf». */
+export const ortKurz = (ort: string) => (ort.split(/[,/(;]/)[0] ?? '').trim();
+
+const VERSATZ = 17;
+
+/**
+ * Punkte und Ortsnamen auf die Karte legen. Stellen im selben Ort liegen
+ * übereinander und werden im Kreis auseinandergelegt. Namen, die sich mit einem
+ * schon gesetzten überdecken würden, bleiben weg (die Liste nennt jeden Ort).
+ */
+export function verteilen(g: Geometrie, zuhause: Punkt, umkreisKm: number, treffer: readonly KarteTreffer[]) {
+  const gruppen = new Map<string, KarteTreffer[]>();
+  for (const t of treffer) {
+    if (t.lat === null || t.lon === null) continue;
+    const k = `${t.lat.toFixed(5)},${t.lon.toFixed(5)}`;
+    gruppen.set(k, [...(gruppen.get(k) ?? []), t]);
+  }
+  const markierungen: Markierung[] = [];
+  const beschriftungen: Beschriftung[] = [];
+  for (const gruppe of gruppen.values()) {
+    const mitte = aufKarte(g, zuhause, umkreisKm, gruppe[0]!.lat!, gruppe[0]!.lon!);
+    const n = gruppe.length;
+    const radius = n === 1 ? 0 : VERSATZ * Math.max(1, n / 5);
+    let unten = mitte.y;
+    gruppe.forEach((t, i) => {
+      const winkel = -Math.PI / 2 + (2 * Math.PI * i) / n;
+      const x = mitte.x + radius * Math.cos(winkel);
+      const y = mitte.y + radius * Math.sin(winkel);
+      unten = Math.max(unten, y);
+      markierungen.push({ treffer: t, x, y });
+    });
+    const text = ortKurz(gruppe[0]!.ort);
+    if (text) beschriftungen.push({ text, x: mitte.x, y: unten + 32 });
+  }
+  // «Zuhause» steht schon unter der Mitte: nichts darf darüber liegen.
+  const gesetzt: Beschriftung[] = [{ text: 'Zuhause', x: g.mitte.x, y: g.mitte.y + 34 }];
+  for (const b of beschriftungen.sort((a, c) => a.y - c.y)) {
+    const frei = gesetzt.every((g) => Math.abs(g.x - b.x) > (g.text.length + b.text.length) * 3.6 || Math.abs(g.y - b.y) > 15);
+    if (frei) gesetzt.push(b);
+  }
+  return { markierungen, beschriftungen: gesetzt.slice(1) };
+}
+
+/** «Match 91 Prozent» oder «Match noch nicht bewertet», für Screenreader. */
+export const matchWort = (m: number | null) => (m === null ? 'Match noch nicht bewertet' : `Match ${m} Prozent`);
+
+/** Abstand des Zeigers von der Mitte der Fläche in Bildpunkten, für das Ziehen des Umkreises. */
+export function abstandZurMitte(rect: { left: number; top: number; width: number; height: number }, px: number, py: number) {
+  return Math.hypot(px - (rect.left + rect.width / 2), py - (rect.top + rect.height / 2));
+}

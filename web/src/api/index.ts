@@ -3,10 +3,13 @@ import { anfrage, anfrageDatei, liste } from './client';
 import type {
   Bewerbung,
   Dossier,
+  Einstellungen,
+  EinstellungenPatch,
   Job,
   JobDetail,
   JobPatch,
   JobsFilter,
+  Karte,
   Lauf,
   MatchEingabe,
   Profil,
@@ -65,3 +68,10 @@ export const lebenslaufUebernehmen = (uploadId: number, ids: string[]) =>
   anfrage<ProfilStand>('/profile/apply', { methode: 'POST', body: { upload_id: uploadId, ids } });
 /** Link zum Herunterladen des neuesten Lebenslaufs (GET, gleiche Herkunft). */
 export const LEBENSLAUF_URL = '/api/v1/profile/cv';
+export const einstellungenLesen = (o: Signal = {}) => anfrage<Einstellungen>('/settings', o);
+export const einstellungenAendern = (body: EinstellungenPatch) =>
+  anfrage<Einstellungen>('/settings', { methode: 'PATCH', body });
+export const karteLesen = async (o: Signal = {}) => {
+  const k = await anfrage<Karte>('/map', o);
+  return { ...k, treffer: liste(k.treffer) };
+};

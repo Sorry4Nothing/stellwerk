@@ -1,0 +1,195 @@
+/* Karte, Liste und gemeinsame Bausteine der Karten- und Einstellungsseite (Präfixe karte-, kf-, liste-, umkreis-, stichwort). */
+
+/* Die Karte füllt die Seite bis an den Rand. */
+.seite:has(.karte-seite, .einst-seite) {
+  max-width: none;
+  padding: 0;
+}
+
+.karte-seite {
+  display: grid;
+  grid-template-columns: 22rem minmax(0, 1fr);
+  height: 100vh;
+}
+
+.karte-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--abstand-3);
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--abstand-4);
+  background: var(--flaeche);
+  border-right: 1px solid var(--leiste-rand);
+}
+.karte-kopf { display: flex; align-items: baseline; gap: var(--abstand-2); font-size: var(--schrift-l); font-weight: 650; }
+.karte-anzahl { font-size: var(--schrift-xxl); font-weight: 400; line-height: 1; font-variant-numeric: tabular-nums; }
+.karte-hinweis { font-size: var(--schrift-s); color: var(--gedaempft); }
+
+.karte-adresse { display: grid; gap: var(--abstand-3); align-content: start; }
+.karte-adresse p { color: var(--gedaempft); }
+
+.karte-buehne { position: relative; min-width: 0; min-height: 0; background: var(--bg); overflow: hidden; }
+.karte-leiste {
+  position: absolute;
+  z-index: 2;
+  inset: var(--abstand-3) var(--abstand-3) auto var(--abstand-3);
+  display: flex;
+  align-items: flex-start;
+  gap: var(--abstand-3);
+}
+.karte-leiste .stichwoerter { flex: 1; min-width: 0; }
+.karte-regler {
+  position: absolute;
+  z-index: 2;
+  left: var(--abstand-3);
+  bottom: var(--abstand-3);
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-4);
+  padding: var(--abstand-1) var(--abstand-4) var(--abstand-1) var(--abstand-3);
+  background: var(--flaeche);
+  border-radius: var(--radius-m);
+}
+
+/* Sortierung: die Beschriftung ist nur für Screenreader */
+.karte-sortierung .segment legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.karte-sortierung .segment-optionen { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--abstand-1); }
+.karte-sortierung .segment label { justify-content: center; padding: 0; border-radius: var(--radius-s); }
+
+/* Liste */
+.liste { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--abstand-1); }
+.liste-gruppe { font-size: var(--schrift-s); color: var(--gedaempft); margin: var(--abstand-3) 0 var(--abstand-2); }
+.liste-eintrag { border-radius: var(--radius-m); }
+.liste-eintrag-offen { background: var(--flaeche-2); }
+.liste-kopf {
+  display: grid;
+  grid-template-columns: 3rem minmax(0, 1fr);
+  gap: var(--abstand-3);
+  width: 100%;
+  min-height: var(--ziel);
+  padding: var(--abstand-3);
+  border: 0;
+  background: none;
+  text-align: left;
+  border-radius: var(--radius-m);
+}
+.liste-kopf:hover { background: var(--flaeche-2); }
+.liste-zahl { font-size: var(--schrift-xl); line-height: 1.1; font-variant-numeric: tabular-nums; }
+.liste-zahl-leer { font-size: var(--schrift-s); color: var(--gedaempft); padding-top: 0.2rem; }
+.liste-eintrag-offen .liste-zahl:not(.liste-zahl-leer) { color: var(--akzent-text); }
+.liste-text { display: grid; gap: 1px; min-width: 0; }
+.liste-titel { font-weight: 650; overflow-wrap: anywhere; }
+.liste-firma, .liste-ort { font-size: var(--schrift-s); color: var(--gedaempft); }
+.liste-detail { display: grid; gap: var(--abstand-3); padding: 0 var(--abstand-3) var(--abstand-3) calc(3rem + var(--abstand-3) * 2); }
+.liste-detail p, .liste-detail dd { font-size: var(--schrift-s); margin: 0; overflow-wrap: anywhere; }
+.liste-detail dl { display: grid; gap: var(--abstand-1); margin: 0; }
+.liste-detail dt { font-size: var(--schrift-s); font-weight: 650; margin-top: var(--abstand-2); }
+.liste-passt { color: var(--gruen); }
+.liste-aktionen { display: flex; flex-wrap: wrap; gap: var(--abstand-2); }
+
+/* Zeichnung */
+.kf { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.kf-grund { fill: var(--bg); }
+.kf-raster { stroke: var(--leiste-rand); stroke-width: 1; fill: none; }
+.kf-ring, .kf-ring-halb { fill: none; stroke: var(--akzent); }
+.kf-ring { stroke-width: 2; }
+.kf-ring-halb { stroke-width: 1; stroke-dasharray: 3 7; opacity: 0.6; }
+.kf-weg { stroke: var(--akzent); stroke-width: 2; }
+.kf-ort { font-size: 13px; fill: var(--gedaempft); paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
+.kf-massstab path { stroke: var(--gedaempft); stroke-width: 1.5; fill: none; }
+.kf-massstab text { font-size: 12px; fill: var(--gedaempft); dominant-baseline: middle; }
+
+.kf-zuhause circle { fill: var(--akzent); }
+.kf-zuhause path { stroke: var(--auf-akzent); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; fill: none; }
+.kf-zuhause text { font-size: 13px; fill: var(--text); paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
+
+.kf-punkt { cursor: pointer; outline: none; }
+.kf-punkt-kreis { fill: var(--text); stroke: var(--bg); stroke-width: 2; }
+.kf-punkt text { font-size: 13px; font-weight: 650; fill: var(--auf-akzent); pointer-events: none; font-variant-numeric: tabular-nums; }
+.kf-punkt-schwach .kf-punkt-kreis { fill: var(--aktiv); stroke: var(--rahmen); }
+.kf-punkt-schwach text { fill: var(--text); }
+.kf-punkt-offen .kf-punkt-kreis { fill: var(--bg); stroke: var(--gedaempft); stroke-dasharray: 3 3; }
+.kf-punkt-offen text { fill: var(--gedaempft); }
+.kf-punkt-gewaehlt .kf-punkt-kreis { fill: var(--akzent); stroke: var(--bg); }
+.kf-punkt-gewaehlt text { fill: var(--auf-akzent); }
+.kf-fokus { fill: none; stroke: none; }
+.kf-punkt:focus-visible .kf-fokus, .kf-griff:focus-visible .kf-fokus { stroke: var(--fokus); stroke-width: 3; }
+
+.kf-griff { cursor: ew-resize; outline: none; touch-action: none; }
+.kf-griff-flaeche { fill: var(--akzent); stroke: var(--bg); stroke-width: 2; }
+.kf-griff path { stroke: var(--auf-akzent); stroke-width: 1.8; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Umkreis-Regler */
+.umkreis { display: flex; align-items: center; gap: var(--abstand-3); }
+.umkreis-wert { font-size: var(--schrift-l); font-weight: 500; min-width: 4.5rem; font-variant-numeric: tabular-nums; }
+.umkreis-regler { flex: 1; min-width: 7rem; max-width: 18rem; height: var(--ziel); accent-color: var(--akzent); margin: 0; }
+.umkreis-knopf {
+  width: var(--ziel);
+  height: var(--ziel);
+  border: 0;
+  border-radius: var(--radius-s);
+  background: var(--aktiv);
+  color: var(--text);
+  font-size: var(--schrift-l);
+  line-height: 1;
+}
+.umkreis-knopf:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* Stichwörter */
+.stichwoerter { display: grid; gap: var(--abstand-2); min-width: 0; }
+.stichwoerter-form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--abstand-2); min-width: 0; }
+.stichwoerter-feld {
+  flex: 1 1 10rem;
+  min-width: 0;
+  min-height: var(--ziel);
+  padding: var(--abstand-2) var(--abstand-3);
+  background: var(--bg);
+  border: 1px solid var(--rahmen);
+  border-radius: var(--radius-m);
+}
+.stichwoerter-feld::placeholder { color: var(--gedaempft); }
+.stichwoerter-feld[aria-invalid='true'] { border-color: var(--akzent-text); border-width: 2px; }
+.stichwoerter-leiste .stichwoerter-form {
+  padding: var(--abstand-1) var(--abstand-2);
+  background: var(--flaeche);
+  border-radius: var(--radius-m);
+}
+.stichwoerter-leiste .stichwoerter-feld { border: 0; background: none; }
+.stichwoerter-liste { display: flex; flex-wrap: wrap; gap: var(--abstand-2); list-style: none; margin: 0; padding: 0; }
+.stichwoerter-leiste .stichwoerter-liste { display: contents; }
+.stichwort {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--abstand-1);
+  min-height: var(--ziel);
+  padding: 0 var(--abstand-1) 0 var(--abstand-3);
+  border-radius: var(--radius-voll);
+  background: var(--text);
+  color: var(--bg);
+  font-size: var(--schrift-s);
+  font-weight: 600;
+}
+.stichwort-aus { background: var(--aktiv); color: var(--text); }
+.stichwort button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  border-radius: var(--radius-voll);
+}
+.stichwort button:disabled { opacity: 0.4; cursor: not-allowed; }
+.stichwort svg { width: 0.75rem; height: 0.75rem; stroke: currentColor; stroke-width: 1.6; fill: none; stroke-linecap: round; }
+
+/* Rückmeldung zum Speichern */
+.speicher-anzeige { font-size: var(--schrift-s); color: var(--gedaempft); min-height: 1.4em; }
+.speicher-anzeige[data-stand='gespeichert'] { color: var(--gruen); }
+
+@media (forced-colors: active) {
+  .stichwort, .stichwoerter-feld, .umkreis-knopf { border: 1px solid ButtonText; }
+  .kf-ring, .kf-weg { stroke: Highlight; }
+}

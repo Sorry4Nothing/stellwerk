@@ -1,0 +1,239 @@
+import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import KartenSeite from './index';
+import { json, neuerServer, patches, zeige } from './harness';
+import { einstellungen, karte, treffer } from './testdaten';
+
+let server: ReturnType<typeof neuerServer>;
+function start(ueber: Parameters<typeof neuerServer>[0] = {}) {
+  server = neuerServer(ueber);
+  vi.stubGlobal('fetch', server.fetch);
+  return zeige(<KartenSeite />);
+}
+afterEach(() => vi.unstubAllGlobals());
+
+const BEISPIEL = [
+  treffer(1, { titel: 'Junior Softwareentwickler/-in', match: 91, distanz_km: 11, passt: 'EFZ, React, SQL', fehlt: 'Nichts Wichtiges' }),
+  treffer(2, { titel: 'ICT Supporter/-in', firma: 'Seewarte Energie AG', match: 82, distanz_km: 8, ort: 'Beispieldorf' }),
+  treffer(3, { titel: 'Web-Entwickler/-in', match: null, distanz_km: 15, status: 'gefunden' }),
+  treffer(4, { titel: 'Zu weit weg', distanz_km: 40 }),
+];
+
+describe('Karte ohne Adresse', () => {
+  it('zeigt nur ein Adressfeld, sonst nichts', async () => {
+    start({ einst: einstellungen({ adresse: '', zuhause: null }) });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Noch kein Zuhause gesetzt' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Strasse und Ort')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Jetzt suchen' })).toBeNull();
+    expect(screen.queryByRole('slider')).toBeNull();
+  });
+
+  it('sucht die Adresse einmal und zeigt danach die Karte', async () => {
+    const user = userEvent.setup();
+    start({ einst: einstellungen({ adresse: '', zuhause: null }), karte: karte(BEISPIEL) });
+    await user.type(await screen.findByLabelText('Strasse und Ort'), 'Beispielweg 1, Beispieldorf{Enter}');
+    expect(await screen.findByRole('heading', { level: 1, name: /Stellen in 18 km/ })).toBeInTheDocument();
+    expect(patches(server)).toEqual([{ adresse: 'Beispielweg 1, Beispieldorf' }]);
+  });
+
+  it('sagt «Adresse nicht gefunden» und was zu tun ist', async () => {
+    const user = userEvent.setup();
+    start({ einst: einstellungen({ adresse: '', zuhause: null }), patch: () => json(422, { fehler: 'Adresse nicht gefunden' }) });
+    await user.type(await screen.findByLabelText('Strasse und Ort'), 'Dorfgasse 999');
+    await user.click(screen.getByRole('button', { name: 'Adresse suchen' }));
+    expect(await screen.findByText(/Diese Adresse finde ich nicht/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Strasse und Ort')).toHaveValue('Dorfgasse 999');
+    expect(screen.getByLabelText('Strasse und Ort')).toBeInvalid();
+  });
+});
+
+describe('Karte mit Adresse', () => {
+  it('zeigt Zustand «lädt» und dann die Stellen im Umkreis, nach Match sortiert', async () => {
+    start({ karte: karte(BEISPIEL) });
+    expect(await screen.findByRole('heading', { level: 1, name: /3\s*Stellen in 18 km/ })).toBeInTheDocument();
+    const liste = screen.getAllByRole('listitem').filter((li) => li.id.startsWith('liste-'));
+    expect(liste.map((li) => li.querySelector('.liste-titel')?.textContent)).toEqual(['Junior Softwareentwickler/-in', 'ICT Supporter/-in', 'Web-Entwickler/-in']);
+    expect(screen.queryByText('Zu weit weg')).toBeNull();
+  });
+
+  it('Match ohne Bewertung steht nie als Zahl da', async () => {
+    const user = userEvent.setup();
+    start({ karte: karte([treffer(3, { titel: 'Web-Entwickler/-in', match: null })]) });
+    await user.click(await screen.findByRole('button', { name: /Web-Entwickler/, expanded: false }));
+    expect(screen.getByText('Claude hat diese Stelle noch nicht bewertet.')).toBeInTheDocument();
+    expect(screen.getByText('Match noch nicht bewertet.')).toBeInTheDocument();
+  });
+
+  it('klappt eine Stelle auf: Passt, Fehlt, Ganz öffnen', async () => {
+    const user = userEvent.setup();
+    start({ karte: karte(BEISPIEL) });
+    const kopf = await screen.findByRole('button', { name: /Junior Softwareentwickler/, expanded: false });
+    expect(kopf).toHaveAttribute('aria-expanded', 'false');
+    await user.click(kopf);
+    expect(kopf).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('EFZ, React, SQL')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Ganz öffnen' })).toHaveAttribute('href', '/stellen/1');
+    await user.click(kopf);
+    expect(screen.queryByText('EFZ, React, SQL')).toBeNull();
+  });
+
+  it('Punkte auf der Karte sind per Tastatur erreichbar und öffnen die Stelle in der Liste', async () => {
+    const user = userEvent.setup();
+    start({ karte: karte(BEISPIEL) });
+    const punkt = await screen.findByRole('button', { name: /Junior Softwareentwickler\/-in, Tannrain Software GmbH, Match 91 Prozent, 11 Kilometer/ });
+    expect(punkt).toHaveAttribute('tabindex', '0');
+    punkt.focus();
+    await user.keyboard('{Enter}');
+    expect(screen.getByText('EFZ, React, SQL')).toBeInTheDocument();
+    expect(punkt).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('Die Karte hat eine Textalternative', async () => {
+    start({ karte: karte(BEISPIEL) });
+    expect(await screen.findByRole('group', { name: /Karte mit deinem Zuhause und 3 Stellen im Umkreis von 18 Kilometern\. Die Liste daneben/ })).toBeInTheDocument();
+  });
+
+  it('Umkreis per Pfeiltasten am Griff: sofort sichtbar, gesammelt gespeichert', async () => {
+    const user = userEvent.setup();
+    start({ karte: karte(BEISPIEL) });
+    const griff = await screen.findByRole('slider', { name: 'Umkreis auf der Karte' });
+    expect(griff).toHaveAttribute('aria-valuenow', '18');
+    griff.focus();
+    await user.keyboard('{ArrowRight}{ArrowRight}{ArrowRight}');
+    expect(screen.getByRole('slider', { name: 'Umkreis auf der Karte' })).toHaveAttribute('aria-valuenow', '21');
+    expect(await screen.findByRole('heading', { level: 1, name: /Stellen in 21 km/ })).toBeInTheDocument();
+    await waitFor(() => expect(patches(server)).toEqual([{ umkreis_km: 21 }]), { timeout: 3000 });
+    expect(await screen.findByText('Gespeichert')).toBeInTheDocument();
+  });
+
+  it('Regler und Knöpfe ändern den Umkreis', async () => {
+    const user = userEvent.setup();
+    start({ karte: karte(BEISPIEL) });
+    await user.click(await screen.findByRole('button', { name: 'Umkreis vergrössern' }));
+    expect(await screen.findByRole('heading', { level: 1, name: /Stellen in 19 km/ })).toBeInTheDocument();
+    expect(screen.getByRole('slider', { name: 'Umkreis in Kilometern' })).toHaveValue('19');
+  });
+
+  it('Stichwörter: hinzufügen, mit Minus ausschliessen, entfernen', async () => {
+    const user = userEvent.setup();
+    start({ karte: karte(BEISPIEL) });
+    const feld = await screen.findByLabelText('Stichwort hinzufügen');
+    await user.type(feld, '\u2212Python{Enter}');
+    expect(await screen.findByRole('button', { name: 'Ausschluss «Python» entfernen' })).toBeInTheDocument();
+    await waitFor(() => expect(patches(server).at(-1)).toEqual({ stichwoerter: ['Entwicklung', 'Support', '-Senior', '-Python'] }), { timeout: 3000 });
+    await user.click(screen.getByRole('button', { name: 'Stichwort «Support» entfernen' }));
+    await waitFor(() => expect(patches(server).at(-1)).toEqual({ stichwoerter: ['Entwicklung', '-Senior', '-Python'] }), { timeout: 3000 });
+  });
+
+  it('«Jetzt suchen» startet den Lauf', async () => {
+    const user = userEvent.setup();
+    start({ karte: karte(BEISPIEL) });
+    await user.click(await screen.findByRole('button', { name: 'Jetzt suchen' }));
+    await waitFor(() => expect(server.aufrufe.some((a) => a.methode === 'POST' && a.pfad === '/runs')).toBe(true));
+    expect(await screen.findByText(/Die Suche läuft/)).toBeInTheDocument();
+  });
+
+  it('«Passt nicht» blendet aus und lässt sich rückgängig machen', async () => {
+    const user = userEvent.setup();
+    start({ karte: karte(BEISPIEL) });
+    await user.click(await screen.findByRole('button', { name: /Junior Softwareentwickler/, expanded: false }));
+    await user.click(screen.getByRole('button', { name: 'Passt nicht' }));
+    await waitFor(() => expect(server.aufrufe.find((a) => a.pfad === '/jobs/1')?.body).toMatchObject({ status: 'passt_nicht' }));
+    await user.click(await screen.findByRole('button', { name: 'Rückgängig' }));
+    await waitFor(() => expect(server.aufrufe.filter((a) => a.pfad === '/jobs/1').at(-1)?.body).toMatchObject({ status: 'gefunden' }));
+  });
+
+  it('macht nie eine Anfrage ausserhalb von /api/v1 (keine Kacheln, keine Dritten)', async () => {
+    start({ karte: karte(BEISPIEL) });
+    await screen.findByRole('heading', { level: 1, name: /Stellen in 18 km/ });
+    for (const [url] of server.fetch.mock.calls) expect(String(url)).toMatch(/^\/api\/v1\//);
+    expect(document.querySelector('img, iframe, link[rel=stylesheet][href^=http]')).toBeNull();
+  });
+});
+
+describe('Karte: leere und fehlerhafte Zustände', () => {
+  it('Umkreis zu klein: bietet an, ihn bis zur nächsten Stelle zu vergrössern', async () => {
+    const user = userEvent.setup();
+    start({ einst: einstellungen({ umkreis_km: 4 }), karte: karte([treffer(1, { distanz_km: 11.2 }), treffer(2, { distanz_km: 11.9 })]) });
+    expect(await screen.findByText(/In 4 km gibt es gerade nichts\. Etwas weiter weg warten 2 Stellen\./)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Umkreis auf 12 km vergrössern' }));
+    await waitFor(() => expect(patches(server)).toEqual([{ umkreis_km: 12 }]));
+  });
+
+  it('Stichwörter ohne Treffer: bietet an, alle zu entfernen', async () => {
+    const user = userEvent.setup();
+    start({ karte: karte([treffer(1, { stichwort: false, distanz_km: 5 })]) });
+    expect(await screen.findByText('Zu diesen Stichwörtern gibt es gerade keine Stellen.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: /0\s*Stellen in 18 km/ })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Alle Stichwörter entfernen' }));
+    await waitFor(() => expect(patches(server)).toEqual([{ stichwoerter: [] }]));
+  });
+
+  it('noch keine Stellen', async () => {
+    start({ karte: karte([]) });
+    expect(await screen.findByRole('heading', { name: 'Noch keine Stellen' })).toBeInTheDocument();
+  });
+
+  it('Orte werden noch gesucht: Hinweis und erneutes Laden', async () => {
+    start({ karte: karte([treffer(1)], { ortungen_offen: 2 }) });
+    expect(await screen.findByText('Die Lage von 2 Orten wird noch gesucht.')).toBeInTheDocument();
+  });
+
+  it('Stellen ohne Ort stehen in einer eigenen Gruppe der Liste', async () => {
+    start({ karte: karte([treffer(1), treffer(2, { titel: 'Ohne Ort', ort: '', lat: null, lon: null, distanz_km: null })]) });
+    expect(await screen.findByRole('heading', { level: 2, name: 'Ort nicht auf der Karte (1)' })).toBeInTheDocument();
+    expect(screen.getByText('Ort unbekannt')).toBeInTheDocument();
+  });
+
+  it('Karte nicht geladen: Fehler mit «Nochmals versuchen»', async () => {
+    const user = userEvent.setup();
+    server = neuerServer();
+    const echt = server.fetch.getMockImplementation()!;
+    let kaputt = true;
+    server.fetch.mockImplementation(async (url: string, init?: RequestInit) =>
+      kaputt && String(url).endsWith('/map') ? json(500, { fehler: 'Interner Fehler' }) : echt(url, init),
+    );
+    vi.stubGlobal('fetch', server.fetch);
+    zeige(<KartenSeite />);
+    expect(await screen.findByRole('heading', { name: 'Karte nicht geladen' })).toBeInTheDocument();
+    expect(screen.getByText('Interner Fehler')).toBeInTheDocument();
+    kaputt = false;
+    await user.click(screen.getByRole('button', { name: 'Nochmals versuchen' }));
+    expect(await screen.findByRole('heading', { level: 1, name: /Stellen in 18 km/ })).toBeInTheDocument();
+  });
+
+  it('Einstellungen nicht geladen', async () => {
+    server = neuerServer();
+    server.fetch.mockImplementation(async () => {
+      throw new TypeError('offline');
+    });
+    vi.stubGlobal('fetch', server.fetch);
+    zeige(<KartenSeite />);
+    expect(await screen.findByRole('heading', { name: 'Einstellungen nicht geladen' })).toBeInTheDocument();
+    expect(screen.getByText('Der Server hat nicht geantwortet. Es ist nichts verloren.')).toBeInTheDocument();
+  });
+
+  it('Speichern scheitert: Meldung, Eingabe bleibt, «Nochmals speichern» geht', async () => {
+    const user = userEvent.setup();
+    start({ karte: karte(BEISPIEL) });
+    await screen.findByRole('heading', { level: 1, name: /Stellen in 18 km/ });
+    const echt = server.fetch.getMockImplementation()!;
+    server.fetch.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'PATCH') throw new TypeError('offline');
+      return echt(url, init);
+    });
+    await user.click(screen.getByRole('button', { name: 'Umkreis vergrössern' }));
+    expect(await screen.findByRole('heading', { name: 'Nicht gespeichert' }, { timeout: 3000 })).toBeInTheDocument();
+    expect(screen.getByText(/Deine Änderung bleibt hier stehen/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: /Stellen in 19 km/ })).toBeInTheDocument();
+    server.fetch.mockImplementation(echt);
+    await user.click(screen.getByRole('button', { name: 'Nochmals speichern' }));
+    expect(await screen.findByText('Gespeichert')).toBeInTheDocument();
+    expect(patches(server).at(-1)).toEqual({ umkreis_km: 19 });
+  });
+});
+
+beforeEach(() => {
+  document.title = '';
+});
