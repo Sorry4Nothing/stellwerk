@@ -25,6 +25,8 @@ type Laufstarter interface {
 	// Starten sucht in einer Quelle (quelleID > 0) oder in allen aktiven (0).
 	// Es kehrt zurück, sobald der Lauf angestossen ist, nicht erst, wenn er fertig ist.
 	Starten(ctx context.Context, quelleID int64) error
+	// Laeuft sagt, ob gerade ein Durchgang läuft. Das Dashboard dreht den Strahl der Karte nur dann.
+	Laeuft() bool
 }
 
 // DossierDienst legt Dossiers ab und erzeugt Word und PDF. Umgesetzt in Paket dossier.
@@ -127,6 +129,7 @@ func (a *API) routen() http.Handler {
 	mux.HandleFunc("POST /api/v1/sources/{id}/resume", a.quelleFortsetzen)
 	mux.HandleFunc("GET /api/v1/sources/{id}/runs", a.quelleLaeufe)
 	mux.HandleFunc("POST /api/v1/runs", a.laufStarten)
+	mux.HandleFunc("GET /api/v1/runs", a.laufStatus)
 	mux.HandleFunc("GET /api/v1/profile", a.profil)
 	mux.HandleFunc("GET /api/v1/stammdaten", a.stammdaten)
 	mux.HandleFunc("GET /api/v1/stats", a.statistik)

@@ -53,6 +53,8 @@ export const quelleLaeufe = async (id: number, limit?: number, o: Signal = {}) =
   liste(await anfrage<Lauf[] | null>(`/sources/${id}/runs`, { query: { limit }, ...o }));
 export const laufStarten = (quelleId?: number) =>
   anfrage<{ status: string }>('/runs', { methode: 'POST', body: quelleId ? { quelle_id: quelleId } : {} });
+/** Läuft gerade eine Suche? */
+export const laufStatus = (o: Signal = {}) => anfrage<{ laeuft: boolean }>('/runs', o);
 export const profil = (o: Signal = {}) => anfrage<Textdatei>('/profile', o);
 export const stammdaten = (o: Signal = {}) => anfrage<Textdatei>('/stammdaten', o);
 export const statistik = (zeitraum: StatistikZeitraum, o: Signal = {}) =>
