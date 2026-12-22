@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { jobsListe, laufStarten, useApi, type Job } from '../../api';
 import {
@@ -71,12 +71,19 @@ const SORT_OPTIONEN: readonly { wert: Sortierung; label: string }[] = [
   { wert: 'titel', label: 'Titel A bis Z' },
 ];
 
+/** Wie viele der selteneren Filter (Firma, Vermittler, Pensum, Aussortierte, Abgelaufene) gesetzt sind. */
+const weitereAktiv = (f: Filter) =>
+  [f.firma !== '', f.vermittler !== 'alle', f.pensum !== 'alle', f.aussortierte, f.abgelaufene].filter(Boolean).length;
+
 export default function StellenSeite() {
   useSeitentitel('Stellen');
   const stand = useApi((signal) => jobsListe({ limit: LIMIT, sortierung: 'neu' }, { signal }));
   const [params, setParams] = useSearchParams();
   const filter = useMemo(() => filterAusAdresse(params), [params]);
   const { zeige } = useToast();
+  const weitereId = useId();
+  // Die selteneren Filter sind eingeklappt, damit die Liste früh beginnt. Wer sie schon benutzt, sieht sie offen.
+  const [weitere, setWeitere] = useState(() => weitereAktiv(filter) > 0);
   const [sucheLaeuft, setSucheLaeuft] = useState(false);
   const [sucheFehler, setSucheFehler] = useState('');
 
@@ -132,40 +139,48 @@ export default function StellenSeite() {
       {alle && alle.length > 0 && (
         <>
           <form className="stellen-filter karte" role="search" aria-label="Stellen filtern" onSubmit={(e) => e.preventDefault()}>
-            <SuchFeld
-              label="Suche"
-              placeholder="Titel, Firma, Ort oder Inserat"
-              value={filter.suche}
-              onChange={(suche) => aendern({ suche })}
-              autoComplete="off"
-            />
-            <Auswahl label="Status" wert={filter.status} optionen={STATUS_OPTIONEN} onChange={(status) => aendern({ status })} />
-            <Auswahl label="Match" wert={filter.match} optionen={MATCH_OPTIONEN} onChange={(match) => aendern({ match })} />
-            <Auswahl
-              label="Firma"
-              wert={filter.firma}
-              optionen={[{ wert: '', label: 'Alle' }, ...firmenListe.map((f) => ({ wert: f, label: f }))]}
-              onChange={(firma) => aendern({ firma })}
-            />
-            <Auswahl label="Vermittler" wert={filter.vermittler} optionen={VERMITTLER_OPTIONEN} onChange={(vermittler) => aendern({ vermittler })} />
-            <Auswahl label="Pensum" wert={filter.pensum} optionen={PENSUM_OPTIONEN} onChange={(pensum) => aendern({ pensum })} />
-            <Auswahl label="Sortieren nach" wert={filter.sortierung} optionen={SORT_OPTIONEN} onChange={(sortierung) => aendern({ sortierung })} />
-            <div className="stellen-haken-gruppe">
-              <Haken checked={filter.aussortierte} onChange={(aussortierte) => aendern({ aussortierte })}>
-                Aussortierte zeigen
-              </Haken>
-              <Haken checked={filter.abgelaufene} onChange={(abgelaufene) => aendern({ abgelaufene })}>
-                Abgelaufene zeigen
-              </Haken>
-              {!istStandard(filter) && <Button onClick={zuruecksetzen}>Filter zurücksetzen</Button>}
+            <div className="stellen-filter-haupt">
+              <SuchFeld
+                label="Suche"
+                placeholder="Titel, Firma, Ort oder Inserat"
+                value={filter.suche}
+                onChange={(suche) => aendern({ suche })}
+                autoComplete="off"
+              />
+              <Auswahl label="Status" wert={filter.status} optionen={STATUS_OPTIONEN} onChange={(status) => aendern({ status })} />
+              <Auswahl label="Match" wert={filter.match} optionen={MATCH_OPTIONEN} onChange={(match) => aendern({ match })} />
+              <Button aria-expanded={weitere} aria-controls={weitereId} onClick={() => setWeitere((w) => !w)}>
+                {weitere ? 'Weniger Filter' : `Weitere Filter${weitereAktiv(filter) > 0 ? ` (${weitereAktiv(filter)})` : ''}`}
+              </Button>
+            </div>
+            <div id={weitereId} className="stellen-filter-weitere" hidden={!weitere}>
+              <Auswahl
+                label="Firma"
+                wert={filter.firma}
+                optionen={[{ wert: '', label: 'Alle' }, ...firmenListe.map((f) => ({ wert: f, label: f }))]}
+                onChange={(firma) => aendern({ firma })}
+              />
+              <Auswahl label="Vermittler" wert={filter.vermittler} optionen={VERMITTLER_OPTIONEN} onChange={(vermittler) => aendern({ vermittler })} />
+              <Auswahl label="Pensum" wert={filter.pensum} optionen={PENSUM_OPTIONEN} onChange={(pensum) => aendern({ pensum })} />
+              <Auswahl label="Sortieren nach" wert={filter.sortierung} optionen={SORT_OPTIONEN} onChange={(sortierung) => aendern({ sortierung })} />
+              <div className="stellen-haken-gruppe">
+                <Haken checked={filter.aussortierte} onChange={(aussortierte) => aendern({ aussortierte })}>
+                  Aussortierte zeigen
+                </Haken>
+                <Haken checked={filter.abgelaufene} onChange={(abgelaufene) => aendern({ abgelaufene })}>
+                  Abgelaufene zeigen
+                </Haken>
+              </div>
             </div>
           </form>
 
-          <p className="stellen-anzahl" role="status">
-            {treffer.length} von {alle.length} {alle.length === 1 ? 'Stelle' : 'Stellen'}
-            {alle.length >= LIMIT && ` (die neuesten ${LIMIT}, mehr lädt die Liste nicht)`}
-          </p>
-
+          <div className="stellen-anzahl-zeile">
+            <p className="stellen-anzahl" role="status">
+              {treffer.length} von {alle.length} {alle.length === 1 ? 'Stelle' : 'Stellen'}
+              {alle.length >= LIMIT && ` (die neuesten ${LIMIT}, mehr lädt die Liste nicht)`}
+            </p>
+            {!istStandard(filter) && <Button onClick={zuruecksetzen}>Filter zurücksetzen</Button>}
+          </div>
           {treffer.length === 0 ? (
             <LeerZustand
               titel="Keine Stelle passt zu deinen Filtern"

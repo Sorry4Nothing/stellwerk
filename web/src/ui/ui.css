@@ -189,7 +189,7 @@
 .match-leer { font-size: var(--schrift-s); font-weight: 400; color: var(--gedaempft); }
 
 /* Formularfelder: Eingabe, Textbereich, Auswahl und Suche teilen sich eine Optik (Design: dunkle Fläche, Rahmen, Radius 12 px) */
-.feld { display: grid; gap: var(--abstand-1); }
+.feld { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--abstand-1); }
 .feld label, .feld legend { font-size: var(--schrift-s); font-weight: 650; }
 .feld input:not([type='hidden']), .feld textarea, .auswahl-knopf {
   width: 100%;

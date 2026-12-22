@@ -64,6 +64,7 @@ describe('Stellenliste', () => {
     const nutzer = userEvent.setup();
     zeige(routen, '/stellen');
     await screen.findByText('3 von 6 Stellen');
+    await nutzer.click(screen.getByRole('button', { name: 'Weitere Filter' }));
 
     await waehle(nutzer, 'Match', 'ab 80 %');
     expect(zeilen()).toEqual(['Junior Softwareentwickler/-in']);
@@ -83,11 +84,34 @@ describe('Stellenliste', () => {
     expect(zeilen()).toEqual(['ICT-Techniker/-in']);
   });
 
+  it('hält die selteneren Filter eingeklappt, damit die Liste früh beginnt, und zeigt sie offen, wenn sie gesetzt sind', async () => {
+    listeMit(SAMMLUNG);
+    const nutzer = userEvent.setup();
+    zeige(routen, '/stellen');
+    await screen.findByText('3 von 6 Stellen');
+    expect(screen.getByRole('searchbox', { name: 'Suche' })).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Firma' })).not.toBeInTheDocument();
+    const knopf = screen.getByRole('button', { name: 'Weitere Filter' });
+    expect(knopf).toHaveAttribute('aria-expanded', 'false');
+    await nutzer.click(knopf);
+    expect(screen.getByRole('combobox', { name: 'Firma' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Weniger Filter' })).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('klappt die Filter auf und zählt sie, wenn ein seltener Filter schon in der Adresse steht', async () => {
+    listeMit(SAMMLUNG);
+    zeige(routen, '/stellen?vermittler=vermittler');
+    await screen.findByText(/ von 6 Stellen/);
+    expect(screen.getByRole('combobox', { name: 'Vermittler' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Weniger Filter' })).toBeInTheDocument();
+  });
+
   it('sortiert nach Titel', async () => {
     listeMit(SAMMLUNG);
     const nutzer = userEvent.setup();
     zeige(routen, '/stellen');
     await screen.findByText('3 von 6 Stellen');
+    await nutzer.click(screen.getByRole('button', { name: 'Weitere Filter' }));
     await waehle(nutzer, 'Sortieren nach', 'Titel A bis Z');
     expect(zeilen()).toEqual(['1st-Level-Support', 'Junior Softwareentwickler/-in', 'Software Engineer .NET']);
   });
@@ -97,6 +121,7 @@ describe('Stellenliste', () => {
     const nutzer = userEvent.setup();
     zeige(routen, '/stellen');
     await screen.findByText('3 von 6 Stellen');
+    await nutzer.click(screen.getByRole('button', { name: 'Weitere Filter' }));
     await nutzer.click(screen.getByRole('checkbox', { name: 'Abgelaufene zeigen' }));
     await nutzer.click(screen.getByRole('checkbox', { name: 'Aussortierte zeigen' }));
     expect(screen.getByText('5 von 6 Stellen')).toBeInTheDocument();

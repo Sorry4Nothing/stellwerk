@@ -116,6 +116,33 @@ describe('Stelle: Detail', () => {
     expect(screen.getByRole('button', { name: 'Wieder als offen markieren' })).toBeInTheDocument();
   });
 
+  it('bietet bei einem abgelaufenen Inserat keine Hauptaktion an', async () => {
+    server(detail({ abgelaufen: true }));
+    zeige(routen, '/stellen/1');
+    await screen.findByText(/nicht mehr online/);
+    expect(screen.queryByRole('button', { name: 'Als beworben markieren' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Bewerbungsseite öffnen' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Noch kein Dossier' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Passt nicht' })).toBeInTheDocument();
+  });
+
+  it('zeigt den Gesprächstermin mit Ort und sonst ohne Termin den Hinweis', async () => {
+    server(detail({ status: 'gespraech', beworben_am: '2026-12-10T12:00:00Z', gespraech_am: '2026-12-28T13:00:00Z', gespraech_ort: 'Seestrasse 4, Horgen' }));
+    zeige(routen, '/stellen/1');
+    expect(await screen.findByRole('heading', { name: 'Gespräch am 28. Dezember' })).toBeInTheDocument();
+    expect(screen.getByText(/^Montag, \d\d:\d\d Uhr, Seestrasse 4, Horgen\.$/)).toBeInTheDocument();
+  });
+
+  it('zeigt Fundort und Daten nur einmal und nie «Von Hand hinzugefügt»', async () => {
+    server(detail({ fundorte: [{ id: 1, job_id: 1, quelle_id: 0, url: 'https://beispiel.example/job/1', erstmals_gesehen: '2026-12-20T08:00:00Z', zuletzt_gesehen: '2026-12-21T08:00:00Z' }] }));
+    zeige(routen, '/stellen/1');
+    const fundorte = await screen.findByRole('region', { name: 'Fundorte' });
+    expect(screen.queryByText(/Von Hand hinzugefügt/)).not.toBeInTheDocument();
+    expect(within(fundorte).getByText('beispiel.example')).toBeInTheDocument();
+    expect(screen.getAllByText(/21\.12\.2026/)).toHaveLength(1);
+    expect(screen.queryByText(/Zuerst gesehen/)).not.toBeInTheDocument();
+  });
+
   it('merkt sich die Liste für «Zurück zur Liste»', async () => {
     server(detail());
     zeige(routen, '/stellen/1');

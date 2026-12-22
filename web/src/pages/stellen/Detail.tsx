@@ -20,7 +20,6 @@ import {
   STATUS_ALLE,
   STATUS_NAMEN,
   Skeleton,
-  StatusChip,
   TextBereich,
   datumCH,
   datumZeitCH,
@@ -161,7 +160,6 @@ function Inhalt({ start, quellen }: { start: JobDetail; quellen: Quelle[] }) {
         </header>
 
         <div className="stellen-marken">
-          <StatusChip status={job.status} />
           {job.ist_vermittler && <span className="chip">Vermittler</span>}
           {job.vorfilter === 'aus' && <span className="chip">Aussortiert</span>}
           {job.abgelaufen && <span className="chip">Abgelaufen</span>}
@@ -231,9 +229,7 @@ function Inhalt({ start, quellen }: { start: JobDetail; quellen: Quelle[] }) {
             Fundorte
           </h2>
           <Fundorte job={job} quellen={quellen} />
-          <p className="stellen-gedaempft stellen-klein-text">
-            Zuerst gesehen am {datumCH(job.erstmals_gesehen)}, zuletzt am {datumCH(job.zuletzt_gesehen)}.
-          </p>
+          <p className="stellen-gedaempft stellen-klein-text">Zuletzt im Inserat gesehen am {datumCH(job.zuletzt_gesehen)}.</p>
           <Button onClick={() => void aendern({ abgelaufen: !job.abgelaufen })}>
             {job.abgelaufen ? 'Wieder als offen markieren' : 'Als abgelaufen markieren'}
           </Button>
@@ -254,7 +250,7 @@ function Inhalt({ start, quellen }: { start: JobDetail; quellen: Quelle[] }) {
                     <strong>{statusName(v.nach)}</strong>
                   </span>
                   <time dateTime={v.zeit}>{datumZeitCH(v.zeit)}</time>
-                  {v.notiz && <span className="stellen-gedaempft">{v.notiz}</span>}
+                  {v.notiz && v.notiz !== 'Stelle gefunden' && <span className="stellen-gedaempft">{v.notiz}</span>}
                 </li>
               ))}
             </ol>
@@ -293,18 +289,17 @@ function InseratText({ text }: { text: string }) {
 
 function Fundorte({ job, quellen }: { job: JobDetail; quellen: Quelle[] }) {
   const orte = job.fundorte ?? [];
-  if (orte.length === 0) return <p className="stellen-gedaempft">Von Hand hinzugefügt, ohne Link.</p>;
+  if (orte.length === 0) return <p className="stellen-gedaempft">Ohne Link zum Inserat.</p>;
   return (
     <ul className="stellen-fundorte">
       {orte.map((f) => {
         const href = sichereAdresse(f.url);
-        // quelle_id 0: ohne Quelle (von Hand hinzugefügt).
-        const name = f.quelle_id ? (quellen.find((q) => q.id === f.quelle_id)?.name ?? `Quelle ${f.quelle_id}`) : 'Von Hand hinzugefügt';
+        // quelle_id 0: ohne Quelle, dann steht nur der Link da.
+        const name = f.quelle_id ? (quellen.find((q) => q.id === f.quelle_id)?.name ?? `Quelle ${f.quelle_id}`) : '';
         return (
           <li key={f.id}>
-            <span>{name}</span>
+            {name && <span>{name}</span>}
             {href ? <AussenLink href={href}>{new URL(href).host}</AussenLink> : <span>{f.url}</span>}
-            <span className="stellen-gedaempft stellen-klein-text">zuletzt gesehen am {datumCH(f.zuletzt_gesehen)}</span>
           </li>
         );
       })}

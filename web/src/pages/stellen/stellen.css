@@ -4,27 +4,27 @@
 .stellen-klein-text { font-size: var(--schrift-s); }
 .stellen-aktionen { display: flex; flex-wrap: wrap; align-items: center; gap: var(--abstand-2); }
 
-/* Filterleiste */
-.stellen-filter > .feld:first-child { grid-column: span 2; }
+/* Filterleiste: eine Zeile mit den häufigen Filtern, der Rest klappt auf. */
+.stellen-filter { display: grid; gap: var(--abstand-3); margin-bottom: var(--abstand-3); padding: var(--abstand-3) var(--abstand-4); }
+.stellen-filter-haupt {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr)) auto;
+  gap: var(--abstand-3);
+  align-items: end;
+}
+.stellen-filter-weitere {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--abstand-3) var(--abstand-3);
+  align-items: end;
+}
+.stellen-filter-haupt > *, .stellen-filter-weitere > * { min-width: 0; }
+.stellen-filter-weitere[hidden] { display: none; }
+.stellen-haken-gruppe { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--abstand-2) var(--abstand-5); }
+.stellen-anzahl-zeile { display: flex; align-items: center; justify-content: space-between; gap: var(--abstand-3); margin-bottom: var(--abstand-2); }
+.stellen-anzahl { color: var(--gedaempft); font-size: var(--schrift-s); }
 
 /* Liste */
-.stellen-filter {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(13.5rem, 1fr));
-  gap: var(--abstand-3) var(--abstand-4);
-  align-items: end;
-  margin-bottom: var(--abstand-3);
-}
-.stellen-haken-gruppe {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--abstand-2) var(--abstand-5);
-}
-.stellen-haken-gruppe .btn { margin-left: auto; }
-.stellen-anzahl { color: var(--gedaempft); font-size: var(--schrift-s); margin-bottom: var(--abstand-3); }
-
 .stellen-liste { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--abstand-2); }
 .stellen-zeile {
   display: grid;

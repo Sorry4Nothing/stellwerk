@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { dossierErzeugen, type JobDetail } from '../../api';
-import { Button, ButtonLink, datumCH, fehlerMeldung } from '../../ui';
+import { Button, ButtonLink, datumCH, fehlerMeldung, zeitCH } from '../../ui';
 import { AussenLink } from './Bausteine';
 import type { Dokument } from './DossierLesen';
 import { sichereAdresse } from './filter';
@@ -30,6 +30,8 @@ export function DossierKarte({ job, onLesen, onBeworben, onGeaendert }: Props) {
 
   const beworben = (BEWORBEN as readonly string[]).includes(job.status);
   const bewerbbar = job.status === 'gefunden' || job.status === 'dossier_bereit';
+  // Ein abgelaufenes Inserat lässt sich nicht mehr bewerben: keine Hauptaktion, und ohne Dossier gar keine Karte.
+  const offen = bewerbbar && !job.abgelaufen;
   const seite = job.fundorte?.map((f) => sichereAdresse(f.url)).find((u): u is string => u !== null);
 
   async function erzeugen() {
@@ -46,6 +48,8 @@ export function DossierKarte({ job, onLesen, onBeworben, onGeaendert }: Props) {
     }
   }
 
+  if (job.abgelaufen && bewerbbar && !neuestes) return null;
+
   let titel: string;
   let text: string | undefined;
   if (laeuft) {
@@ -54,6 +58,12 @@ export function DossierKarte({ job, onLesen, onBeworben, onGeaendert }: Props) {
   } else if (fehler) {
     titel = 'Word und PDF konnten nicht erstellt werden';
     text = `${fehler} Der Text ist gespeichert, nur die Umwandlung ist gescheitert.`;
+  } else if (job.status === 'gespraech') {
+    const d = job.gespraech_am ? new Date(job.gespraech_am) : null;
+    titel = d ? `Gespräch am ${new Intl.DateTimeFormat('de-CH', { day: 'numeric', month: 'long' }).format(d)}` : 'Gespräch';
+    text = d
+      ? `${new Intl.DateTimeFormat('de-CH', { weekday: 'long' }).format(d)}, ${zeitCH(d)} Uhr${job.gespraech_ort ? `, ${job.gespraech_ort}` : ''}.`
+      : 'Der Termin folgt, sobald er bekannt ist.';
   } else if (beworben && job.beworben_am) {
     titel = `Beworben am ${datumCH(job.beworben_am)}`;
     text =
@@ -94,13 +104,13 @@ export function DossierKarte({ job, onLesen, onBeworben, onGeaendert }: Props) {
       )}
 
       <div className="stellen-aktionen">
-        {bewerbbar && (
+        {offen && (
           <Button variante="primaer" onClick={onBeworben}>
             Als beworben markieren
           </Button>
         )}
         {beworben && <ButtonLink to="/bewerbungen">Im Tracker ansehen</ButtonLink>}
-        {seite && <AussenLink href={seite} className="btn">Bewerbungsseite öffnen</AussenLink>}
+        {seite && !(job.abgelaufen && bewerbbar) && <AussenLink href={seite} className="btn">Bewerbungsseite öffnen</AussenLink>}
         {neuestes && (
           <Button onClick={() => void erzeugen()} disabled={laeuft}>
             {fehler ? 'Nochmals erstellen' : 'Word und PDF neu erzeugen'}
