@@ -25,6 +25,7 @@ type Config struct {
 	BackupOrdner   string // Ordner für die täglichen Sicherungen der Datenbank
 	ProfilPfad     string // Suchprofil (Markdown, persönlich, ausserhalb von Git), optional
 	StammdatenPfad string // Stammdaten (Markdown, persönlich), optional
+	GeoURL         string // Adressdienst (Nominatim), leer = openstreetmap.org; für einen eigenen Server oder Tests
 	Datei          Datei  // Inhalt der config.yaml
 }
 
@@ -68,6 +69,7 @@ func Laden(env func(string) string) (Config, error) {
 		BackupOrdner:   vorgabe(env("STELLWERK_BACKUP"), "data/backup"),
 		ProfilPfad:     env("STELLWERK_PROFIL"),
 		StammdatenPfad: env("STELLWERK_STAMMDATEN"),
+		GeoURL:         env("STELLWERK_GEO_URL"),
 	}
 	if c.APIAdresse != "" {
 		if c.APIAdresse == c.Adresse {

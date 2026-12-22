@@ -21,12 +21,13 @@ import (
 	"github.com/Sorry4Nothing/stellwerk/internal/crawler/firmen"
 	"github.com/Sorry4Nothing/stellwerk/internal/db"
 	"github.com/Sorry4Nothing/stellwerk/internal/dossier"
+	"github.com/Sorry4Nothing/stellwerk/internal/einstellungen"
+	"github.com/Sorry4Nothing/stellwerk/internal/geo"
 	"github.com/Sorry4Nothing/stellwerk/internal/importer"
 	"github.com/Sorry4Nothing/stellwerk/internal/model"
 	"github.com/Sorry4Nothing/stellwerk/internal/runner"
 	"github.com/Sorry4Nothing/stellwerk/internal/server"
 	"github.com/Sorry4Nothing/stellwerk/internal/store"
-	"github.com/Sorry4Nothing/stellwerk/internal/vorfilter"
 	"github.com/Sorry4Nothing/stellwerk/internal/web"
 )
 
@@ -66,24 +67,34 @@ func run(log *slog.Logger) error {
 	if err := quellenAusFirmenliste(ctx, st, cfg.FirmenPfad, log); err != nil {
 		return err
 	}
-	pruefen := vorfilter.Neu(cfg.Datei.Vorfilter)
+	// Suchbegriffe, Stichwörter und Suchzeiten kommen aus den Einstellungen im Dashboard,
+	// config.yaml liefert nur die Vorgaben. Der Vorfilter und der Runner lesen sie bei jedem Lauf neu.
+	einst := &einstellungen.Dienst{Store: st, Datei: cfg.Datei, Log: log}
+	pruefen := einst.VorfilterFunc()
 	lauf := &runner.Runner{
-		Store:     st,
-		Client:    crawler.NewClient(),
-		Adapter:   map[string]crawler.Adapter{model.ArtFirma: firmen.Neu()},
-		Suche:     cfg.Datei.Suche,
-		Vorfilter: pruefen,
-		Log:       log,
+		Store:      st,
+		Client:     crawler.NewClient(),
+		Adapter:    map[string]crawler.Adapter{model.ArtFirma: firmen.Neu()},
+		Suche:      cfg.Datei.Suche,
+		SucheLesen: einst.Suche,
+		Vorfilter:  pruefen,
+		Log:        log,
 	}
-	zeiten, err := runner.UhrzeitenLesen(cfg.Datei.Lauf.Zeiten)
-	if err != nil {
+	if _, err := runner.UhrzeitenLesen(cfg.Datei.Lauf.Zeiten); err != nil {
 		return err
 	}
 	zone, err := time.LoadLocation(cfg.Zeitzone)
 	if err != nil {
 		return fmt.Errorf("Zeitzone %q: %w", cfg.Zeitzone, err)
 	}
-	go lauf.Planen(ctx, zeiten, zone)
+	go lauf.PlanenDynamisch(ctx, func(ctx context.Context) ([]runner.Uhrzeit, bool) {
+		texte, aktiv := einst.Zeiten(ctx)
+		z, err := runner.UhrzeitenLesen(texte)
+		if err != nil {
+			z, _ = runner.UhrzeitenLesen(nil) // gespeicherte Zeiten sind geprüft; im Zweifel die Vorgabe
+		}
+		return z, aktiv
+	}, zone)
 	go backup.Taeglich(ctx, d, cfg.BackupOrdner, 14, zone, log)
 
 	deps := api.Deps{
@@ -93,6 +104,9 @@ func run(log *slog.Logger) error {
 		Vorfilter:      pruefen,
 		Laeufe:         lauf,
 		Dossier:        dossier.Neu(st, cfg.DatenOrdner),
+		Einstellungen:  einst,
+		Geo:            &geo.Geocoder{Cache: st, Basis: cfg.GeoURL, Log: log, Kontext: ctx},
+		APIPortAktiv:   cfg.APIAdresse != "",
 		ProfilPfad:     cfg.ProfilPfad,
 		DatenOrdner:    cfg.DatenOrdner,
 		StammdatenPfad: cfg.StammdatenPfad,
@@ -194,7 +208,9 @@ func importieren(log *slog.Logger, datei string) error {
 		return err
 	}
 	defer d.Close()
-	erg, err := importer.Importieren(ctx, store.New(d), zeilen, vorfilter.Neu(cfg.Datei.Vorfilter))
+	st := store.New(d)
+	einst := &einstellungen.Dienst{Store: st, Datei: cfg.Datei}
+	erg, err := importer.Importieren(ctx, st, zeilen, einst.VorfilterFunc())
 	if err != nil {
 		return err
 	}
