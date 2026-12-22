@@ -88,4 +88,7 @@
   --dauer-weg: 0.9s;
   --dauer-flug: 1.1s; /* Karte fliegt zur Stelle */
   --dauer-rueckflug: 1s; /* und zurück */
+  --dauer-pop: 0.42s; /* neue Stelle ploppt auf */
+  --dauer-ring: 0.9s; /* Ring läuft aus */
+  --dauer-umdrehung: 2.1s; /* Strahl der Suche, eine Umdrehung */
 }

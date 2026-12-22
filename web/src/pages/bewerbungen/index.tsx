@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { bewerbungen, jobAendern, useApi, type Bewerbung, type JobPatch, type Status } from '../../api';
 import { ButtonLink, FehlerZustand, LeerZustand, Segment, Skeleton, fehlerMeldung, useSeitentitel, useToast } from '../../ui';
 import './bewerbungen.css';
 import { Detail } from './Detail';
 import { JetztDran } from './JetztDran';
 import { Tafel } from './Tafel';
+import { Zusage } from './Zusage';
 import { Zeitachse } from './Zeitachse';
 import { SPALTEN_NAMEN, firmaOderTitel, patchFuerStatus } from './logik';
 
@@ -32,8 +33,22 @@ export default function BewerbungenSeite({ uhr = echteUhr }: { uhr?: () => Date 
   const [offenId, setOffenId] = useState<number | null>(null);
   const [version, setVersion] = useState(0);
   const jetzt = uhr(); // bei jedem Zeichnen neu, damit «seit 12 Tagen» stimmt
+  // Verschobene Karten stehen sofort am Ziel (optimistisch). Fehlschlag: Eintrag weg, die Karte gleitet zurück.
+  // Gilt, solange das Speichern läuft, und danach nur bis die Liste neu geladen ist (`basis` ist dann überholt).
+  const [ziele, setZiele] = useState<ReadonlyMap<number, { ziel: Status; basis: unknown; gespeichert: boolean }>>(new Map());
+  // Wessen Statuswechsel diese Person ausgelöst hat: nur dafür bewegt sich die Tafel, nie beim stillen Nachladen.
+  const [ausgeloest] = useState(() => new Set<number>());
+  const [zusage, setZusage] = useState<{ b: Bewerbung; vorher: Status; nr: number } | null>(null);
+  const zusagen = useRef(0);
 
-  const liste = stand.daten ?? [];
+  const liste = useMemo(
+    () =>
+      (stand.daten ?? []).map((b) => {
+        const z = ziele.get(b.id);
+        return z && (!z.gespeichert || z.basis === stand.daten) ? { ...b, status: z.ziel } : b;
+      }),
+    [stand.daten, ziele],
+  );
   const offen = liste.find((b) => b.id === offenId);
 
   function neuLaden() {
@@ -45,16 +60,26 @@ export default function BewerbungenSeite({ uhr = echteUhr }: { uhr?: () => Date 
   async function speichern(b: Bewerbung, patch: JobPatch) {
     const alt = b.status;
     await jobAendern(b.id, patch);
+    setZiele((m) => {
+      const z = m.get(b.id);
+      return z ? new Map(m).set(b.id, { ...z, gespeichert: true }) : m;
+    });
     neuLaden();
+    // Erst jetzt, wo der Status gespeichert ist; nie beim Laden.
+    if (patch.status === 'zusage' && alt !== 'zusage') setZusage({ b, vorher: alt, nr: ++zusagen.current });
     if (patch.status && patch.status !== alt) {
       toast.zeige({
         text: `${firmaOderTitel(b)} ist jetzt bei «${spaltenName(patch.status)}».`,
         aktion: {
           label: 'Rückgängig',
           onClick: () => {
+            ausgeloest.add(b.id); // die Karte gleitet auch beim Rückgängig zurück
             jobAendern(b.id, { status: alt, status_notiz: 'Rückgängig gemacht' })
               .then(neuLaden)
-              .catch((e: unknown) => toast.zeige({ text: `Rückgängig hat nicht geklappt. ${fehlerText(e)}` }));
+              .catch((e: unknown) => {
+                ausgeloest.delete(b.id);
+                toast.zeige({ text: `Rückgängig hat nicht geklappt. ${fehlerText(e)}` });
+              });
           },
         },
       });
@@ -64,9 +89,17 @@ export default function BewerbungenSeite({ uhr = echteUhr }: { uhr?: () => Date 
   /** Ein Klick oder Ziehen: Status wechseln, Datum ist jetzt, danach «Rückgängig». */
   function verschieben(b: Bewerbung, ziel: Status) {
     if (ziel === b.status) return;
-    speichern(b, patchFuerStatus(ziel, b, jetzt)).catch((e: unknown) =>
-      toast.zeige({ text: `${firmaOderTitel(b)} konnte nicht verschoben werden. ${fehlerText(e)}` }),
-    );
+    ausgeloest.add(b.id);
+    setZiele((m) => new Map(m).set(b.id, { ziel, basis: stand.daten, gespeichert: false }));
+    speichern(b, patchFuerStatus(ziel, b, jetzt)).catch((e: unknown) => {
+      ausgeloest.add(b.id); // auch das Zurückgleiten zeigt sich
+      setZiele((m) => {
+        const n = new Map(m);
+        n.delete(b.id);
+        return n;
+      });
+      toast.zeige({ text: `${firmaOderTitel(b)} konnte nicht verschoben werden. ${fehlerText(e)}` });
+    });
   }
 
   return (
@@ -101,7 +134,7 @@ export default function BewerbungenSeite({ uhr = echteUhr }: { uhr?: () => Date 
         <>
           <JetztDran liste={liste} jetzt={jetzt} />
           {ansicht === 'tafel' ? (
-            <Tafel liste={liste} jetzt={jetzt} onOeffnen={(b) => setOffenId(b.id)} onVerschieben={verschieben} />
+            <Tafel liste={liste} jetzt={jetzt} onOeffnen={(b) => setOffenId(b.id)} onVerschieben={verschieben} ausgeloest={ausgeloest} />
           ) : (
             <Zeitachse liste={liste} jetzt={jetzt} onOeffnen={(b) => setOffenId(b.id)} />
           )}
@@ -111,6 +144,8 @@ export default function BewerbungenSeite({ uhr = echteUhr }: { uhr?: () => Date 
       {offen && (
         <Detail key={offen.id} b={offen} jetzt={jetzt} version={version} onSchliessen={() => setOffenId(null)} onVerschieben={verschieben} />
       )}
+
+      {zusage && <Zusage key={`zusage-${zusage.nr}`} b={zusage.b} vorher={zusage.vorher} onZu={() => setZusage(null)} />}
     </>
   );
 }

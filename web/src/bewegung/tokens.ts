@@ -20,4 +20,7 @@ export const DAUER = {
   weg: 900,
   flug: 1100,
   rueckflug: 1000,
+  pop: 420,
+  ring: 900,
+  umdrehung: 2100,
 } as const;

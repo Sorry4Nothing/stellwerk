@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef } from 'react';
+import { DAUER, KURVE_AUS, abbrechen, animiere, fertig } from '../../bewegung';
 import { jobLesen, useApi, type Bewerbung, type Status, type Verlauf } from '../../api';
 import {
   Button,
@@ -77,39 +78,80 @@ export function Detail({ b, jetzt, version, onSchliessen, onVerschieben }: Props
   const stand = useApi((signal) => jobLesen(b.id, { signal }), [b.id, version]);
   const h = hinweis(b, jetzt);
   const schritte = SCHRITTE[b.status] ?? [];
-  const schliessen = useRef(onSchliessen);
+  const schleier = useRef<HTMLDivElement>(null);
+  const vorher = useRef<HTMLElement | null>(null);
+  const laufend = useRef<(Animation | null)[]>([]);
+  const zu = useRef(false);
+  const da = useRef(true);
+  const aktuell = (el: Element | null, eigenschaft: 'transform' | 'opacity') => (el ? getComputedStyle(el)[eigenschaft] : undefined);
+
+  // Öffnen: das Panel fährt von rechts herein, der Rest dunkelt ab, die Inhalte kommen gestaffelt nach.
+  useLayoutEffect(() => {
+    const el = panel.current;
+    if (!el) return;
+    laufend.current = [
+      animiere(el, [{ transform: 'translateX(100%)' }, { transform: 'none' }], DAUER.einblenden),
+      animiere(schleier.current!, [{ opacity: 0 }, { opacity: 1 }], 400),
+      ...[...el.children].map((k, i) =>
+        animiere(k, [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], DAUER.einblenden, { delay: 120 + i * 45, fill: 'backwards' }),
+      ),
+    ];
+    return () => laufend.current.forEach(abbrechen);
+  }, []);
+
+  // Schliessen: Fokus und Sperre gelten sofort, erst danach fährt das Panel weg (Austrittskurve). Auch mitten im Öffnen.
+  function beenden() {
+    const el = panel.current;
+    if (zu.current || !el) return;
+    zu.current = true;
+    if (vorher.current?.isConnected) vorher.current.focus({ preventScroll: true });
+    el.setAttribute('inert', '');
+    const von = { transform: aktuell(el, 'transform'), opacity: aktuell(schleier.current, 'opacity') };
+    laufend.current.forEach(abbrechen);
+    const aus = { easing: KURVE_AUS, fill: 'forwards' } as const;
+    const a = animiere(el, [{ transform: von.transform ?? 'none' }, { transform: 'translateX(100%)' }], DAUER.schliessen, aus);
+    const b = animiere(schleier.current!, [{ opacity: von.opacity ?? 1 }, { opacity: 0 }], DAUER.schliessen, aus);
+    laufend.current = [a, b];
+    if (!a) return onSchliessen(); // ohne Bewegung (reduziert, Tests) sofort zu
+    void fertig(a).then(() => {
+      if (da.current) onSchliessen();
+    });
+  }
+  const schliessen = useRef(beenden);
   useEffect(() => {
-    schliessen.current = onSchliessen;
+    schliessen.current = beenden;
   });
 
   useEffect(() => {
-    const vorher = document.activeElement as HTMLElement | null;
-    panel.current?.focus();
+    da.current = true;
+    vorher.current = document.activeElement as HTMLElement | null;
+    panel.current?.focus({ preventScroll: true });
     function taste(e: KeyboardEvent) {
       if (e.key === 'Escape') schliessen.current();
     }
     document.addEventListener('keydown', taste);
     return () => {
+      da.current = false;
       document.removeEventListener('keydown', taste);
-      if (vorher?.isConnected) vorher.focus();
+      if (!zu.current && vorher.current?.isConnected) vorher.current.focus();
     };
   }, []);
 
   // Verschwindet der gedrückte Knopf mit dem neuen Status, bleibt der Fokus im Panel statt auf der Seite.
   useEffect(() => {
-    if (document.activeElement === document.body) panel.current?.focus();
+    if (!zu.current && document.activeElement === document.body) panel.current?.focus();
   }, [b.status]);
 
   return (
     <>
-      <div className="bw-schleier" aria-hidden="true" onClick={onSchliessen} />
+      <div ref={schleier} className="bw-schleier" aria-hidden="true" onClick={beenden} />
       <aside ref={panel} className="bw-detail" aria-labelledby={titelId} tabIndex={-1}>
         <header className="bw-detail-kopf">
           <div>
             <h2 id={titelId}>{b.titel}</h2>
             <p className="bw-firma">{firmaOderTitel(b)}</p>
           </div>
-          <button type="button" className="bw-zu" onClick={onSchliessen} aria-label="Details schliessen">
+          <button type="button" className="bw-zu" onClick={beenden} aria-label="Details schliessen">
             <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
               <path d="M3 3l10 10M13 3L3 13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
             </svg>
@@ -124,7 +166,7 @@ export function Detail({ b, jetzt, version, onSchliessen, onVerschieben }: Props
               {schritte[0].label}
             </Button>
           ) : (
-            <Button className="bw-box-knopf" onClick={onSchliessen}>
+            <Button className="bw-box-knopf" onClick={beenden}>
               Schliessen
             </Button>
           )}

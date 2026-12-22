@@ -20,6 +20,8 @@ export interface Server {
   einst: Einstellungen;
   karte: Karte;
   aufrufe: Aufruf[];
+  /** Läuft gerade eine Suche? (GET /runs) */
+  laeuft?: boolean;
   /** Antwort auf PATCH /settings überschreiben (z. B. 422). */
   patch?: (body: Record<string, unknown>) => Response | undefined;
 }
@@ -45,6 +47,7 @@ export function neuerServer(ueber: Partial<Server> = {}) {
       return json(200, s.einst);
     }
     if (pfad === '/map') return json(200, { ...s.karte, zuhause: s.einst.zuhause, umkreis_km: s.einst.umkreis_km });
+    if (pfad === '/runs' && methode === 'GET') return json(200, { laeuft: s.laeuft ?? false });
     if (pfad === '/runs') return json(202, { status: 'gestartet' });
     if (pfad.startsWith('/jobs/') && methode === 'PATCH') return json(200, {});
     return json(404, { fehler: 'Route unbekannt' });

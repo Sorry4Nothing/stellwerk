@@ -7,7 +7,6 @@ import { StartPruefung } from './shell/StartPruefung';
 import { ZuSchmal } from './shell/ZuSchmal';
 import { useBreit } from './shell/useBreit';
 
-const Karte = lazy(() => import('./pages/karte'));
 const Einstellungen = lazy(() => import('./pages/einstellungen'));
 const Stellen = lazy(() => import('./pages/stellen'));
 const StelleDetail = lazy(() => import('./pages/stellen/Detail'));
@@ -32,7 +31,8 @@ function Routen() {
     <Routes>
       <Route element={<Layout />}>
         <Route index element={<Navigate to="/karte" replace />} />
-        <Route path="karte" element={<Karte />} />
+        {/* Die Karte hält das Layout selbst, damit sie nach dem ersten Besuch bestehen bleibt. */}
+        <Route path="karte" element={null} />
         <Route path="stellen" element={<Stellen />} />
         <Route path="stellen/:id" element={<StelleDetail />} />
         <Route path="bewerbungen" element={<Bewerbungen />} />
