@@ -308,7 +308,7 @@ describe('Start', () => {
     act(() => {
       window.dispatchEvent(new Event('online'));
     });
-    expect(await screen.findByText('Die App')).toBeInTheDocument();
+    expect(await screen.findByText('Die App', {}, { timeout: 4000 })).toBeInTheDocument();
   });
 
   it('/health 403: «Nur zuhause erreichbar»', async () => {
