@@ -27,7 +27,7 @@ RUN useradd --system --uid 10001 --home-dir /nonexistent --shell /usr/sbin/nolog
  && mkdir /data && chown stellwerk /data
 WORKDIR /app
 COPY --from=build /out/stellwerk /app/stellwerk
-COPY dossier/dossier.py /app/dossier/dossier.py
+COPY dossier/dossier.py dossier/textauszug.py /app/dossier/
 
 ENV STELLWERK_ADDR=:8080 \
     STELLWERK_DB=/data/stellwerk.db \

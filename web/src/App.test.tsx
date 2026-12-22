@@ -32,6 +32,7 @@ describe('ohne Anmeldung', () => {
     expect(await screen.findByRole('heading', { name: 'Stellen' })).toBeInTheDocument();
     expect(screen.queryByLabelText('Zugangstoken')).toBeNull();
     expect(screen.queryByRole('button', { name: /Abmelden/ })).toBeNull();
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url).startsWith('/api/v1'))).toBe(true));
     const apiAufruf = fetchMock.mock.calls.find(([url]) => String(url).startsWith('/api/v1'))!;
     expect(apiAufruf[1].headers).not.toHaveProperty('Authorization');
     expect(sessionStorage.length).toBe(0);

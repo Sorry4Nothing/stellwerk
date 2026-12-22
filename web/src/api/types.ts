@@ -204,3 +204,63 @@ export interface Statistik {
   monat: { monat: string; anzahl: number; ziel: number };
   gespraeche: { job_id: number; firma: string; datum: string | null }[];
 }
+
+// --- Profil ---
+
+export type Stufe = 'alltag' | 'gut' | 'grundlagen';
+
+export interface Kenntnis {
+  name: string;
+  stufe: Stufe;
+}
+
+export interface Station {
+  zeitraum: string;
+  aufgabe: string;
+  /** Betrieb, Ort, kurze Beschreibung */
+  betrieb: string;
+}
+
+export interface Angaben {
+  email: string;
+  telefon: string;
+  wohnort: string;
+  sprachen: string;
+  ausweis: string;
+  verfuegbar_ab: string;
+  pensum: string;
+}
+
+export interface Profil {
+  name: string;
+  /** Berufsbezeichnung */
+  titel: string;
+  kenntnisse: Kenntnis[];
+  erfahrung: Station[];
+  angaben: Angaben;
+}
+
+/** Eine mögliche Übernahme aus einem neuen Lebenslauf (nur Hinzufügen und Ändern). */
+export interface Unterschied {
+  id: string;
+  art: 'kenntnis' | 'stufe' | 'erfahrung' | 'angabe';
+  text: string;
+}
+
+export interface Lebenslauf {
+  typ: 'pdf' | 'docx' | 'md' | 'txt';
+  /** Bytes */
+  groesse: number;
+  hochgeladen: string;
+}
+
+export interface ProfilStand {
+  profil: Profil;
+  /** 0 = noch nichts gespeichert */
+  version: number;
+  aktualisiert: string | null;
+  lebenslauf: Lebenslauf | null;
+  /** 0 = keine offene Entscheidung */
+  upload_id: number;
+  unterschiede: Unterschied[];
+}

@@ -2,6 +2,7 @@ import { Suspense, useEffect, useRef } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router';
 import { Skeleton } from '../ui';
 import { BewerbungenIcon, Logo, QuellenIcon, StatistikIcon, StellenIcon } from './icons';
+import { ProfilIcon } from '../pages/profil/ProfilIcon';
 import { ErrorBoundary } from './ErrorBoundary';
 import './shell.css';
 
@@ -10,6 +11,7 @@ const EINTRAEGE = [
   { to: '/bewerbungen', label: 'Bewerbungen', icon: <BewerbungenIcon /> },
   { to: '/statistik', label: 'Statistik', icon: <StatistikIcon /> },
   { to: '/quellen', label: 'Quellen', icon: <QuellenIcon /> },
+  { to: '/profil', label: 'Profil', icon: <ProfilIcon /> },
 ];
 
 /** Rahmen um alle Seiten: Skip-Link, Navigation links, Inhalt. */

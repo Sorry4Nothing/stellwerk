@@ -12,6 +12,7 @@ const StelleDetail = lazy(() => import('./pages/stellen/Detail'));
 const Bewerbungen = lazy(() => import('./pages/bewerbungen'));
 const Quellen = lazy(() => import('./pages/quellen'));
 const Statistik = lazy(() => import('./pages/statistik'));
+const Profil = lazy(() => import('./pages/profil'));
 
 export function App() {
   // Nur für den Computer: schmale Fenster bekommen eine Hinweisseite statt der App.
@@ -34,6 +35,7 @@ function Routen() {
         <Route path="bewerbungen" element={<Bewerbungen />} />
         <Route path="quellen" element={<Quellen />} />
         <Route path="statistik" element={<Statistik />} />
+        <Route path="profil" element={<Profil />} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>
