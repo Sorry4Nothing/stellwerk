@@ -371,3 +371,55 @@
 .fehlerseite-text { display: grid; gap: var(--abstand-2); justify-items: start; }
 .fehlerseite-text p { color: var(--gedaempft); max-width: 28rem; }
 .fehlerseite-aktionen { display: flex; flex-wrap: wrap; gap: var(--abstand-2); margin-top: var(--abstand-2); }
+
+/* Regler: echtes input type="range", gezeichnet nach dem Design (Akzent-Füllung, runder Griff). --anteil (0 bis 1) setzt Regler.tsx per CSSOM. */
+.regler { --daumen: 1.25rem; display: flex; align-items: center; gap: var(--abstand-3); min-width: 0; }
+.regler-wert { font-size: var(--schrift-l); font-weight: 500; min-width: 4.5rem; font-variant-numeric: tabular-nums; }
+.regler-feld {
+  appearance: none;
+  flex: 1;
+  min-width: 7rem;
+  height: var(--ziel);
+  margin: 0;
+  background: none;
+  cursor: pointer;
+}
+.regler-feld::-webkit-slider-runnable-track {
+  height: 0.25rem;
+  border-radius: var(--radius-voll);
+  background: linear-gradient(to right, var(--akzent) calc(var(--daumen) / 2 + (100% - var(--daumen)) * var(--anteil, 0)), var(--aktiv) 0);
+}
+.regler-feld::-moz-range-track {
+  height: 0.25rem;
+  border-radius: var(--radius-voll);
+  background: linear-gradient(to right, var(--akzent) calc(var(--daumen) / 2 + (100% - var(--daumen)) * var(--anteil, 0)), var(--aktiv) 0);
+}
+.regler-feld::-webkit-slider-thumb {
+  appearance: none;
+  width: var(--daumen);
+  height: var(--daumen);
+  margin-top: calc((0.25rem - var(--daumen)) / 2);
+  border: 0;
+  border-radius: 50%;
+  background: var(--akzent);
+  transition: box-shadow 0.12s;
+}
+.regler-feld::-moz-range-thumb {
+  width: var(--daumen);
+  height: var(--daumen);
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 50%;
+  background: var(--akzent);
+  transition: box-shadow 0.12s;
+}
+.regler-feld:hover::-webkit-slider-thumb { box-shadow: 0 0 0 0.375rem color-mix(in srgb, var(--akzent), transparent 80%); }
+.regler-feld:hover::-moz-range-thumb { box-shadow: 0 0 0 0.375rem color-mix(in srgb, var(--akzent), transparent 80%); }
+.regler-feld:focus-visible { outline: none; }
+.regler-feld:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--fokus); }
+.regler-feld:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--fokus); }
+.regler-feld:disabled { opacity: 0.5; cursor: not-allowed; }
+@media (forced-colors: active) {
+  .regler-feld::-webkit-slider-thumb { background: Highlight; }
+  .regler-feld::-moz-range-thumb { background: Highlight; }
+}

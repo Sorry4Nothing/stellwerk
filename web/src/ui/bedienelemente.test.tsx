@@ -1,8 +1,8 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { Auswahl, Dialog, Haken, SuchFeld, TextBereich, TextFeld } from './index';
+import { Auswahl, Dialog, Haken, Regler, SuchFeld, TextBereich, TextFeld, UhrzeitFeld, istUhrzeit, uhrzeitMaske } from './index';
 
 const FARBEN = [
   { wert: 'rot', label: 'Rot' },
@@ -289,5 +289,105 @@ describe('TextFeld und TextBereich', () => {
     expect(name).toHaveAccessibleDescription('Fehlt. Extern');
     expect(name).toBeInvalid();
     expect(screen.getByText('Notiz')).toHaveClass('nur-screenreader');
+  });
+});
+
+describe('Regler', () => {
+  function ReglerBeispiel({ onWert }: { onWert?: (w: number) => void }) {
+    const [km, setKm] = useState(18);
+    return (
+      <Regler
+        label="Umkreis in Kilometern"
+        wert={km}
+        min={1}
+        max={40}
+        anzeige={`${km} km`}
+        wertText={`${km} Kilometer`}
+        onChange={(w) => {
+          setKm(w);
+          onWert?.(w);
+        }}
+      />
+    );
+  }
+
+  it('ist ein echter Regler mit Name, Grenzen und Wert', () => {
+    render(<ReglerBeispiel />);
+    const regler = screen.getByRole('slider', { name: 'Umkreis in Kilometern' });
+    expect(regler).toHaveAttribute('type', 'range');
+    expect(regler).toHaveAttribute('min', '1');
+    expect(regler).toHaveAttribute('max', '40');
+    expect(regler).toHaveValue('18');
+    expect(regler).toHaveAttribute('aria-valuetext', '18 Kilometer');
+    expect(screen.getByText('18 km')).toBeInTheDocument();
+  });
+
+  it('meldet die Zahl, nicht das Ereignis, und zeigt sie an', () => {
+    const onWert = vi.fn();
+    render(<ReglerBeispiel onWert={onWert} />);
+    fireEvent.change(screen.getByRole('slider'), { target: { value: '25' } });
+    expect(onWert).toHaveBeenCalledWith(25);
+    expect(screen.getByText('25 km')).toBeInTheDocument();
+  });
+
+  it('setzt die Füllung als CSS-Variable (kein style-Attribut, wegen CSP)', () => {
+    render(<ReglerBeispiel />);
+    const regler = screen.getByRole('slider');
+    expect(regler.style.getPropertyValue('--anteil')).toBe(String(17 / 39));
+    fireEvent.change(regler, { target: { value: '40' } });
+    expect(regler.style.getPropertyValue('--anteil')).toBe('1');
+    fireEvent.change(regler, { target: { value: '1' } });
+    expect(regler.style.getPropertyValue('--anteil')).toBe('0');
+  });
+});
+
+describe('UhrzeitFeld', () => {
+  function UhrzeitBeispiel({ start = '' }: { start?: string }) {
+    const [wert, setWert] = useState(start);
+    return <UhrzeitFeld label="Uhrzeit" value={wert} onChange={setWert} />;
+  }
+
+  it('prüft 00:00 bis 23:59', () => {
+    for (const ok of ['00:00', '06:30', '23:59']) expect(istUhrzeit(ok)).toBe(true);
+    for (const falsch of ['', '24:00', '12:60', '6:30', '12:3', '1230', 'ab:cd']) expect(istUhrzeit(falsch)).toBe(false);
+  });
+
+  it('die Maske setzt den Doppelpunkt und wirft Buchstaben weg', () => {
+    expect(uhrzeitMaske('1')).toBe('1');
+    expect(uhrzeitMaske('18')).toBe('18');
+    expect(uhrzeitMaske('183')).toBe('18:3');
+    expect(uhrzeitMaske('1830')).toBe('18:30');
+    expect(uhrzeitMaske('18:30')).toBe('18:30');
+    expect(uhrzeitMaske('9:')).toBe('09:');
+    expect(uhrzeitMaske('9:5')).toBe('09:5');
+    expect(uhrzeitMaske('a1b8')).toBe('18');
+    expect(uhrzeitMaske('183099')).toBe('18:30');
+  });
+
+  it('ist ein Textfeld mit Label, ohne native Zeit-Eingabe', async () => {
+    const nutzer = userEvent.setup();
+    render(<UhrzeitBeispiel />);
+    const feld = screen.getByLabelText('Uhrzeit');
+    expect(feld).toHaveAttribute('type', 'text');
+    expect(feld).toHaveAttribute('inputmode', 'numeric');
+    await nutzer.type(feld, '0630');
+    expect(feld).toHaveValue('06:30');
+    expect(feld).toBeValid();
+  });
+
+  it('meldet eine unmögliche Uhrzeit sofort, eine unvollständige erst beim Verlassen', async () => {
+    const nutzer = userEvent.setup();
+    render(<UhrzeitBeispiel />);
+    const feld = screen.getByLabelText('Uhrzeit');
+    await nutzer.type(feld, '12:3');
+    expect(feld).toBeValid();
+    await nutzer.tab();
+    expect(feld).toBeInvalid();
+    expect(screen.getByText('Diese Uhrzeit gibt es nicht. Schreib sie so: 06:30.')).toBeInTheDocument();
+    await nutzer.clear(feld);
+    await nutzer.type(feld, '2500');
+    expect(feld).toBeInvalid();
+    await nutzer.clear(feld);
+    expect(feld).toBeValid();
   });
 });

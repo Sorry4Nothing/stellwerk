@@ -9,6 +9,8 @@ export * from './MatchAnzeige';
 export * from './Felder';
 export * from './Auswahl';
 export * from './Haken';
+export * from './Regler';
+export * from './UhrzeitFeld';
 export * from './Fehlerseite';
 export * from './FehlerAnsicht';
 export { FEHLERARTEN, FEHLER_STANDARDTEXT, artAusStatus, fehlerArt, fehlerMeldung, type FehlerArt } from './fehlerarten';
