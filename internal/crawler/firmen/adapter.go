@@ -94,7 +94,8 @@ func (a *adapter) suchen(ctx context.Context, h holer, q model.Quelle) ([]model.
 		return nil, fmt.Errorf("Karriereseite %s: HTTP %d", q.Name, seite.Status)
 	}
 
-	stellen, err := a.anreichern(ctx, h, seite, a.leser.Lesen(seite, q), q)
+	rest := maxDetailseiten // gemeinsame Obergrenze für alle Abrufe nach der ersten Seite
+	stellen, err := a.anreichern(ctx, h, seite, a.lesen(seite, q), q, &rest)
 	if err != nil || len(stellen) > 0 {
 		return stellen, err
 	}
@@ -104,6 +105,10 @@ func (a *adapter) suchen(ctx context.Context, h holer, q model.Quelle) ([]model.
 		if err := ctx.Err(); err != nil {
 			return stellen, err
 		}
+		if rest == 0 {
+			break
+		}
+		rest--
 		d, err := h.Holen(ctx, link)
 		if errors.Is(err, crawler.ErrGesperrt) || errors.Is(err, crawler.ErrNichtErlaubt) {
 			return stellen, fmt.Errorf("Detailseite %s: %w", link, err)
@@ -111,9 +116,27 @@ func (a *adapter) suchen(ctx context.Context, h holer, q model.Quelle) ([]model.
 		if err != nil || d.Status != 200 {
 			continue // eine kaputte Detailseite bricht den Lauf nicht ab
 		}
-		stellen = append(stellen, a.leser.Lesen(d, q)...)
+		// Eine Detailseite kann selbst eine Liste sein (Bewerbungssystem).
+		neu, err := a.anreichern(ctx, h, d, a.lesen(d, q), q, &rest)
+		stellen = append(stellen, neu...)
+		if err != nil {
+			return stellen, err
+		}
 	}
 	return stellen, nil
+}
+
+// lesen liest eine Seite mit dem Seitenleser. Auf einem Bewerbungssystem nennt
+// das JSON-LD manchmal den Namen des Systems statt der Firma; die Firma bleibt
+// die der Karriereseite (q.Name).
+func (a *adapter) lesen(seite *crawler.Antwort, q model.Quelle) []model.NeueStelle {
+	stellen := a.leser.Lesen(seite, q)
+	if u, err := url.Parse(seite.URL); err == nil && IstPortal(u.Hostname()) && q.Name != "" {
+		for i := range stellen {
+			stellen[i].Firma = q.Name
+		}
+	}
+	return stellen
 }
 
 // istRumpf: ein Listeneintrag, der nur Titel und Adresse der Detailseite kennt.
@@ -123,26 +146,26 @@ func istRumpf(s model.NeueStelle, seitenURL string) bool {
 
 // anreichern liest zu jedem Listeneintrag (nur Titel und Adresse) die
 // Detailseite. Gibt sie eine Stelle her, ersetzt diese den Eintrag; sonst
-// bleibt der Eintrag, wie er auf der Liste stand. Höchstens maxDetailseiten.
+// bleibt der Eintrag, wie er auf der Liste stand. rest zählt die noch erlaubten
+// Abrufe (Obergrenze maxDetailseiten je Quelle).
 // Bei einer Sperre kommen die bisherigen und die noch offenen Einträge mit
 // dem Fehler zurück.
-func (a *adapter) anreichern(ctx context.Context, h holer, seite *crawler.Antwort, stellen []model.NeueStelle, q model.Quelle) ([]model.NeueStelle, error) {
+func (a *adapter) anreichern(ctx context.Context, h holer, seite *crawler.Antwort, stellen []model.NeueStelle, q model.Quelle, rest *int) ([]model.NeueStelle, error) {
 	basis, err := url.Parse(seite.URL)
 	if err != nil {
 		return stellen, nil
 	}
 	var aus []model.NeueStelle
-	geholt := 0
 	for i, s := range stellen {
 		u, err := url.Parse(s.URL)
-		if !istRumpf(s, seite.URL) || err != nil || !darfFolgen(basis, u) || geholt == maxDetailseiten {
+		if !istRumpf(s, seite.URL) || err != nil || !darfFolgen(basis, u) || *rest == 0 {
 			aus = append(aus, s)
 			continue
 		}
 		if err := ctx.Err(); err != nil {
 			return append(aus, stellen[i:]...), err
 		}
-		geholt++
+		*rest--
 		d, err := h.Holen(ctx, s.URL)
 		if errors.Is(err, crawler.ErrGesperrt) || errors.Is(err, crawler.ErrNichtErlaubt) {
 			return append(aus, stellen[i:]...), fmt.Errorf("Detailseite %s: %w", s.URL, err)
@@ -152,7 +175,7 @@ func (a *adapter) anreichern(ctx context.Context, h holer, seite *crawler.Antwor
 			continue
 		}
 		var neu []model.NeueStelle
-		for _, n := range a.leser.Lesen(d, q) {
+		for _, n := range a.lesen(d, q) {
 			if !istRumpf(n, d.URL) { // Verweise auf weitere Stellen zählen hier nicht
 				neu = append(neu, n)
 			}
@@ -165,9 +188,11 @@ func (a *adapter) anreichern(ctx context.Context, h holer, seite *crawler.Antwor
 	return aus, nil
 }
 
-// darfFolgen: wir folgen nur Links auf dem Host der Seite, von der sie kommen.
+// darfFolgen: wir folgen Links auf dem Host der Seite, von der sie kommen, und
+// von einer Firmenseite aus Links auf ein Bewerbungssystem (portale.go). Von
+// einem Bewerbungssystem aus geht es nicht zu einem anderen.
 func darfFolgen(basis, u *url.URL) bool {
-	return strings.EqualFold(u.Host, basis.Host)
+	return strings.EqualFold(u.Host, basis.Host) || (IstPortal(u.Hostname()) && !IstPortal(basis.Hostname()))
 }
 
 var linkRegex = regexp.MustCompile(`(?is)<a\s[^>]*?href\s*=\s*(?:"([^"]*)"|'([^']*)')`)
@@ -176,7 +201,8 @@ var linkRegex = regexp.MustCompile(`(?is)<a\s[^>]*?href\s*=\s*(?:"([^"]*)"|'([^'
 // karriere muss noch etwas folgen, die Übersicht selbst zählt nicht.
 var stellenPfad = regexp.MustCompile(`(?i)(job|stelle|vacanc|karriere/[^/]|career/[^/])`)
 
-// detailLinks sammelt Links auf demselben Host, die nach Stellen aussehen.
+// detailLinks sammelt Links auf demselben Host, die nach Stellen aussehen, und
+// Links auf ein Bewerbungssystem.
 // Höchstens maxDetailseiten, ohne Duplikate und ohne die Seite selbst.
 func detailLinks(seite *crawler.Antwort) []string {
 	basis, err := url.Parse(seite.URL)
@@ -191,7 +217,7 @@ func detailLinks(seite *crawler.Antwort) []string {
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
 			continue
 		}
-		if !darfFolgen(basis, u) || !stellenPfad.MatchString(u.Path) {
+		if !darfFolgen(basis, u) || (!stellenPfad.MatchString(u.Path) && !IstPortal(u.Hostname())) {
 			continue
 		}
 		u.Fragment = ""
