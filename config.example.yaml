@@ -2,8 +2,15 @@
 suche:
   begriffe: [ICT Support, Applikationsentwickler, Softwareentwickler]
   orte: [Musterstadt, Beispieldorf]
+# Der Vorfilter sortiert nur klar Unpassendes aus und nennt den Grund.
+# Unbekanntes (kein Ort, kein Pensum) wird nie aussortiert. Gross-/Kleinschreibung egal.
 vorfilter:
+  # Ganze Wörter im Titel: «Senior» trifft «Senior Engineer», nicht «Seniorenbetreuer».
+  # Andere Formen (z. B. «Leiterin») bei Bedarf zusätzlich eintragen.
   ko_titel: [Chauffeur, Lehrstelle, Praktikum, Senior, Leiter]
+  # Prozent. Aussortiert, wenn das höchste angegebene Pensum darunter liegt. 0 = aus.
   min_pensum: 80
+  # Der Ort muss einen dieser Namen enthalten. Leer = alle Orte erlaubt.
   regionen: [Musterstadt, Beispieldorf, Seeblick]
+  # Mindestens eines muss in Titel oder Text vorkommen (auch als Wortteil). Leer = aus.
   stichworte: [Support, Entwickler, Software, ICT, Applikation]
