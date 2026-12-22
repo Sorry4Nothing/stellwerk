@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DAUER, KURVE, KURVE_AUS, Zaehler, abbrechen, animiere, fertig, istReduziert } from '.';
+import { DAUER, KURVE, KURVE_AUS, Zaehler, abbrechen, animiere, bezier, fahre, fertig, istReduziert, kurve } from '.';
 
 const css = readFileSync(resolve(process.cwd(), 'src/styles/tokens.css'), 'utf8');
 const token = (name: string) => new RegExp(`--${name}:\\s*([^;]+);`).exec(css)?.[1]?.trim();
@@ -130,5 +130,33 @@ describe('Zaehler', () => {
     tick(1100);
     expect(screen.queryByText('100')).toBeNull();
     expect(container.textContent).toBe('20');
+  });
+});
+
+describe('Kurve und Fahrt', () => {
+  it('rechnet die Kurve der App wie CSS', () => {
+    expect(kurve(0)).toBe(0);
+    expect(kurve(1)).toBe(1);
+    expect(kurve(0.5)).toBeCloseTo(0.9, 1); // schnell los, weich aus
+    expect(bezier(0, 0, 1, 1)(0.3)).toBeCloseTo(0.3, 3); // linear
+  });
+
+  it('springt bei «Bewegung reduzieren» sofort ans Ende', async () => {
+    reduziert(true);
+    const bilder: number[] = [];
+    const f = fahre(1000, (e) => bilder.push(e));
+    expect(bilder).toEqual([1]);
+    await expect(f.fertig).resolves.toBe(true);
+  });
+
+  it('lässt sich abbrechen und meldet das', async () => {
+    reduziert(false);
+    vi.stubGlobal('requestAnimationFrame', () => 7);
+    const cancel = vi.fn();
+    vi.stubGlobal('cancelAnimationFrame', cancel);
+    const f = fahre(1000, () => undefined);
+    f.abbrechen();
+    expect(cancel).toHaveBeenCalledWith(7);
+    await expect(f.fertig).resolves.toBe(false);
   });
 });

@@ -60,6 +60,13 @@ func (r *Runner) Starten(_ context.Context, quelleID int64) error {
 	return nil
 }
 
+// Laeuft sagt, ob gerade ein Durchgang läuft.
+func (r *Runner) Laeuft() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.laeuft
+}
+
 func (r *Runner) fertig() {
 	r.mu.Lock()
 	r.laeuft = false

@@ -117,6 +117,11 @@ type laufEingabe struct {
 }
 
 // laufStarten ist der Knopf «Jetzt suchen».
+// laufStatus meldet, ob gerade gesucht wird. Ohne eingerichtete Suche gilt: nein.
+func (a *API) laufStatus(w http.ResponseWriter, _ *http.Request) {
+	json200(w, http.StatusOK, map[string]bool{"laeuft": a.Laeufe != nil && a.Laeufe.Laeuft()})
+}
+
 func (a *API) laufStarten(w http.ResponseWriter, r *http.Request) {
 	if a.Laeufe == nil {
 		fehler(w, http.StatusNotImplemented, "Suche ist nicht eingerichtet")
