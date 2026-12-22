@@ -69,4 +69,23 @@
   --leiste-breite: 5.5rem;
   --seite-rand: 2.25rem; /* Abstand des Inhalts zum Fensterrand */
   --seite-max: 80rem; /* breiter wird der Inhalt nicht, er rückt in die Mitte */
+
+  /*
+   * Bewegung (Vorlage: freigegebene Bewegungsvorschau). Die gleichen Werte stehen in
+   * web/src/bewegung/tokens.ts; bewegung.test.ts prüft, dass beide übereinstimmen.
+   */
+  --kurve: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --kurve-aus: cubic-bezier(0.4, 0, 1, 1);
+  --dauer-druck: 0.12s; /* Knöpfe geben beim Drücken nach */
+  --dauer-schalter: 0.25s;
+  --dauer-stichwort: 0.28s;
+  --dauer-schliessen: 0.28s; /* Details und Dialoge zu */
+  --dauer-erscheinen: 0.3s; /* Stelle erscheint oder verschwindet beim Umkreis */
+  --dauer-aufklappen: 0.4s;
+  --dauer-einblenden: 0.45s; /* Zeile gleitet herein, Inhalte kommen nach */
+  --dauer-panel-auf: 0.5s;
+  --dauer-panel-zu: 0.45s;
+  --dauer-weg: 0.9s;
+  --dauer-flug: 1.1s; /* Karte fliegt zur Stelle */
+  --dauer-rueckflug: 1s; /* und zurück */
 }
