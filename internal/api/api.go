@@ -118,6 +118,7 @@ func (a *API) routen() http.Handler {
 	mux.HandleFunc("POST /api/v1/runs", a.laufStarten)
 	mux.HandleFunc("GET /api/v1/profile", a.profil)
 	mux.HandleFunc("GET /api/v1/stammdaten", a.stammdaten)
+	mux.HandleFunc("GET /api/v1/stats", a.statistik)
 	// Alles andere unter /api/ ist ein sauberes 404 im selben JSON-Format.
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { fehler(w, http.StatusNotFound, "Route unbekannt") })
 

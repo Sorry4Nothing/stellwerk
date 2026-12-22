@@ -183,6 +183,15 @@ paths:
       responses:
         "200": {description: Text, content: {application/json: {schema: {$ref: "#/components/schemas/Textdatei"}}}}
         "404": {$ref: "#/components/responses/Fehler"}
+  /stats:
+    get:
+      summary: Statistik der abgeschickten Bewerbungen (Quoten, Stand, Antwortdauer, Match, Quelle, Wochen)
+      operationId: statistik
+      parameters:
+        - {name: zeitraum, in: query, description: "Zeitraum der Bewerbungen, Standard 30", schema: {type: string, enum: ["30", "90", alle]}}
+      responses:
+        "200": {description: Kennzahlen, content: {application/json: {schema: {$ref: "#/components/schemas/Statistik"}}}}
+        "400": {$ref: "#/components/responses/Fehler"}
 
 components:
   securitySchemes:
@@ -350,3 +359,85 @@ components:
     Textdatei:
       type: object
       properties: {text: {type: string}}
+    Quote:
+      type: object
+      description: "Anteil: anzahl von von. prozent ist null, solange von 0 ist; auf ganze Prozent gerundet."
+      properties:
+        anzahl: {type: integer}
+        von: {type: integer}
+        prozent: {type: integer, nullable: true}
+    StatistikGruppe:
+      allOf:
+        - $ref: "#/components/schemas/Quote"
+        - type: object
+          properties:
+            name: {type: string}
+    StatistikZaehler:
+      type: object
+      properties:
+        start: {type: string, format: date, description: "Montag der Woche oder Monatserster (Schweizer Zeit)"}
+        anzahl: {type: integer}
+    Statistik:
+      type: object
+      description: |
+        Alle Quoten sind Anteile an den abgeschickten Bewerbungen im Zeitraum.
+        Match und Quelle gelten zum Zeitpunkt der Bewerbung. Bewerbungen ohne Match
+        stehen in «Noch nicht bewertet», nie in einem Band. Tage und Wochen zählen in Schweizer Zeit.
+      properties:
+        zeitraum: {type: string, enum: ["30", "90", alle]}
+        gefunden: {type: integer, description: "Neue Stellen im Zeitraum"}
+        dossiers: {type: integer, description: "Stellen mit Dossier im Zeitraum"}
+        beworben: {type: integer, description: "Abgeschickte Bewerbungen im Zeitraum"}
+        min_bewerbungen: {type: integer, description: "Darunter sagen die Quoten noch wenig (Konstante, 10)"}
+        wenig_daten: {type: boolean, description: "beworben < min_bewerbungen"}
+        antwort: {$ref: "#/components/schemas/Quote"}
+        gespraech: {$ref: "#/components/schemas/Quote"}
+        zusage: {$ref: "#/components/schemas/Quote"}
+        stand:
+          type: array
+          items:
+            type: object
+            properties:
+              schluessel: {type: string, enum: [wartet, antwort, gespraech, zusage, absage, beendet]}
+              name: {type: string}
+              anzahl: {type: integer}
+        antwortdauer:
+          type: object
+          description: "Kalendertage von der Bewerbung bis zur ersten Antwort; die Tage sind null ohne Antwort"
+          properties:
+            anzahl: {type: integer}
+            median_tage: {type: number, nullable: true}
+            min_tage: {type: integer, nullable: true}
+            max_tage: {type: integer, nullable: true}
+        nach_match:
+          type: array
+          description: "Gesprächsquote je Match-Band (80 und mehr, 70 bis 79, Unter 70, Noch nicht bewertet)"
+          items: {$ref: "#/components/schemas/StatistikGruppe"}
+        nach_quelle:
+          type: array
+          description: "Gesprächsquote je Quelle, grösste Gruppe zuerst"
+          items: {$ref: "#/components/schemas/StatistikGruppe"}
+        pro_woche:
+          type: array
+          description: "Bewerbungen je Woche, die letzten 6 (30 Tage) oder 14 Wochen"
+          items: {$ref: "#/components/schemas/StatistikZaehler"}
+        pro_monat:
+          type: array
+          description: "Bewerbungen je Monat, höchstens 12, ab dem ersten Monat mit einer Bewerbung"
+          items: {$ref: "#/components/schemas/StatistikZaehler"}
+        monat:
+          type: object
+          description: "Bewerbungen im laufenden Monat gegen das Ziel (fest, nicht einstellbar)"
+          properties:
+            monat: {type: string, description: "2027-03"}
+            anzahl: {type: integer}
+            ziel: {type: integer}
+        gespraeche:
+          type: array
+          description: "Bewerbungen mit Gespräch im Zeitraum, neueste zuerst"
+          items:
+            type: object
+            properties:
+              job_id: {type: integer, format: int64}
+              firma: {type: string}
+              datum: {type: string, format: date, nullable: true}
