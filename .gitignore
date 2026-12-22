@@ -9,6 +9,10 @@ daten/
 
 node_modules/
 dist/
+# Eingebettetes Dashboard: nur .gitkeep, damit go:embed ohne Build kompiliert
+!internal/web/dist/
+internal/web/dist/*
+!internal/web/dist/.gitkeep
 __pycache__/
 test-results/
 bin/
