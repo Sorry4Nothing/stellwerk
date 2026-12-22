@@ -88,7 +88,8 @@
 }
 .st-dauer > div { display: grid; }
 .st-dauer .st-leise { font-weight: 400; }
-.st-gross { font-size: var(--schrift-xl); font-weight: 300; font-variant-numeric: tabular-nums; }
+.st-gross { font-size: var(--schrift-xl); font-weight: 300; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.st-dauer { flex-wrap: wrap; }
 
 /* Gespräche */
 .st-gespraeche { list-style: none; margin: var(--abstand-3) 0 0; padding: 0; }

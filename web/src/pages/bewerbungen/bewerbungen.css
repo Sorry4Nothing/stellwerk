@@ -62,10 +62,11 @@
   font-size: var(--schrift-s);
 }
 .bw-anzahl { color: var(--gedaempft); font-weight: 400; }
-.bw-karten { display: grid; gap: var(--abstand-2); list-style: none; margin: 0; padding: 0; }
+.bw-karten { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--abstand-2); list-style: none; margin: 0; padding: 0; }
 .bw-karte {
   position: relative;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   padding: var(--abstand-3);
   background: var(--flaeche-2);
   border-radius: var(--radius-m);
@@ -75,7 +76,7 @@
 }
 .bw-karte:hover { background: color-mix(in srgb, var(--flaeche-2), var(--text) 5%); }
 .bw-karte[data-zieht] { opacity: 0.5; }
-.bw-karte-titel { padding-right: var(--abstand-4); font-size: var(--schrift-s); }
+.bw-karte-titel { padding-right: 1.25rem; font-size: var(--schrift-s); }
 .bw-karte-titel button {
   display: block;
   min-height: 1.5rem;
@@ -93,6 +94,7 @@
 .bw-karte .bw-zeile { margin-top: var(--abstand-3); }
 .bw-schritt {
   justify-self: start;
+  max-width: 100%;
   min-height: 1.5rem;
   margin-top: var(--abstand-3);
   padding: 0;

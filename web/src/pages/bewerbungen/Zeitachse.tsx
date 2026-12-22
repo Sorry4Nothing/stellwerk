@@ -46,6 +46,9 @@ export function Zeitachse({ liste, jetzt, onOeffnen }: Props) {
   const a = achse(zeilen.map((z) => z.balken), jetzt);
   const x = (t: number) => ((t - a.von) / (a.bis - a.von)) * breite;
   const heute = x(jetzt.getTime());
+  // Bei vielen Wochen auf schmaler Fläche nur jede n-te Marke, damit sich die Daten nicht berühren.
+  const wochenBreite = a.ticks.length > 1 ? x(a.ticks[1]!.t) - x(a.ticks[0]!.t) : breite;
+  const jede = Math.max(1, Math.ceil(60 / wochenBreite));
 
   return (
     <>
@@ -55,6 +58,7 @@ export function Zeitachse({ liste, jetzt, onOeffnen }: Props) {
           <div ref={flaeche}>
             <svg width={breite} height="32" viewBox={`0 0 ${breite} 32`} className="bw-zeit-svg">
               {a.ticks
+                .filter((_, i) => i % jede === 0)
                 .filter((t) => Math.abs(x(t.t) - heute) > 44 && x(t.t) < breite - 24)
                 .map((t) => (
                   <text key={t.t} x={x(t.t)} y="22" className="bw-zeit-tick">

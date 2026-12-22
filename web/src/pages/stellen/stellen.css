@@ -8,7 +8,7 @@
 .stellen-filter { display: grid; gap: var(--abstand-3); margin-bottom: var(--abstand-3); padding: var(--abstand-3) var(--abstand-4); }
 .stellen-filter-haupt {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr)) auto;
+  grid-template-columns: minmax(0, 1.3fr) minmax(14rem, 1fr) minmax(7rem, 0.6fr) auto;
   gap: var(--abstand-3);
   align-items: end;
 }
