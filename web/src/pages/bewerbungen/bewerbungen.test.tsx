@@ -124,6 +124,25 @@ describe('Tafel', () => {
     expect(patches()[1]).toEqual(['/api/v1/jobs/2', { status: 'dossier_bereit', status_notiz: 'Rückgängig gemacht' }]);
   });
 
+  it('lässt den Fokus bei der Karte, wenn sie nach dem Knopf in die nächste Spalte zieht', async () => {
+    const user = userEvent.setup();
+    zeige();
+    const knopf = await screen.findByRole('button', { name: /^Als beworben markieren/ });
+    knopf.focus();
+    await user.keyboard('{Enter}');
+    const titel = await waitFor(() => within(spalte('Beworben')).getByRole('button', { name: 'Junior Softwareentwickler/-in' }));
+    await waitFor(() => expect(titel).toHaveFocus());
+  });
+
+  it('nimmt den Fokus nicht zurück, wenn das Speichern scheitert und er anderswo ist', async () => {
+    api({ patchFehler: { status: 500, fehler: 'Kaputt' } });
+    const user = userEvent.setup();
+    zeige();
+    await user.click(await screen.findByRole('button', { name: /^Als beworben markieren/ }));
+    await screen.findByText(/konnte nicht verschoben werden/);
+    expect(within(spalte('Dossier bereit')).getByRole('button', { name: 'Junior Softwareentwickler/-in' })).toBeInTheDocument();
+  });
+
   it('verschiebt per Ziehen dasselbe wie der Knopf', async () => {
     zeige();
     const karte = (await screen.findByRole('button', { name: 'Junior Softwareentwickler/-in' })).closest('li')!;
@@ -200,6 +219,16 @@ describe('Nichts von Hand', () => {
 });
 
 describe('Seitenpanel', () => {
+  it('behält den Fokus im Panel, wenn der gedrückte Knopf mit dem neuen Status verschwindet', async () => {
+    const user = userEvent.setup();
+    zeige();
+    await user.click(await screen.findByRole('button', { name: 'Junior Softwareentwickler/-in' }));
+    const panel = await screen.findByRole('complementary');
+    await user.click(within(panel).getByRole('button', { name: 'Als beworben markieren' }));
+    await within(panel).findByRole('heading', { name: /Nachfassen|Auf Antwort warten/ });
+    expect(panel).toContainElement(document.activeElement as HTMLElement);
+  });
+
   it('zeigt Nachfass-Hinweis, Verlauf und Link zur Stelle', async () => {
     const user = userEvent.setup();
     zeige();

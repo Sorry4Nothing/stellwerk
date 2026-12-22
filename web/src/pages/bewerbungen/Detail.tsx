@@ -95,6 +95,11 @@ export function Detail({ b, jetzt, version, onSchliessen, onVerschieben }: Props
     };
   }, []);
 
+  // Verschwindet der gedrückte Knopf mit dem neuen Status, bleibt der Fokus im Panel statt auf der Seite.
+  useEffect(() => {
+    if (document.activeElement === document.body) panel.current?.focus();
+  }, [b.status]);
+
   return (
     <>
       <div className="bw-schleier" aria-hidden="true" onClick={onSchliessen} />

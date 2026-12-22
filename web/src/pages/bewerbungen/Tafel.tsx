@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { Bewerbung, Status } from '../../api';
 import { SCHRITTE, TAFEL, firmaOderTitel, statusZeile, zeilenRang, type TafelSpalte } from './logik';
 
@@ -15,6 +15,28 @@ export function Tafel({ liste, jetzt, onOeffnen, onVerschieben }: TafelProps) {
   const [zieht, setZieht] = useState<number | null>(null);
   const [ueber, setUeber] = useState<string | null>(null);
   const idBasis = useId();
+  const tafel = useRef<HTMLDivElement>(null);
+  // Beim Verschieben zieht die Karte in eine andere Spalte um und verliert den Fokus: danach wandert er mit.
+  const fokus = useRef<{ id: number; status: Status; seit: number } | null>(null);
+
+  useEffect(() => {
+    const f = fokus.current;
+    if (!f) return;
+    const b = liste.find((x) => x.id === f.id);
+    if (!b || Date.now() - f.seit > 10_000) {
+      fokus.current = null;
+      return;
+    }
+    if (b.status === f.status) return; // Speichern läuft noch
+    fokus.current = null;
+    if (document.activeElement && document.activeElement !== document.body) return; // Fokus ist schon woanders gut aufgehoben
+    tafel.current?.querySelector<HTMLElement>(`[data-karte="${f.id}"] .bw-karte-titel button`)?.focus();
+  }, [liste]);
+
+  function verschieben(b: Bewerbung, ziel: Status) {
+    fokus.current = { id: b.id, status: b.status, seit: Date.now() };
+    onVerschieben(b, ziel);
+  }
 
   const kannAblegen = (s: TafelSpalte) => {
     const b = liste.find((x) => x.id === zieht);
@@ -22,7 +44,7 @@ export function Tafel({ liste, jetzt, onOeffnen, onVerschieben }: TafelProps) {
   };
 
   return (
-    <div className="bw-tafel">
+    <div ref={tafel} className="bw-tafel">
       {TAFEL.map((spalte) => {
         // Wer dich braucht, steht oben; sonst bleibt die Reihenfolge der API.
         const karten = liste.filter((b) => spalte.stati.includes(b.status)).sort((a, b) => zeilenRang(a, jetzt) - zeilenRang(b, jetzt));
@@ -48,7 +70,7 @@ export function Tafel({ liste, jetzt, onOeffnen, onVerschieben }: TafelProps) {
               const ablegen = b !== undefined && ziel !== null && !spalte.stati.includes(b.status);
               setZieht(null);
               setUeber(null);
-              if (ablegen) onVerschieben(b, ziel);
+              if (ablegen) verschieben(b, ziel);
             }}
           >
             <h2 id={titelId} className="bw-spalte-kopf">
@@ -62,7 +84,7 @@ export function Tafel({ liste, jetzt, onOeffnen, onVerschieben }: TafelProps) {
                 const zeile = statusZeile(b, jetzt);
                 const schritt = SCHRITTE[b.status]?.[0];
                 return (
-                  <li key={b.id} className="bw-karte" data-zieht={zieht === b.id ? '' : undefined}>
+                  <li key={b.id} className="bw-karte" data-karte={b.id} data-zieht={zieht === b.id ? '' : undefined}>
                     {/* Nur der Griff lässt sich ziehen; das Bild beim Ziehen ist die ganze Karte. */}
                     <span
                       className="bw-griff"
@@ -98,7 +120,7 @@ export function Tafel({ liste, jetzt, onOeffnen, onVerschieben }: TafelProps) {
                         type="button"
                         className="bw-schritt"
                         aria-label={`${schritt.label}: ${b.titel}, ${firmaOderTitel(b)}`}
-                        onClick={() => onVerschieben(b, schritt.ziel)}
+                        onClick={() => verschieben(b, schritt.ziel)}
                       >
                         {schritt.label}
                       </button>
