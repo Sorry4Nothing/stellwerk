@@ -7,6 +7,8 @@ import (
 	"database/sql"
 	"embed"
 	"fmt"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 
@@ -20,6 +22,10 @@ var migrationen embed.FS
 // Für Tests: pfad ":memory:" geht nicht sauber mit mehreren Verbindungen,
 // darum nehmen Tests eine Datei in t.TempDir().
 func Oeffnen(ctx context.Context, pfad string) (*sql.DB, error) {
+	// Der Ordner der Datenbankdatei muss existieren, sonst scheitert SQLite mit «unable to open».
+	if err := os.MkdirAll(filepath.Dir(pfad), 0o750); err != nil {
+		return nil, fmt.Errorf("db-Ordner anlegen: %w", err)
+	}
 	// Die Optionen stehen in der URL, damit sie für jede Verbindung gelten.
 	dsn := "file:" + pfad + "?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)"
 	d, err := sql.Open("sqlite", dsn)

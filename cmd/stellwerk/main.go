@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"os"
@@ -152,6 +153,11 @@ func quellenAusFirmenliste(ctx context.Context, st *store.Store, pfad string, lo
 		return nil
 	}
 	liste, err := firmen.Laden(pfad)
+	if errors.Is(err, fs.ErrNotExist) {
+		// Ohne Liste läuft Stellwerk trotzdem; Quellen kommen dann nur aus der Datenbank.
+		log.Warn("Firmenliste fehlt, keine Firmen-Quellen angelegt", "pfad", pfad)
+		return nil
+	}
 	if err != nil {
 		return fmt.Errorf("Firmenliste: %w", err)
 	}
