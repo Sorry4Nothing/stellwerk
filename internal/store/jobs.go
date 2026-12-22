@@ -259,6 +259,11 @@ func (s *Store) StatusSetzen(ctx context.Context, id int64, nach model.Status, n
 		id, von, string(nach), jetzt, notiz); err != nil {
 		return err
 	}
+	if nach == model.StatusBeworben {
+		if err := bewerbungFesthalten(ctx, tx, id); err != nil {
+			return err
+		}
+	}
 	return tx.Commit()
 }
 

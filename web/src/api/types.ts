@@ -157,3 +157,50 @@ export interface QuelleEingabe {
 export interface Textdatei {
   text: string;
 }
+
+export type StatistikZeitraum = '30' | '90' | 'alle';
+
+/** Anteil: anzahl von von. prozent ist null, solange von 0 ist. */
+export interface Quote {
+  anzahl: number;
+  von: number;
+  prozent: number | null;
+}
+
+export interface StatistikGruppe extends Quote {
+  name: string;
+}
+
+export interface StatistikZaehler {
+  /** Montag der Woche oder Monatserster, `2027-03-22` */
+  start: string;
+  anzahl: number;
+}
+
+export interface StatistikStand {
+  schluessel: 'wartet' | 'antwort' | 'gespraech' | 'zusage' | 'absage' | 'beendet';
+  name: string;
+  anzahl: number;
+}
+
+export interface Statistik {
+  zeitraum: StatistikZeitraum;
+  gefunden: number;
+  dossiers: number;
+  beworben: number;
+  /** Darunter sagen die Quoten noch wenig. */
+  min_bewerbungen: number;
+  wenig_daten: boolean;
+  antwort: Quote;
+  gespraech: Quote;
+  zusage: Quote;
+  stand: StatistikStand[];
+  antwortdauer: { anzahl: number; median_tage: number | null; min_tage: number | null; max_tage: number | null };
+  nach_match: StatistikGruppe[];
+  nach_quelle: StatistikGruppe[];
+  pro_woche: StatistikZaehler[];
+  pro_monat: StatistikZaehler[];
+  /** Laufender Monat gegen das feste Ziel */
+  monat: { monat: string; anzahl: number; ziel: number };
+  gespraeche: { job_id: number; firma: string; datum: string | null }[];
+}
