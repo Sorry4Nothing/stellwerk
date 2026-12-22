@@ -107,7 +107,7 @@ func run(log *slog.Logger) error {
 		Log:        log,
 	}
 	client := lauf.Client
-	entdecker := &entdecken.Dienst{Speicher: st, Firmen: &entdecken.Overpass{}, Client: client, Log: log}
+	entdecker := &entdecken.Dienst{Speicher: st, Firmen: &entdecken.Overpass{Basis: cfg.OverpassURL}, Client: client, Log: log}
 	// Mitte und Umkreis aus den Einstellungen; ohne Adresse und Umkreis gibt es nichts zu entdecken.
 	ort := func(ctx context.Context) (model.Punkt, int, bool) {
 		e, err := einst.Lesen(ctx)

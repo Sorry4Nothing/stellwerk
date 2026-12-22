@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"testing"
-	"time"
 
 	"github.com/Sorry4Nothing/stellwerk/internal/model"
 )
@@ -24,7 +23,7 @@ func TestFirmenFortschritt(t *testing.T) {
 		{Host: "d.example", Name: "D AG", Website: "https://d.example"},
 		{Host: "e.example", Name: "E AG", Website: "https://e.example"},
 	}
-	if err := s.FirmenErsetzen(ctx, liste, 30*24*time.Hour); err != nil {
+	if err := s.FirmenErsetzen(ctx, liste); err != nil {
 		t.Fatal(err)
 	}
 	s.FirmaErgebnis(ctx, "a.example", PruefGefunden, "https://a.example/jobs")
