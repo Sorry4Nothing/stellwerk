@@ -9,6 +9,8 @@ import type {
   JobsFilter,
   Lauf,
   MatchEingabe,
+  Profil,
+  ProfilStand,
   Quelle,
   QuelleEingabe,
   StelleEingabe,
@@ -51,3 +53,15 @@ export const profil = (o: Signal = {}) => anfrage<Textdatei>('/profile', o);
 export const stammdaten = (o: Signal = {}) => anfrage<Textdatei>('/stammdaten', o);
 export const statistik = (zeitraum: StatistikZeitraum, o: Signal = {}) =>
   anfrage<Statistik>('/stats', { query: { zeitraum }, ...o });
+export const profilStand = (o: Signal = {}) => anfrage<ProfilStand>('/profile/structured', o);
+export const profilSpeichern = (body: Profil, o: Signal = {}) =>
+  anfrage<ProfilStand>('/profile/structured', { methode: 'PUT', body, ...o });
+export const lebenslaufHochladen = (datei: File, o: Signal = {}) => {
+  const form = new FormData();
+  form.append('datei', datei);
+  return anfrage<ProfilStand>('/profile/upload', { methode: 'POST', form, ...o });
+};
+export const lebenslaufUebernehmen = (uploadId: number, ids: string[]) =>
+  anfrage<ProfilStand>('/profile/apply', { methode: 'POST', body: { upload_id: uploadId, ids } });
+/** Link zum Herunterladen des neuesten Lebenslaufs (GET, gleiche Herkunft). */
+export const LEBENSLAUF_URL = '/api/v1/profile/cv';

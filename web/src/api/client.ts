@@ -21,6 +21,8 @@ export const KEINE_ANTWORT = 'Der Server hat nicht geantwortet.';
 interface Optionen {
   methode?: 'GET' | 'POST' | 'PUT' | 'PATCH';
   body?: unknown;
+  /** Datei-Upload (multipart): der Browser setzt den Content-Type samt Grenze selbst. */
+  form?: FormData;
   query?: object;
   signal?: AbortSignal;
 }
@@ -43,7 +45,7 @@ async function senden(pfad: string, o: Optionen): Promise<Response> {
     res = await fetch(BASIS + pfad + queryString(o.query), {
       method: o.methode ?? 'GET',
       headers,
-      body: o.body === undefined ? undefined : JSON.stringify(o.body),
+      body: o.form ?? (o.body === undefined ? undefined : JSON.stringify(o.body)),
       signal: o.signal,
       cache: 'no-store',
       referrerPolicy: 'no-referrer',
