@@ -20,7 +20,7 @@ func TestDublettenAusVerschiedenenQuellen(t *testing.T) {
 	ctx := context.Background()
 	s := neuerStore(t)
 	adzuna, _ := s.QuelleAnlegen(ctx, "Adzuna", model.ArtAdzuna, "")
-	suche, _ := s.QuelleAnlegen(ctx, "Websuche", model.ArtWebsuche, "")
+	suche, _ := s.QuelleAnlegen(ctx, "Suchmaschine", model.ArtPortal, "")
 	firma, _ := s.QuelleAnlegen(ctx, "Muster", model.ArtFirma, "")
 
 	a, neu := speichern(t, s, model.NeueStelle{Titel: "Webentwickler (m/w/d) 100%", Firma: "Muster AG Schweiz", Ort: "8000 Zürich",
@@ -28,7 +28,7 @@ func TestDublettenAusVerschiedenenQuellen(t *testing.T) {
 	if !neu {
 		t.Fatal("erste Stelle muss neu sein")
 	}
-	// Websuche: Firma ohne Zusatz, Titel ohne Pensum, Ort ohne Postleitzahl, leerer Text wird später gefüllt.
+	// Portal: Firma ohne Zusatz, Titel ohne Pensum, Ort ohne Postleitzahl, leerer Text wird später gefüllt.
 	b, neu := speichern(t, s, model.NeueStelle{Titel: "Webentwickler", Firma: "Muster AG", Ort: "Zürich",
 		URL: "https://muster.example/jobs/web", Text: "Du baust Webanwendungen.", Kontakt: "jobs@muster.example", QuelleID: suche.ID})
 	if neu || b.ID != a.ID {
@@ -37,7 +37,7 @@ func TestDublettenAusVerschiedenenQuellen(t *testing.T) {
 	if b.Text == "" || b.Kontakt == "" {
 		t.Fatal("leere Felder müssen aus dem neuen Fund gefüllt werden")
 	}
-	// Firmenseite: gleiche Adresse wie die Websuche, aber mit Tracking, Fragment, Schrägstrich und anderem Ort.
+	// Firmenseite: gleiche Adresse wie das Portal, aber mit Tracking, Fragment, Schrägstrich und anderem Ort.
 	c, neu := speichern(t, s, model.NeueStelle{Titel: "Webentwickler 100%", Firma: "Muster AG (CH)", Ort: "Winterthur",
 		URL: "https://MUSTER.example/jobs/web/?utm_campaign=y&gclid=1#bewerben", QuelleID: firma.ID})
 	if neu || c.ID != a.ID {
