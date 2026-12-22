@@ -37,8 +37,7 @@ let aufrufe: [string, string, unknown][];
 const FORTSCHRITT: FirmenFortschritt = {
   firmen: { gesamt: 1380, geprueft: 412, offen: 968, mit_stellen: 57, keine: 340, nicht_gelesen: 15, stellen: 130, passend: 12 },
   quellen: [
-    { art: 'adzuna', name: 'Adzuna', eingerichtet: false, letzter_lauf: null, letzte_anzahl: 0 },
-    { art: 'websuche', name: 'Websuche', eingerichtet: true, letzter_lauf: lokal(6, 10), letzte_anzahl: 4, verbraucht: 120, grenze: 900 },
+    { art: 'adzuna', name: 'Adzuna', eingerichtet: true, letzter_lauf: lokal(6, 10), letzte_anzahl: 4 },
   ],
 };
 
@@ -248,12 +247,17 @@ describe('Quellen: Firmen im Umkreis', () => {
     expect(within(block).getByText(/15 Firmen nicht gelesen/)).toBeInTheDocument();
   });
 
-  it('zeigt Quellen mit Schlüssel: nicht eingerichtet, und den Verbrauch der Websuche', async () => {
-    zeige();
+  it('zeigt Adzuna: der letzte Lauf, und «nicht eingerichtet» ohne Schlüssel', async () => {
+    const { unmount } = zeige();
     const block = await screen.findByRole('region', { name: 'Firmen im Umkreis' });
     const liste = within(block).getByRole('list', { name: 'Quellen mit Schlüssel' });
-    expect(within(liste).getByText('nicht eingerichtet')).toBeInTheDocument();
-    expect(within(liste).getByText(/Diesen Monat 120 von 900 Anfragen gebraucht/)).toBeInTheDocument();
+    expect(within(liste).getByText(/letzter Lauf Heute 06:10, 4 Stellen/)).toBeInTheDocument();
+    unmount();
+
+    fortschritt = { ...FORTSCHRITT, quellen: [{ art: 'adzuna', name: 'Adzuna', eingerichtet: false, letzter_lauf: null, letzte_anzahl: 0 }] };
+    zeige();
+    const liste2 = within(await screen.findByRole('region', { name: 'Firmen im Umkreis' })).getByRole('list', { name: 'Quellen mit Schlüssel' });
+    expect(within(liste2).getByText('nicht eingerichtet')).toBeInTheDocument();
   });
 
   it('ohne Firmen: erklärt, was fehlt, statt einer leeren Zahl', async () => {

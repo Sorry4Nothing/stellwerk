@@ -93,13 +93,11 @@ export interface FirmenFortschritt {
     passend: number;
   };
   quellen: {
-    art: 'adzuna' | 'websuche';
+    art: 'adzuna';
     name: string;
     eingerichtet: boolean;
     letzter_lauf: string | null;
     letzte_anzahl: number;
-    verbraucht?: number;
-    grenze?: number;
   }[];
 }
 

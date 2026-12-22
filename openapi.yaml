@@ -176,7 +176,7 @@ paths:
         "501": {$ref: "#/components/responses/Fehler"}
   /firmen/fortschritt:
     get:
-      summary: Wie weit die Suche bei den Firmen im Umkreis ist, und der Stand der Quellen mit Schlüssel (Adzuna, Websuche)
+      summary: Wie weit die Suche bei den Firmen im Umkreis ist, und der Stand der Quellen mit Schlüssel (Adzuna)
       operationId: firmenFortschritt
       responses:
         "200": {description: Stand, content: {application/json: {schema: {$ref: "#/components/schemas/FirmenFortschritt"}}}}
@@ -405,13 +405,11 @@ components:
           items:
             type: object
             properties:
-              art: {type: string, enum: [adzuna, websuche]}
+              art: {type: string, enum: [adzuna]}
               name: {type: string}
               eingerichtet: {type: boolean, description: Schlüssel gesetzt, die Quelle läuft}
               letzter_lauf: {type: string, format: date-time, nullable: true}
               letzte_anzahl: {type: integer}
-              verbraucht: {type: integer, description: Nur Websuche, Anfragen in diesem Monat}
-              grenze: {type: integer, description: Nur Websuche, höchstens so viele im Monat}
     Quelle:
       type: object
       properties:

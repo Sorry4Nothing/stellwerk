@@ -6,11 +6,10 @@ const zahl = (n: number) => n.toLocaleString('de-CH');
 
 type SQuelle = FirmenFortschritt['quellen'][number];
 
-/** Eine Quelle mit Schlüssel: nicht eingerichtet, oder der letzte Lauf, bei der Websuche der Verbrauch im Monat. */
+/** Eine Quelle mit Schlüssel: nicht eingerichtet, oder der letzte Lauf. */
 function schluesselText(q: SQuelle, jetzt: Date): string {
   if (!q.eingerichtet) return 'nicht eingerichtet';
-  const lauf = q.letzter_lauf ? `letzter Lauf ${zeitText(q.letzter_lauf, jetzt)}, ${q.letzte_anzahl} Stellen` : 'noch nie gelaufen';
-  return q.verbraucht != null && q.grenze != null ? `${lauf}. Diesen Monat ${zahl(q.verbraucht)} von ${zahl(q.grenze)} Anfragen gebraucht` : lauf;
+  return q.letzter_lauf ? `letzter Lauf ${zeitText(q.letzter_lauf, jetzt)}, ${q.letzte_anzahl} Stellen` : 'noch nie gelaufen';
 }
 
 /**

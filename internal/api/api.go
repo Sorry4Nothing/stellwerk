@@ -57,8 +57,6 @@ type Deps struct {
 	Einstellungen   *einstellungen.Dienst // nil = nur die Datenbank, ohne Vorgaben aus config.yaml
 	Geo             *geo.Geocoder         // Adresse und Orte -> Koordinaten; nil = «501 nicht eingerichtet»
 	APIPortAktiv    bool                  // läuft der API-Port für den MCP-Server? Nur zur Anzeige
-	// WebsucheVerbrauch liefert den Verbrauch der Websuche im Monat für die Anzeige; nil = nicht anzeigen.
-	WebsucheVerbrauch WebsucheVerbrauch
 }
 
 // API hängt alle Routen an einen Handler.

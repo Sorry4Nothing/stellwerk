@@ -19,31 +19,26 @@ func TestFirmenFortschrittOhneQuellenMitSchluessel(t *testing.T) {
 	if f.Firmen != (store.FirmenFortschritt{}) {
 		t.Fatalf("leer erwartet: %+v", f.Firmen)
 	}
-	if len(f.Quellen) != 2 || f.Quellen[0].Art != model.ArtAdzuna || f.Quellen[1].Art != model.ArtWebsuche {
-		t.Fatalf("beide Quellen mit Schlüssel müssen erscheinen: %+v", f.Quellen)
+	if len(f.Quellen) != 1 || f.Quellen[0].Art != model.ArtAdzuna {
+		t.Fatalf("Adzuna muss erscheinen: %+v", f.Quellen)
 	}
 	for _, q := range f.Quellen {
-		if q.Eingerichtet || q.Verbraucht != nil {
+		if q.Eingerichtet {
 			t.Fatalf("ohne Schlüssel nicht eingerichtet: %+v", q)
 		}
 	}
 }
 
-func TestFirmenFortschrittZeigtVerbrauchDerWebsuche(t *testing.T) {
-	u := neueUmgebung(t, func(d *Deps) {
-		d.WebsucheVerbrauch = func(context.Context) (int, int, error) { return 120, 900, nil }
-	})
+func TestFirmenFortschrittZeigtAdzunaOhneSchluessel(t *testing.T) {
+	u := neueUmgebung(t, nil)
 	ctx := context.Background()
-	u.store.QuelleAnlegen(ctx, "Websuche", model.ArtWebsuche, "")
 	adz, _ := u.store.QuelleAnlegen(ctx, "Adzuna", model.ArtAdzuna, "")
 	u.store.QuelleZustandSetzen(ctx, adz.ID, model.ZustandFehler, keinSchluesselGrund)
-
-	f := lies[fortschritt](t, u.anfrage("GET", "/api/v1/firmen/fortschritt", ""))
-	adzuna, web := f.Quellen[0], f.Quellen[1]
-	if adzuna.Eingerichtet {
-		t.Fatalf("Adzuna ohne Schlüssel gilt als eingerichtet: %+v", adzuna)
+	if f := lies[fortschritt](t, u.anfrage("GET", "/api/v1/firmen/fortschritt", "")); f.Quellen[0].Eingerichtet {
+		t.Fatalf("Adzuna ohne Schlüssel gilt als eingerichtet: %+v", f.Quellen[0])
 	}
-	if !web.Eingerichtet || web.Verbraucht == nil || *web.Verbraucht != 120 || *web.Grenze != 900 {
-		t.Fatalf("Websuche: %+v", web)
+	u.store.QuelleZustandSetzen(ctx, adz.ID, model.ZustandOK, "")
+	if f := lies[fortschritt](t, u.anfrage("GET", "/api/v1/firmen/fortschritt", "")); !f.Quellen[0].Eingerichtet {
+		t.Fatalf("Adzuna mit Schlüssel gilt als nicht eingerichtet: %+v", f.Quellen[0])
 	}
 }
