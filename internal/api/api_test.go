@@ -77,7 +77,7 @@ func TestJedeRouteBrauchtToken(t *testing.T) {
 		{"PUT", "/api/v1/jobs/1/match"}, {"PUT", "/api/v1/jobs/1/dossier-text"}, {"POST", "/api/v1/jobs/1/dossier"},
 		{"GET", "/api/v1/jobs/1/dossier/1/pdf"}, {"GET", "/api/v1/applications"}, {"GET", "/api/v1/sources"},
 		{"POST", "/api/v1/sources"}, {"PATCH", "/api/v1/sources/1"}, {"POST", "/api/v1/sources/1/resume"},
-		{"GET", "/api/v1/sources/1/runs"}, {"POST", "/api/v1/runs"}, {"GET", "/api/v1/profile"},
+		{"GET", "/api/v1/sources/1/runs"}, {"POST", "/api/v1/runs"}, {"GET", "/api/v1/runs"}, {"GET", "/api/v1/profile"},
 		{"GET", "/api/v1/stammdaten"}, {"GET", "/api/v1/gibt-es-nicht"},
 	}
 	for _, r := range routen {
@@ -255,9 +255,34 @@ func TestQuellenRouten(t *testing.T) {
 	}
 }
 
-type testLauf struct{ id int64 }
+type testLauf struct {
+	id     int64
+	laeuft bool
+}
 
 func (l *testLauf) Starten(_ context.Context, id int64) error { l.id = id; return nil }
+func (l *testLauf) Laeuft() bool                              { return l.laeuft }
+
+func TestLaufStatus(t *testing.T) {
+	l := &testLauf{}
+	u := neueUmgebung(t, func(d *Deps) { d.Laeufe = l })
+	lies := func() bool {
+		return lies[struct {
+			Laeuft bool `json:"laeuft"`
+		}](t, u.anfrage("GET", "/api/v1/runs", "")).Laeuft
+	}
+	if lies() {
+		t.Fatal("meldet einen Lauf, obwohl keiner läuft")
+	}
+	l.laeuft = true
+	if !lies() {
+		t.Fatal("meldet keinen Lauf, obwohl einer läuft")
+	}
+	ohne := neueUmgebung(t, nil)
+	if rec := ohne.anfrage("GET", "/api/v1/runs", ""); rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "true") {
+		t.Fatalf("ohne Suche: %d %s", rec.Code, rec.Body)
+	}
+}
 
 func TestLaufStarten(t *testing.T) {
 	l := &testLauf{}

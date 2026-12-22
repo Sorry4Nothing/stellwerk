@@ -8,10 +8,11 @@ const NACHLADEN_MS = 60_000;
 
 /**
  * Lädt die Karte. Schlägt der Server noch Orte nach (`ortungen_offen`), fragt es
- * alle paar Sekunden nochmals, höchstens eine Minute lang.
+ * alle paar Sekunden nochmals, höchstens eine Minute lang. Während einer Suche lädt es
+ * schneller nach (`intervallMs`), damit neue Stellen der Reihe nach eintreffen.
  */
-export function useKarte() {
-  const stand = useApi((signal) => karteLesen({ signal }), [], { intervallMs: NACHLADEN_MS });
+export function useKarte(intervallMs = NACHLADEN_MS) {
+  const stand = useApi((signal) => karteLesen({ signal }), [], { intervallMs });
   const versuche = useRef(0);
   const offen = stand.daten?.ortungen_offen ?? 0;
   const { neuLaden, daten } = stand;
