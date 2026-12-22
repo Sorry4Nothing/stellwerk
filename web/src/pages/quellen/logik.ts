@@ -19,14 +19,11 @@ export interface ZeilenText {
   ton: 'ruhig' | 'warn';
 }
 
-export const ANGEHALTEN_HINWEIS =
-  'Stellwerk umgeht keine Sperren. Wenn du fortsetzt, ruft der nächste Lauf die Seite wieder ab. Warte besser eine Weile.';
-
 /** Die zweite Zeile einer Quelle: was zuletzt war. Angehalten und Fehler gehen vor «Ausgeschaltet». */
 export function zeilenText(q: Quelle, jetzt: Date): ZeilenText {
   const grund = q.zustand_grund.trim();
   if (q.zustand === 'angehalten') {
-    return { text: `Angehalten${grund ? `: ${grund}` : ''}. Ich suche hier nicht weiter, bis du fortsetzt.`, ton: 'warn' };
+    return { text: `Angehalten${grund ? `: ${grund}` : ''}. Stellwerk umgeht keine Sperren, warte besser eine Weile.`, ton: 'warn' };
   }
   if (q.zustand === 'fehler') return { text: `Fehler beim letzten Lauf${grund ? `: ${grund}` : ''}.`, ton: 'warn' };
   if (!q.aktiv) return { text: 'Ausgeschaltet', ton: 'ruhig' };

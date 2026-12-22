@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { quelleLaeufe, useApi, type Quelle } from '../../api';
 import { Button, FehlerZustand, Skeleton, Toggle, datumZeitCH } from '../../ui';
-import { ANGEHALTEN_HINWEIS, zeilenText } from './logik';
+import { zeilenText } from './logik';
 
 function Laeufe({ id }: { id: number }) {
   const stand = useApi((signal) => quelleLaeufe(id, 5, { signal }), [id]);
@@ -51,28 +51,36 @@ export function QuelleZeile({ q, jetzt, onAktiv, onFortsetzen, onSuchen }: Props
       <div className="qu-info">
         <h3 className="qu-name">{q.name}</h3>
         <p className={`qu-status${z.ton === 'warn' ? ' qu-status-warn' : ''}`}>{z.text}</p>
-        {q.zustand === 'angehalten' && <p className="qu-leise">{ANGEHALTEN_HINWEIS}</p>}
-        <div className="qu-aktionen">
-          {q.zustand === 'angehalten' && (
-            <Button variante="primaer" disabled={laeuft} onClick={() => void tun(() => onFortsetzen(q))} aria-label={`Fortsetzen: ${q.name}`}>
-              Fortsetzen
-            </Button>
-          )}
-          {q.zustand === 'fehler' && q.aktiv && (
-            <Button disabled={laeuft} onClick={() => void tun(() => onSuchen(q))} aria-label={`Nochmals suchen: ${q.name}`}>
-              Nochmals suchen
-            </Button>
-          )}
-          <button type="button" className="qu-link" aria-expanded={laeufeOffen} onClick={() => setLaeufeOffen((o) => !o)} aria-label={`Letzte Läufe von ${q.name}`}>
-            {laeufeOffen ? 'Läufe ausblenden' : 'Letzte Läufe'}
-          </button>
-        </div>
-        {laeufeOffen && <Laeufe id={q.id} />}
+      </div>
+      <div className="qu-aktionen">
+        {q.zustand === 'angehalten' && (
+          <Button variante="primaer" disabled={laeuft} onClick={() => void tun(() => onFortsetzen(q))} aria-label={`Fortsetzen: ${q.name}`}>
+            Fortsetzen
+          </Button>
+        )}
+        {q.zustand === 'fehler' && q.aktiv && (
+          <Button disabled={laeuft} onClick={() => void tun(() => onSuchen(q))} aria-label={`Nochmals suchen: ${q.name}`}>
+            Nochmals suchen
+          </Button>
+        )}
+        <button type="button" className="qu-link" aria-expanded={laeufeOffen} onClick={() => setLaeufeOffen((o) => !o)} aria-label={`Letzte Läufe von ${q.name}`}>
+          {laeufeOffen ? 'Läufe ausblenden' : 'Letzte Läufe'}
+        </button>
       </div>
       <span className="qu-anzahl" aria-label={q.letzter_lauf ? `${q.letzte_anzahl} Stellen beim letzten Lauf` : 'Noch keine Stellen'}>
-        {q.letzter_lauf ? q.letzte_anzahl : '–'}
+        <span className="qu-zahl" aria-hidden="true">
+          {q.letzter_lauf ? q.letzte_anzahl : '–'}
+        </span>
+        <span className="qu-einheit" aria-hidden="true">
+          {q.letzter_lauf ? (q.letzte_anzahl === 1 ? 'Stelle' : 'Stellen') : 'kein Lauf'}
+        </span>
       </span>
       <Toggle label={q.name} checked={q.aktiv} disabled={laeuft} onChange={(aktiv) => void tun(() => onAktiv(q, aktiv))} />
+      {laeufeOffen && (
+        <div className="qu-laeufe-feld">
+          <Laeufe id={q.id} />
+        </div>
+      )}
     </li>
   );
 }
