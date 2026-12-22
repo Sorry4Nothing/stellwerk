@@ -92,7 +92,7 @@ func (r *Runner) quelle(ctx context.Context, q model.Quelle) {
 	case !q.Aktiv:
 		return
 	case q.Zustand == model.ZustandAngehalten:
-		// Eine angehaltene Quelle bleibt still, bis Robin sie im Dashboard fortsetzt.
+		// Eine angehaltene Quelle bleibt still, bis sie im Dashboard fortgesetzt wird.
 		log.Info("Quelle ist angehalten, übersprungen", "grund", q.ZustandGrund)
 		return
 	case q.Art == model.ArtMail:
@@ -126,7 +126,7 @@ func (r *Runner) quelle(ctx context.Context, q model.Quelle) {
 			log.Info("Stellen als abgelaufen markiert", "anzahl", n)
 		}
 	case errors.Is(suchFehler, crawler.ErrGesperrt), errors.Is(suchFehler, crawler.ErrNichtErlaubt):
-		// Sperre: anhalten und nie umgehen. Fortsetzen kann nur Robin.
+		// Sperre: anhalten und nie umgehen. Fortsetzen geht nur von Hand im Dashboard.
 		fehlerText = suchFehler.Error()
 		log.Warn("Quelle angehalten", "grund", fehlerText)
 		if err := r.Store.QuelleZustandSetzen(ctx, q.ID, model.ZustandAngehalten, fehlerText); err != nil {

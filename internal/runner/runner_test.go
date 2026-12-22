@@ -110,7 +110,7 @@ func TestSperreHaeltQuelleAnUndWirdNichtUmgangen(t *testing.T) {
 	if a.aufrufe.Load() != 1 {
 		t.Fatalf("angehaltene Quelle wurde erneut abgefragt (%d Aufrufe)", a.aufrufe.Load())
 	}
-	// Erst nach dem Fortsetzen durch Robin läuft sie wieder.
+	// Erst nach dem Fortsetzen im Dashboard läuft sie wieder.
 	_ = r.Store.QuelleZustandSetzen(context.Background(), q.ID, model.ZustandOK, "")
 	a.err = nil
 	r.durchgang(context.Background(), 0)

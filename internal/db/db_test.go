@@ -39,3 +39,12 @@ func TestFremdschluesselGelten(t *testing.T) {
 		t.Fatal("Fremdschlüssel müsste verletzt sein")
 	}
 }
+
+func TestOeffnenLegtOrdnerAn(t *testing.T) {
+	pfad := filepath.Join(t.TempDir(), "neu", "unterordner", "test.db")
+	d, err := Oeffnen(context.Background(), pfad)
+	if err != nil {
+		t.Fatalf("Ordner fehlt, Oeffnen sollte ihn anlegen: %v", err)
+	}
+	d.Close()
+}
