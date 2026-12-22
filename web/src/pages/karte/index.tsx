@@ -37,7 +37,8 @@ export default function KartenSeite() {
   // Während der Suche warten neue Stellen auf den Strahl: er zeigt sie, sobald er sie überstreicht.
   // Ohne Bewegung (oder nach dem Lauf) gibt es kein Warten: alles Neue steht sofort da.
   const [ueberstrichen, setUeberstrichen] = useState<ReadonlySet<number>>(new Set());
-  const neuFrei = laeuft ? neu.filter((t) => reduziert || ueberstrichen.has(t.id)) : [];
+  // Vom Strahl Gezeigtes bleibt stehen, auch wenn der Lauf schon zu Ende ist und der Abschluss noch wartet.
+  const neuFrei = neu.filter((t) => ueberstrichen.has(t.id) || (laeuft && reduziert));
   const alle = [...bekannte, ...neuFrei];
   const zeigenRef = useRef(neueZeigen);
   const liefLauf = useRef(false);
@@ -96,7 +97,7 @@ export default function KartenSeite() {
   const ohneOrt = alle.filter((t) => t.distanz_km === null && t.stichwort);
   const nurStichwoerter = imKreis.length - passend.length;
   const wartend = laeuft ? neu.filter((t) => t.stichwort && imUmkreis(t, e.umkreis_km) && !ueberstrichen.has(t.id)) : [];
-  const neuAnzahl = laeuft ? 0 : neu.filter((t) => t.stichwort && imUmkreis(t, e.umkreis_km)).length;
+  const neuAnzahl = laeuft || ueberstrichen.size > 0 ? 0 : neu.filter((t) => t.stichwort && imUmkreis(t, e.umkreis_km)).length;
   const orteOffen = karte.daten?.ortungen_offen ?? 0;
 
   async function suchen() {
