@@ -28,7 +28,6 @@ type Config struct {
 	GeoURL         string // Adressdienst (Nominatim), leer = openstreetmap.org; für einen eigenen Server oder Tests
 	AdzunaID       string // Adzuna-API (Schweiz): App-ID, nur aus der Umgebung; leer = Quelle aus
 	AdzunaKey      string // Adzuna-API: Schlüssel, nur aus der Umgebung, nie loggen
-	BraveKey       string // Brave Search API: Schlüssel, nur aus der Umgebung, nie loggen; leer = Websuche aus
 	Datei          Datei  // Inhalt der config.yaml
 }
 
@@ -75,7 +74,6 @@ func Laden(env func(string) string) (Config, error) {
 		GeoURL:         env("STELLWERK_GEO_URL"),
 		AdzunaID:       env("ADZUNA_APP_ID"),
 		AdzunaKey:      env("ADZUNA_APP_KEY"),
-		BraveKey:       env("BRAVE_API_KEY"),
 	}
 	if c.APIAdresse != "" {
 		if c.APIAdresse == c.Adresse {
