@@ -248,6 +248,25 @@ func TestStatistikZeitraumFiltert(t *testing.T) {
 	}
 }
 
+func TestStatistikZeitraumMonat(t *testing.T) {
+	// jetzt ist Montag, 22.3.2027: der Monat beginnt am 1.3., seine Wochen ab Montag 1.3.
+	zs := []BewerbungsZeile{
+		zeile(1, 5, model.StatusBeworben),  // 17.3.
+		zeile(2, 21, model.StatusBeworben), // 1.3.
+		zeile(3, 22, model.StatusBeworben), // 28.2., schon Februar
+	}
+	if !ZeitraumGueltig(ZeitraumMonat) || ZeitraumGueltig("7") {
+		t.Fatal("Gültigkeit der Zeiträume")
+	}
+	st := StatistikBerechnen(zs, jetzt, ZeitraumMonat, zuerich)
+	if st.Beworben != 2 {
+		t.Errorf("Beworben = %d, erwartet 2", st.Beworben)
+	}
+	if got := len(st.ProWoche); got != 4 {
+		t.Errorf("Wochen = %d, erwartet 4 (1., 8., 15., 22.3.)", got)
+	}
+}
+
 func TestStatistikWochenUndMonate(t *testing.T) {
 	// jetzt ist Montag, 22.3.2027. Sonntag 21.3. gehört noch zur Woche ab 15.3.,
 	// Samstag 27.3. 23:30 Winterzeit (der Tag vor der Zeitumstellung) in die Woche ab 22.3.

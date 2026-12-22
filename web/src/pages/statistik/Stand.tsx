@@ -1,10 +1,10 @@
 import { useId } from 'react';
 import type { Statistik } from '../../api';
-import { dauerHinweis, tageText } from './logik';
+import { dauerHinweis, dauerTitel, dauerWert } from './logik';
 
 const TON: Record<string, string> = {
   wartet: 'st-ton-blau',
-  antwort: 'st-ton-grau',
+  antwort: 'st-ton-akzent',
   gespraech: 'st-ton-gruen',
   zusage: 'st-ton-text',
   absage: 'st-ton-dunkel',
@@ -24,11 +24,11 @@ export function Stand({ st }: { st: Statistik }) {
       <p className="st-leise">
         {st.beworben} {st.beworben === 1 ? 'Bewerbung' : 'Bewerbungen'}
       </p>
-      <svg className="st-geteilt" width="100%" height="14" aria-hidden="true" focusable="false">
+      <svg className="st-geteilt" width="100%" height="30" aria-hidden="true" focusable="false">
         {zeilen.map((z, i) => {
           const start = (100 * zeilen.slice(0, i).reduce((summe, v) => summe + v.anzahl, 0)) / gesamt;
           return (
-            <rect key={z.schluessel} className={`st-fuell st-teil ${TON[z.schluessel]}`} x={`${start}%`} width={`${(100 * z.anzahl) / gesamt}%`} height="14" rx="4" />
+            <rect key={z.schluessel} className={`st-fuell st-teil ${TON[z.schluessel]}`} x={`${start}%`} width={`${(100 * z.anzahl) / gesamt}%`} height="30" rx="8" />
           );
         })}
       </svg>
@@ -45,10 +45,10 @@ export function Stand({ st }: { st: Statistik }) {
       </ul>
       <div className="st-dauer">
         <div>
-          <span>Antwort kommt nach</span>
+          <span>{dauerTitel(median)}</span>
           <span className="st-leise">{dauerHinweis(st.antwortdauer)}</span>
         </div>
-        <span className="st-gross">{median === null ? '–' : tageText(median)}</span>
+        <span className="st-gross">{median === null ? '–' : dauerWert(median)}</span>
       </div>
     </section>
   );

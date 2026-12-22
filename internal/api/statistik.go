@@ -7,14 +7,14 @@ import (
 )
 
 // statistik liefert die Kennzahlen für die Statistikseite.
-// ?zeitraum=30|90|alle (Standard 30); alles andere ist ein 400.
+// ?zeitraum=monat|30|90|alle (Standard 30); alles andere ist ein 400.
 func (a *API) statistik(w http.ResponseWriter, r *http.Request) {
 	zeitraum := r.URL.Query().Get("zeitraum")
 	if zeitraum == "" {
 		zeitraum = store.Zeitraum30
 	}
-	if _, ok := store.ZeitraumTage(zeitraum); !ok {
-		fehler(w, http.StatusBadRequest, "Zeitraum muss 30, 90 oder alle sein")
+	if !store.ZeitraumGueltig(zeitraum) {
+		fehler(w, http.StatusBadRequest, "Zeitraum muss monat, 30, 90 oder alle sein")
 		return
 	}
 	st, err := a.Store.Statistik(r.Context(), zeitraum, a.Jetzt())

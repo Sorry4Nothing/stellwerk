@@ -1,6 +1,6 @@
 // Texte und Formate der Statistik. Reine Funktionen, mit Tests.
 import { prozent } from '../../ui';
-import type { Quote, Statistik } from '../../api';
+import type { Quote, Statistik, StatistikZeitraum } from '../../api';
 
 /** «14 von 24». */
 export const anzahlVon = (q: Pick<Quote, 'anzahl' | 'von'>) => `${q.anzahl} von ${q.von}`;
@@ -11,11 +11,15 @@ export const prozentText = (q: Pick<Quote, 'prozent'>) => (q.prozent === null ? 
 /** Breite eines Balkens in Prozent, 0 ohne Grundgesamtheit. */
 export const balkenBreite = (q: Pick<Quote, 'anzahl' | 'von'>) => (q.von > 0 ? (100 * q.anzahl) / q.von : 0);
 
-/** «1 Tag», «7 Tage», «6,5 Tage». */
-export function tageText(tage: number): string {
+/** Wert der Antwortdauer: «1 Tag», «7 Tagen», «6,5 Tagen». Unter einem Tag (Median 0) heisst es «am selben Tag», nie «0 Tagen». */
+export function dauerWert(tage: number): string {
+  if (tage <= 0) return 'am selben Tag';
   if (tage === 1) return '1 Tag';
-  return `${String(tage).replace('.', ',')} Tage`;
+  return `${String(tage).replace('.', ',')} Tagen`;
 }
+
+/** Beschriftung davor: «Antwort kommt nach» passt zu «7 Tagen», nicht zu «am selben Tag». */
+export const dauerTitel = (tage: number | null) => (tage !== null && tage <= 0 ? 'Antwort kommt' : 'Antwort kommt nach');
 
 /** Zeile unter der Antwortdauer: Spannweite oder warum es noch keine gibt. */
 export function dauerHinweis(d: Statistik['antwortdauer']): string {
@@ -57,13 +61,11 @@ export const datumVoll = (start: string) => {
   return `${String(tag).padStart(2, '0')}.${String(monat).padStart(2, '0')}.${jahr}`;
 };
 
-export const ZEITRAEUME = [
-  { wert: '30', label: '30 Tage' },
-  { wert: '90', label: '90 Tage' },
+/** Umschalter im Kopf: der laufende Monat beim Namen genannt («Dezember»), dazu «Alles». */
+export const zeitraumOptionen = (jetzt: Date): readonly { wert: StatistikZeitraum; label: string }[] => [
+  { wert: 'monat', label: MONATE[jetzt.getMonth()] ?? 'Monat' },
   { wert: 'alle', label: 'Alles' },
-] as const;
-
-export const zeitraumName = (z: Statistik['zeitraum']) => (z === 'alle' ? 'allen Bewerbungen' : `den letzten ${z} Tagen`);
+];
 
 /** Welche Achsenbeschriftungen stehen: von rechts gezählt jede `schritt`-te, damit die neueste immer da ist. */
 export const beschriftet = (i: number, n: number) => (n - 1 - i) % (n <= 6 ? 1 : n <= 12 ? 2 : 3) === 0;

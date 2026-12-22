@@ -17,7 +17,7 @@
   align-items: start;
 }
 .st-quoten { grid-column: span 2; }
-.st-raster h2 { font-size: var(--schrift-l); }
+.st-raster h2 { font-size: var(--schrift-l); font-weight: 600; }
 .st-seite, .st-quoten { display: grid; gap: var(--abstand-1); align-content: start; }
 .st-leise { color: var(--gedaempft); font-size: var(--schrift-s); }
 .st-rechts [hidden] { display: none; }
@@ -30,21 +30,22 @@
 .st-ton-text { fill: var(--text); }
 .st-ton-blau { fill: var(--blau); }
 .st-ton-gruen { fill: var(--gruen); }
-.st-ton-grau { fill: var(--gedaempft); }
+.st-ton-akzent { fill: var(--akzent); }
 .st-ton-dunkel { fill: var(--rahmen); }
 .st-ton-rand { fill: none; stroke: var(--rahmen); stroke-width: 2; }
 
 /* Quoten */
-.st-quoten-liste { list-style: none; margin: var(--abstand-4) 0 0; padding: 0; display: grid; gap: var(--abstand-4); }
+.st-quoten-liste { list-style: none; margin: var(--abstand-4) 0 0; padding: 0; display: grid; gap: var(--abstand-3); }
 .st-quote {
   display: grid;
-  grid-template-columns: 10rem minmax(0, 1fr) 8rem;
+  grid-template-columns: 7rem minmax(0, 1fr) 7.5rem;
   align-items: center;
-  min-height: 4rem;
+  min-height: 3.5rem;
   gap: var(--abstand-4);
 }
-.st-quote-name { display: grid; font-weight: 650; }
-.st-prozent { font-size: var(--schrift-xxl); line-height: 1.1; text-align: right; font-variant-numeric: tabular-nums; }
+.st-quote-name { display: grid; font-weight: 650; font-size: var(--schrift-s); }
+.st-quote-name .st-leise { font-weight: 400; }
+.st-prozent { font-size: 2.5rem; font-weight: 300; line-height: 1.1; text-align: right; font-variant-numeric: tabular-nums; }
 .st-auf {
   display: inline-flex;
   align-items: center;
@@ -70,7 +71,7 @@
 
 /* Stand */
 .st-geteilt { margin: var(--abstand-3) 0; }
-.st-legende { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--abstand-2); }
+.st-legende { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--abstand-3); }
 .st-legende li { display: grid; grid-template-columns: 0.75rem 1fr auto; align-items: center; gap: var(--abstand-3); font-size: var(--schrift-s); }
 .st-legende svg { width: 0.75rem; height: 0.75rem; }
 .st-zahl { font-variant-numeric: tabular-nums; }
@@ -87,7 +88,7 @@
 }
 .st-dauer > div { display: grid; }
 .st-dauer .st-leise { font-weight: 400; }
-.st-gross { font-size: var(--schrift-xl); font-weight: 400; font-variant-numeric: tabular-nums; }
+.st-gross { font-size: var(--schrift-xl); font-weight: 300; font-variant-numeric: tabular-nums; }
 
 /* Gespräche */
 .st-gespraeche { list-style: none; margin: var(--abstand-3) 0 0; padding: 0; }
@@ -106,16 +107,15 @@
 .st-gruppen { list-style: none; margin: var(--abstand-3) 0 0; padding: 0; display: grid; gap: var(--abstand-4); }
 .st-gruppen li {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  grid-template-areas: 'name zahl prozent' 'balken balken balken';
-  align-items: baseline;
-  column-gap: var(--abstand-3);
-  row-gap: var(--abstand-1);
+  grid-template-columns: minmax(0, 1fr) 4.5rem;
+  grid-template-areas: 'name zahl' 'balken prozent';
+  align-items: center;
+  column-gap: var(--abstand-4);
   font-size: var(--schrift-s);
 }
 .st-gruppen li > .st-gruppe-name { grid-area: name; overflow-wrap: anywhere; }
-.st-gruppen li > .st-gruppe-zahl { grid-area: zahl; color: var(--gedaempft); }
-.st-gruppen li > .st-gruppe-prozent { grid-area: prozent; min-width: 3.5rem; text-align: right; font-size: var(--schrift-m); font-variant-numeric: tabular-nums; }
+.st-gruppen li > .st-gruppe-zahl { grid-area: zahl; text-align: right; color: var(--gedaempft); }
+.st-gruppen li > .st-gruppe-prozent { grid-area: prozent; text-align: right; font-size: var(--schrift-l); line-height: 1.3; font-variant-numeric: tabular-nums; }
 .st-gruppen li > .st-balken { grid-area: balken; }
 
 /* Zeitreihe */
@@ -125,5 +125,5 @@
 .st-balken-alt { fill: var(--rahmen); }
 .st-balken-laufend { fill: var(--text); }
 .st-text { fill: var(--gedaempft); font-size: 12px; font-family: inherit; }
-.st-text-zahl { fill: var(--text); font-weight: 650; }
-.st-text-laufend { fill: var(--text); font-weight: 650; }
+.st-text-zahl { fill: var(--text); font-weight: 500; }
+.st-text-laufend { fill: var(--text); }

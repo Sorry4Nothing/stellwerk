@@ -3,7 +3,7 @@ import type { Statistik } from '../../api';
 import { beschriftet, monatKurz, monatMitJahr, monatsName, wochenKurz } from './logik';
 
 const B = 300; // Breite der Zeichnung in Einheiten
-const H = 150;
+const H = 140;
 const OBEN = 18; // Platz für die Zahl über dem höchsten Balken
 const UNTEN = 22; // Platz für die Achsenbeschriftung
 
@@ -20,7 +20,7 @@ export function Zeitreihe({ st }: { st: Statistik }) {
   const max = Math.max(1, ...reihe.map((r) => r.anzahl), monatlich ? st.monat.ziel : 0);
   const y = (wert: number) => OBEN + (H - OBEN - UNTEN) * (1 - wert / max);
   const slot = B / Math.max(n, 1);
-  const breite = Math.min(slot * 0.7, 56);
+  const breite = Math.min(slot * 0.9, 80);
   const label = (start: string) => (monatlich ? monatKurz(start) : wochenKurz(start));
   const einheit = monatlich ? 'Monat' : 'Woche ab';
   const erster = reihe[0];

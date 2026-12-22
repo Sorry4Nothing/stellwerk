@@ -158,7 +158,8 @@ export interface Textdatei {
   text: string;
 }
 
-export type StatistikZeitraum = '30' | '90' | 'alle';
+/** monat: seit dem Ersten des laufenden Monats. */
+export type StatistikZeitraum = 'monat' | '30' | '90' | 'alle';
 
 /** Anteil: anzahl von von. prozent ist null, solange von 0 ist. */
 export interface Quote {
