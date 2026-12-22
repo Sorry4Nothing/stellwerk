@@ -65,6 +65,9 @@ func TestHolenErfolgUndUserAgent(t *testing.T) {
 	if err != nil || a.Status != 200 || !strings.Contains(string(a.Body), "Stellen") {
 		t.Fatalf("Holen: %v %+v", err, a)
 	}
+	if !strings.HasPrefix(a.ContentType, "text/html") {
+		t.Errorf("ContentType = %q, erwartet text/html", a.ContentType)
+	}
 }
 
 func TestRobotsVerbotWirdBeachtet(t *testing.T) {
