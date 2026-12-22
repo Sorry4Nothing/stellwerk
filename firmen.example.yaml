@@ -1,0 +1,22 @@
+# Beispiel mit erfundenen Firmen. Kopie als firmen.yaml anpassen.
+# Jede Karriereseite wird als Quelle angelegt; der Crawler liest dort nur
+# schema.org-JobPosting (JSON-LD) und hält sich an robots.txt.
+firmen:
+  - name: Beispiel AG
+    ort: Musterstadt
+    karriereseite: https://karriere.beispiel-ag.example/stellen
+  - name: Muster Software GmbH
+    ort: Musterstadt
+    karriereseite: https://www.muster-software.example/jobs
+  - name: Gemeinde Seeblick
+    ort: Seeblick
+    karriereseite: https://www.seeblick.example/verwaltung/offene-stellen
+  - name: Beispieldorf Energie AG
+    ort: Beispieldorf
+    karriereseite: https://www.beispieldorf-energie.example/karriere
+  - name: Talblick Spital
+    ort: Talblick
+    karriereseite: https://www.talblick-spital.example/jobs-und-karriere
+  - name: Testwerk Informatik AG
+    ort: Musterstadt
+    karriereseite: https://testwerk-informatik.example/de/stellenangebote
