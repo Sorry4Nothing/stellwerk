@@ -88,7 +88,8 @@ describe('Navigation', () => {
     ['/einstellungen', 'Einstellungen'],
   ])('lädt %s', async (pfad, titel) => {
     zeige(pfad);
-    expect(await screen.findByRole('heading', { level: 1, name: titel })).toBeInTheDocument();
+    // Ladezustand und fertige Seite haben je eine eigene Überschrift: erst prüfen, wenn sie im Dokument steht.
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: titel })).toBeInTheDocument());
   });
 
   it('zeigt die 404-Seite für unbekannte Pfade', async () => {
