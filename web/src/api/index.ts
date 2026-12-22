@@ -1,0 +1,50 @@
+// Eine Funktion je operationId aus openapi.yaml.
+import { anfrage, anfrageDatei, liste } from './client';
+import type {
+  Bewerbung,
+  Dossier,
+  Job,
+  JobDetail,
+  JobPatch,
+  JobsFilter,
+  Lauf,
+  MatchEingabe,
+  Quelle,
+  QuelleEingabe,
+  StelleEingabe,
+  Textdatei,
+} from './types';
+
+export * from './types';
+export { ApiFehler, ABGEMELDET, KEINE_ANTWORT, tokenSpeicher } from './client';
+export { useApi } from './useApi';
+
+type Signal = { signal?: AbortSignal };
+
+export const jobsListe = async (f: JobsFilter = {}, o: Signal = {}) =>
+  liste(await anfrage<Job[] | null>('/jobs', { query: f, ...o }));
+export const jobAnlegen = (body: StelleEingabe) => anfrage<Job>('/jobs', { methode: 'POST', body });
+export const jobLesen = (id: number, o: Signal = {}) => anfrage<JobDetail>(`/jobs/${id}`, o);
+export const jobAendern = (id: number, body: JobPatch) =>
+  anfrage<JobDetail>(`/jobs/${id}`, { methode: 'PATCH', body });
+export const matchSetzen = (id: number, body: MatchEingabe) =>
+  anfrage<JobDetail>(`/jobs/${id}/match`, { methode: 'PUT', body });
+export const dossierText = (id: number, json: string) =>
+  anfrage<Dossier>(`/jobs/${id}/dossier-text`, { methode: 'PUT', body: { json } });
+export const dossierErzeugen = (id: number, version?: number) =>
+  anfrage<Dossier>(`/jobs/${id}/dossier`, { methode: 'POST', body: version ? { version } : {} });
+export const dossierDatei = (id: number, version: number, format: 'docx' | 'pdf', o: Signal = {}) =>
+  anfrageDatei(`/jobs/${id}/dossier/${version}/${format}`, o.signal);
+export const bewerbungen = async (o: Signal = {}) =>
+  liste(await anfrage<Bewerbung[] | null>('/applications', o));
+export const quellenListe = async (o: Signal = {}) => liste(await anfrage<Quelle[] | null>('/sources', o));
+export const quelleAnlegen = (body: QuelleEingabe) => anfrage<Quelle>('/sources', { methode: 'POST', body });
+export const quelleAendern = (id: number, aktiv: boolean) =>
+  anfrage<Quelle>(`/sources/${id}`, { methode: 'PATCH', body: { aktiv } });
+export const quelleFortsetzen = (id: number) => anfrage<Quelle>(`/sources/${id}/resume`, { methode: 'POST' });
+export const quelleLaeufe = async (id: number, limit?: number, o: Signal = {}) =>
+  liste(await anfrage<Lauf[] | null>(`/sources/${id}/runs`, { query: { limit }, ...o }));
+export const laufStarten = (quelleId?: number) =>
+  anfrage<{ status: string }>('/runs', { methode: 'POST', body: quelleId ? { quelle_id: quelleId } : {} });
+export const profil = (o: Signal = {}) => anfrage<Textdatei>('/profile', o);
+export const stammdaten = (o: Signal = {}) => anfrage<Textdatei>('/stammdaten', o);

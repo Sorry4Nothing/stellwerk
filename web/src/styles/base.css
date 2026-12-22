@@ -1,0 +1,57 @@
+*, *::before, *::after { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--schrift);
+  font-size: var(--schrift-m);
+  line-height: 1.5;
+}
+
+body.dialog-offen { overflow: hidden; }
+
+h1, h2, h3 { line-height: 1.2; margin: 0; font-weight: 650; text-wrap: balance; }
+h1 { font-size: var(--schrift-xl); }
+h2 { font-size: var(--schrift-l); }
+h3 { font-size: var(--schrift-m); }
+p { margin: 0; }
+
+a { color: inherit; text-underline-offset: 0.2em; }
+button, input, textarea, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+
+/* Sichtbarer Fokus, gegen die Seite 3:1 (WCAG 2.4.7, 1.4.11) */
+:focus-visible {
+  outline: 3px solid var(--fokus);
+  outline-offset: 2px;
+}
+:focus:not(:focus-visible) { outline: none; }
+
+.nur-screenreader {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Windows-Kontrastmodus: Rahmen statt Farbflächen */
+@media (forced-colors: active) {
+  .btn, .chip, .toggle, .segment label { border: 1px solid ButtonText; }
+}

@@ -1,0 +1,15 @@
+.anmeldung {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: var(--abstand-4);
+}
+.anmeldung-karte {
+  width: min(100%, 26rem);
+  display: grid;
+  gap: var(--abstand-4);
+  padding: var(--abstand-5);
+  background: var(--flaeche);
+  border-radius: var(--radius-l);
+}
+.anmeldung-logo svg { width: 2.5rem; height: 2.5rem; }

@@ -1,0 +1,98 @@
+.skip-link {
+  position: absolute;
+  left: var(--abstand-3);
+  top: var(--abstand-3);
+  z-index: 100;
+  padding: var(--abstand-3) var(--abstand-4);
+  background: var(--akzent);
+  color: var(--auf-akzent);
+  font-weight: 650;
+  border-radius: var(--radius-s);
+  transform: translateY(-200%);
+}
+.skip-link:focus { transform: none; }
+
+/* Mobil zuerst: Leiste unten, Inhalt darüber */
+.leiste {
+  position: fixed;
+  inset: auto 0 0 0;
+  z-index: 20;
+  display: flex;
+  min-height: var(--leiste-hoehe);
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--leiste);
+  border-top: 1px solid var(--leiste-rand);
+}
+.leiste nav, .leiste .werkzeuge { display: contents; }
+.logo { display: none; }
+
+.leiste-eintrag {
+  flex: 1 1 0;
+  min-width: var(--ziel);
+  min-height: var(--leiste-hoehe);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: var(--abstand-1);
+  border: 0;
+  background: none;
+  color: var(--gedaempft);
+  font-size: var(--schrift-xs);
+  font-weight: 600;
+  text-decoration: none;
+  text-align: center;
+}
+.leiste-eintrag svg { width: 1.5rem; height: 1.5rem; flex: none; }
+.leiste-eintrag:hover { color: var(--text); }
+.leiste-eintrag[aria-current='page'] { color: var(--text); }
+.leiste-eintrag[aria-current='page'] > .leiste-marke { background: var(--aktiv); }
+.leiste-marke {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: var(--abstand-1) var(--abstand-3);
+  border-radius: var(--radius-m);
+}
+
+.seite {
+  padding: var(--abstand-5) var(--abstand-4) calc(var(--leiste-hoehe) + var(--abstand-6) + env(safe-area-inset-bottom));
+  max-width: 80rem;
+}
+.seite:focus { outline: none; }
+
+/* Ab Tablet: Leiste links wie im Design */
+@media (min-width: 48rem) {
+  .leiste {
+    inset: 0 auto 0 0;
+    width: var(--leiste-breite);
+    flex-direction: column;
+    align-items: stretch;
+    padding: var(--abstand-4) var(--abstand-1);
+    border-top: 0;
+    border-right: 1px solid var(--leiste-rand);
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+  .leiste nav { display: flex; flex-direction: column; gap: var(--abstand-1); }
+  .leiste .werkzeuge {
+    display: flex;
+    flex-direction: column;
+    gap: var(--abstand-1);
+    margin-top: auto;
+  }
+  .logo {
+    display: flex;
+    justify-content: center;
+    padding: var(--abstand-2) 0 var(--abstand-4);
+  }
+  .logo svg { width: 2rem; height: 2rem; }
+  .leiste-eintrag { flex: none; min-height: 3.5rem; padding: var(--abstand-1) 0; }
+  .leiste-marke { padding: var(--abstand-1) var(--abstand-1); }
+  .seite {
+    margin-left: var(--leiste-breite);
+    padding: var(--abstand-6) var(--abstand-6) var(--abstand-7);
+  }
+}

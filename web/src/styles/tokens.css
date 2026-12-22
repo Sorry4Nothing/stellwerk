@@ -1,0 +1,131 @@
+/*
+ * Design-Tokens. Werte aus den Design-Tafeln abgeleitet (Dunkel), Hell dazu gebaut.
+ * Dunkel ist der Standard. Hell gilt bei data-theme="hell" oder, solange nichts
+ * gewählt ist, bei prefers-color-scheme: light. Die Hell-Werte stehen deshalb
+ * zweimal (Test tokens.test.ts prüft, dass beide Blöcke gleich sind und die
+ * Kontraste in beiden Designs stimmen).
+ */
+:root {
+  color-scheme: dark;
+
+  /* Flächen */
+  --bg: #13171a;
+  --leiste: #1b1f22;
+  --leiste-rand: #262c31;
+  --flaeche: #1b1f22;
+  --flaeche-2: #272e32;
+  --aktiv: #363e45;
+  --overlay: rgb(5 8 10 / 0.72);
+
+  /* Text */
+  --text: #eceef0;
+  --gedaempft: #aab1b6;
+
+  /* Bedienelemente */
+  --rahmen: #7d858b;
+  --fokus: #9cc3ff;
+  --akzent: #ff673d;
+  --auf-akzent: #13171a;
+  --akzent-text: #ff8766;
+  --gefahr: #ff9d96;
+  --auf-gefahr: #2a0f0e;
+
+  /* Zustandsfarben (als Text, immer mit Wort daneben) */
+  --gruen: #74dba3;
+  --gruen-flaeche: #309b64;
+  --blau: #90b9fd;
+  --fehler-flaeche: #3a2228;
+  --fehler-text: #ffd5d3;
+
+  /* Toast: im Design hell auf dunkel, also umgekehrt zur Seite */
+  --toast-bg: #f1f3f4;
+  --toast-text: #13171a;
+  --toast-link: #13171a;
+
+  /* Abstände */
+  --abstand-1: 0.25rem;
+  --abstand-2: 0.5rem;
+  --abstand-3: 0.75rem;
+  --abstand-4: 1rem;
+  --abstand-5: 1.5rem;
+  --abstand-6: 2rem;
+  --abstand-7: 3rem;
+
+  /* Radien */
+  --radius-s: 0.5rem;
+  --radius-m: 0.75rem;
+  --radius-l: 1.125rem;
+  --radius-voll: 999px;
+
+  /* Schrift: nur Systemschriften, nichts wird von aussen geladen */
+  --schrift: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --schrift-xs: 0.75rem;
+  --schrift-s: 0.875rem;
+  --schrift-m: 1rem;
+  --schrift-l: 1.25rem;
+  --schrift-xl: 1.75rem;
+  --schrift-xxl: 2.75rem;
+
+  /* Masse */
+  --ziel: 2.75rem; /* 44 px Mindestgrösse für Bedienelemente */
+  --leiste-breite: 6rem;
+  --leiste-hoehe: 4.25rem;
+}
+
+:root[data-theme='hell'] {
+  color-scheme: light;
+  --bg: #f3f4f5;
+  --leiste: #ffffff;
+  --leiste-rand: #d9dde0;
+  --flaeche: #ffffff;
+  --flaeche-2: #eceef0;
+  --aktiv: #dce1e4;
+  --overlay: rgb(19 23 26 / 0.55);
+  --text: #15191c;
+  --gedaempft: #505a62;
+  --rahmen: #6b747b;
+  --fokus: #1456c8;
+  --akzent: #ff673d;
+  --auf-akzent: #13171a;
+  --akzent-text: #b23513;
+  --gefahr: #b3261e;
+  --auf-gefahr: #ffffff;
+  --gruen: #12683f;
+  --gruen-flaeche: #1f8a57;
+  --blau: #1a51bd;
+  --fehler-flaeche: #fbe4e3;
+  --fehler-text: #7a1b17;
+  --toast-bg: #1b1f22;
+  --toast-text: #eceef0;
+  --toast-link: #eceef0;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme='dunkel']) {
+    color-scheme: light;
+    --bg: #f3f4f5;
+    --leiste: #ffffff;
+    --leiste-rand: #d9dde0;
+    --flaeche: #ffffff;
+    --flaeche-2: #eceef0;
+    --aktiv: #dce1e4;
+    --overlay: rgb(19 23 26 / 0.55);
+    --text: #15191c;
+    --gedaempft: #505a62;
+    --rahmen: #6b747b;
+    --fokus: #1456c8;
+    --akzent: #ff673d;
+    --auf-akzent: #13171a;
+    --akzent-text: #b23513;
+    --gefahr: #b3261e;
+    --auf-gefahr: #ffffff;
+    --gruen: #12683f;
+    --gruen-flaeche: #1f8a57;
+    --blau: #1a51bd;
+    --fehler-flaeche: #fbe4e3;
+    --fehler-text: #7a1b17;
+    --toast-bg: #1b1f22;
+    --toast-text: #eceef0;
+    --toast-link: #eceef0;
+  }
+}
