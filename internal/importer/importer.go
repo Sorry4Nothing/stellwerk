@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Sorry4Nothing/stellwerk/internal/model"
 	"github.com/Sorry4Nothing/stellwerk/internal/store"
@@ -28,6 +29,7 @@ type Zeile struct {
 	Fehlt         string
 	Status        model.Status
 	URL           string
+	BeworbenAm    *time.Time // optionale Spalte «Beworben am» (TT.MM.JJJJ)
 }
 
 // statusNamen übersetzt die Wörter der Liste in die Status der Datenbank.
@@ -151,6 +153,15 @@ func zeile(zellen []string, sp map[string]int) (Zeile, error) {
 		st = model.StatusGefunden
 	}
 	z.Status = st
+	if d := feld("beworben am"); d != "" {
+		t, err := time.ParseInLocation("02.01.2006", d, time.Local)
+		if err != nil {
+			return z, fmt.Errorf("Beworben am %q: erwartet TT.MM.JJJJ", d)
+		}
+		// Mittags, damit das Datum in keiner Zeitzone auf den Vortag oder Folgetag kippt.
+		t = time.Date(t.Year(), t.Month(), t.Day(), 12, 0, 0, 0, time.UTC)
+		z.BeworbenAm = &t
+	}
 	return z, nil
 }
 
@@ -192,6 +203,12 @@ func Importieren(ctx context.Context, st *store.Store, zeilen []Zeile, vorfilter
 		}
 		if z.Status != model.StatusGefunden {
 			if err := st.StatusSetzen(ctx, job.ID, z.Status, "Import aus der Stellenliste"); err != nil {
+				return e, err
+			}
+		}
+		// Ohne Spalte «Beworben am» bleibt der Importzeitpunkt, die Liste kennt kein anderes Datum.
+		if z.BeworbenAm != nil && z.Status != model.StatusGefunden && z.Status != model.StatusDossierBereit {
+			if err := st.JobAendern(ctx, job.ID, store.JobAenderung{BeworbenAm: z.BeworbenAm}); err != nil {
 				return e, err
 			}
 		}

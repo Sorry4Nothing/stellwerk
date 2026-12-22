@@ -71,3 +71,35 @@ func TestImportierenIstWiederholbar(t *testing.T) {
 		t.Fatalf("Status überschrieben: %s", j.Status)
 	}
 }
+
+func TestBeworbenAmAusDerListe(t *testing.T) {
+	ctx := context.Background()
+	d, err := db.Oeffnen(ctx, filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	st := store.New(d)
+	text := "| Stelle | Firma | Ort | Status | Beworben am |\n|---|---|---|---|---|\n" +
+		"| Entwickler | Muster AG | Musterstadt | beworben | 15.12.2026 |\n" +
+		"| Supporter | Beispiel AG | Beispieldorf | beworben | |\n"
+	zeilen, fehler := Lesen(strings.NewReader(text))
+	if len(zeilen) != 2 || len(fehler) != 0 {
+		t.Fatalf("Zeilen %d, Fehler %v", len(zeilen), fehler)
+	}
+	if _, err := Importieren(ctx, st, zeilen, nil); err != nil {
+		t.Fatal(err)
+	}
+	jobs, _ := st.Jobs(ctx, store.JobFilter{})
+	for _, j := range jobs {
+		if j.BeworbenAm == nil {
+			t.Fatalf("%s ohne Datum", j.Titel)
+		}
+		if j.Titel == "Entwickler" && j.BeworbenAm.Format("02.01.2006") != "15.12.2026" {
+			t.Errorf("Datum aus der Liste verloren: %v", j.BeworbenAm)
+		}
+	}
+	if _, fehler := Lesen(strings.NewReader("| Stelle | Beworben am |\n|---|---|\n| X | gestern |\n")); len(fehler) != 1 {
+		t.Errorf("ungültiges Datum nicht gemeldet: %v", fehler)
+	}
+}
