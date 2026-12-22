@@ -1,7 +1,8 @@
-// Die Karte als eigene SVG-Zeichnung: Raster, Umkreisring, Zuhause und Treffer.
-// Es werden weder Kartenkacheln noch sonst etwas von aussen geladen, und kein
-// Standort verlässt den Browser. Die Liste neben der Karte ist die Textalternative.
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+// Die Karte: unten das Kartenbild von swisstopo (MapLibre, KartenBild), darüber die eigene SVG-Zeichnung
+// mit Umkreisring, Zuhause und Treffern. Das Raster ist die Rückfallebene, solange das Bild lädt oder fehlt.
+// Datenschutz: swisstopo sieht den ungefähren Kartenausschnitt (die Kacheln, die wir anfordern), nie die
+// Adresse; Zuhause und Treffer werden nur im Browser gezeichnet. Die Liste neben der Karte ist die Textalternative.
+import { Suspense, lazy, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import type { KarteTreffer, Punkt } from '../../api';
 import {
   MAX_KM,
@@ -14,7 +15,14 @@ import {
   matchWort,
   rasterKm,
   verteilen,
+  zoomFuerRing,
 } from './logik';
+import type { BildZustand } from './KartenBild';
+
+// Erst laden, wenn eine Seite die Karte wirklich zeigt.
+const KartenBild = lazy(() => import('./KartenBild'));
+
+const webglDa = () => typeof WebGL2RenderingContext !== 'undefined' || typeof WebGLRenderingContext !== 'undefined';
 
 interface Props {
   /** null: noch keine Adresse, es wird nur der leere Raster gezeigt. */
@@ -48,6 +56,9 @@ export function KartenFlaeche({ zuhause, umkreisKm, treffer, gewaehlt = null, on
 
   const g = geometrie(groesse.breite, groesse.hoehe);
   const { mitte, ring } = g;
+  const [bild, setBild] = useState<BildZustand>(webglDa() ? 'laedt' : 'fehlt');
+  const mitBild = zuhause !== null && bild !== 'fehlt';
+  const bildDa = zuhause !== null && bild === 'da';
   const raster = rasterKm(umkreisKm);
   const schritt = (ring / umkreisKm) * raster;
   const linien: string[] = [];
@@ -88,9 +99,20 @@ export function KartenFlaeche({ zuhause, umkreisKm, treffer, gewaehlt = null, on
   }
 
   return (
+    <>
+      {mitBild && (
+        <Suspense fallback={null}>
+          <KartenBild
+            mitte={zuhause}
+            zoom={zoomFuerRing(zuhause.lat, ring, umkreisKm)}
+            groesse={groesse}
+            onZustand={setBild}
+          />
+        </Suspense>
+      )}
     <svg
       ref={svg}
-      className="kf"
+      className={bildDa ? 'kf kf-mit-bild' : 'kf'}
       viewBox={`0 0 ${g.breite} ${g.hoehe}`}
       role="group"
       aria-label={
@@ -191,10 +213,17 @@ export function KartenFlaeche({ zuhause, umkreisKm, treffer, gewaehlt = null, on
         <g className="kf-massstab" transform={`translate(${g.breite - 32 - schritt} ${g.hoehe - 32})`} aria-hidden="true">
           <path d={`M0 0V-8M0 0H${schritt}M${schritt} 0V-8`} />
           <text x="-10" y="0" textAnchor="end">
-            {kmText(raster)} je Raster
+            {kmText(raster)}{bildDa ? '' : ' je Raster'}
           </text>
         </g>
       )}
     </svg>
+      {bildDa && <p className="kf-quelle">© swisstopo</p>}
+      {zuhause && bild === 'fehlt' && (
+        <p className="kf-bild-fehlt" role="status">
+          Kartenbild nicht verfügbar. Ring und Stellen funktionieren weiter.
+        </p>
+      )}
+    </>
   );
 }

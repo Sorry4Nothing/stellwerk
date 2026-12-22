@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ZUHAUSE, treffer } from './testdaten';
-import { aufKarte, begrenzen, geometrie, imUmkreis, matchWort, naechsteAusserhalb, ortKurz, rasterKm, sortieren, verteilen } from './logik';
+import { aufKarte, begrenzen, geometrie, imUmkreis, matchWort, naechsteAusserhalb, ortKurz, rasterKm, sortieren, verteilen, zoomFuerRing } from './logik';
 
 const g = geometrie(1000, 700);
 
@@ -24,7 +24,7 @@ describe('Koordinaten auf der Karte', () => {
   it('Norden ist oben, Osten rechts; am Ring ist der Umkreis erreicht', () => {
     const nord = aufKarte(g, ZUHAUSE, 18, ZUHAUSE.lat + 18 / 110.574, ZUHAUSE.lon);
     expect(nord.x).toBeCloseTo(g.mitte.x);
-    expect(nord.y).toBeCloseTo(g.mitte.y - g.ring);
+    expect(Math.abs(nord.y - (g.mitte.y - g.ring))).toBeLessThan(3); // Mercator dehnt nach Norden leicht: gut 1 % auf 18 km
     const ost = aufKarte(g, ZUHAUSE, 18, ZUHAUSE.lat, ZUHAUSE.lon + 0.1);
     expect(ost.x).toBeGreaterThan(g.mitte.x);
   });
@@ -32,6 +32,25 @@ describe('Koordinaten auf der Karte', () => {
     const nah = aufKarte(g, ZUHAUSE, 10, 47.3, 8.8);
     const fern = aufKarte(g, ZUHAUSE, 40, 47.3, 8.8);
     expect(Math.hypot(fern.x - g.mitte.x, fern.y - g.mitte.y)).toBeLessThan(Math.hypot(nah.x - g.mitte.x, nah.y - g.mitte.y));
+  });
+});
+
+describe('Zoom der Karte', () => {
+  it('rechnet die Zoomstufe aus Ring, Umkreis und Breitengrad', () => {
+    // Bei 47,2° Nord: 40075016,686 · cos(47,2°) / (512 · 2^z) Meter je Bildpunkt; 2^z = 40075016,686 · cos(47,2°) · 300 / (512 · 100000) = 159,4, also z = 7,32 bei 100 km; bei 21 km 759, bei 5 km 3188.
+    expect(zoomFuerRing(47.2, 300, 100)).toBeCloseTo(7.32, 1);
+    expect(zoomFuerRing(47.2, 300, 21)).toBeCloseTo(9.57, 1);
+    expect(zoomFuerRing(47.2, 300, 5)).toBeCloseTo(11.64, 1);
+  });
+  it('doppelter Umkreis heisst eine Zoomstufe weniger', () => {
+    expect(zoomFuerRing(47, 300, 10) - zoomFuerRing(47, 300, 20)).toBeCloseTo(1, 10);
+  });
+  it('ein Ort im Abstand des Umkreises liegt auf dem Ring, auch nach Osten (Meter, nicht Grad)', () => {
+    // 21 km nach Osten bei 47,2° Nord sind 21 / (111,32 · cos 47,2°) Grad Länge.
+    const grad = 21 / (111.32 * Math.cos((ZUHAUSE.lat * Math.PI) / 180));
+    const ost = aufKarte(g, ZUHAUSE, 21, ZUHAUSE.lat, ZUHAUSE.lon + grad);
+    expect(Math.abs(ost.x - (g.mitte.x + g.ring))).toBeLessThan(1.5);
+    expect(ost.y).toBeCloseTo(g.mitte.y);
   });
 });
 

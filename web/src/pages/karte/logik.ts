@@ -23,15 +23,32 @@ export const MAX_KM = 100;
 /** Ganze Kilometer zwischen 1 und 100. */
 export const begrenzen = (km: number) => Math.min(MAX_KM, Math.max(MIN_KM, Math.round(km)));
 
-const KM_JE_GRAD_LAT = 110.574;
-const KM_JE_GRAD_LON_AEQUATOR = 111.32;
+/** Umfang der Erde am Äquator in Metern (Web-Mercator). */
+const ERDUMFANG_M = 40075016.686;
+/** Kantenlänge einer MapLibre-Kachel in Bildpunkten. */
+const KACHEL = 512;
 
-/** Bildpunkt eines Ortes; das Zuhause liegt in der Mitte, Norden oben (flache Näherung, auf 100 km genau genug). */
+/**
+ * Zoomstufe, bei der der Umkreisring (ringPx Bildpunkte Halbmesser) genau umkreisKm Kilometer
+ * am Breitengrad lat entspricht. Karte und Zeichnung nutzen dieselbe Rechnung und decken sich deshalb.
+ */
+export function zoomFuerRing(lat: number, ringPx: number, umkreisKm: number): number {
+  return Math.log2((ERDUMFANG_M * Math.cos((lat * Math.PI) / 180) * ringPx) / (KACHEL * umkreisKm * 1000));
+}
+
+/** Weltkoordinate in Bildpunkten bei dieser Zoomstufe, wie MapLibre sie rechnet (Web-Mercator). */
+function weltPunkt(lat: number, lon: number, zoom: number) {
+  const welt = KACHEL * 2 ** zoom;
+  const sinus = Math.sin((lat * Math.PI) / 180);
+  return { x: ((lon + 180) / 360) * welt, y: (0.5 - Math.log((1 + sinus) / (1 - sinus)) / (4 * Math.PI)) * welt };
+}
+
+/** Bildpunkt eines Ortes; das Zuhause liegt in der Mitte, Norden oben. Rechnet wie die Karte darunter (Web-Mercator). */
 export function aufKarte(g: Geometrie, zuhause: Punkt, umkreisKm: number, lat: number, lon: number) {
-  const massstab = g.ring / umkreisKm; // Bildpunkte je Kilometer
-  const ostKm = (lon - zuhause.lon) * KM_JE_GRAD_LON_AEQUATOR * Math.cos((zuhause.lat * Math.PI) / 180);
-  const nordKm = (lat - zuhause.lat) * KM_JE_GRAD_LAT;
-  return { x: g.mitte.x + ostKm * massstab, y: g.mitte.y - nordKm * massstab };
+  const zoom = zoomFuerRing(zuhause.lat, g.ring, umkreisKm);
+  const ort = weltPunkt(lat, lon, zoom);
+  const mitte = weltPunkt(zuhause.lat, zuhause.lon, zoom);
+  return { x: g.mitte.x + ort.x - mitte.x, y: g.mitte.y + ort.y - mitte.y };
 }
 
 const SCHRITTE = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50];
