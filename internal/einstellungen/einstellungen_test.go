@@ -103,9 +103,9 @@ func TestProfilVorConfigAberNachEinstellungen(t *testing.T) {
 	}
 	d.Profil = &vorfilter.ProfilDatei{Pfad: pfad}
 
-	// Profil ersetzt config.yaml (Senior, 80 %, Support) ...
+	// Profil ersetzt K.o. und Pensum aus config.yaml (Senior, 80 %), die Stichwörter bleiben ...
 	v := d.Vorfilter(ctx)
-	if !slices.Equal(v.KoTitel, []string{"Praktikum"}) || v.MinPensum != 60 || !slices.Equal(v.Stichworte, []string{"Webentwicklung", "Betriebsinformatik"}) {
+	if !slices.Equal(v.KoTitel, []string{"Praktikum"}) || v.MinPensum != 60 || !slices.Equal(v.Stichworte, []string{"Support", "ict support"}) {
 		t.Fatalf("Profil: %+v", v)
 	}
 	// ... und das Dashboard zeigt, was wirklich gilt.

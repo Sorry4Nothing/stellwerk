@@ -61,9 +61,6 @@ func (d *Dienst) datei() config.Datei {
 	if p.MinPensum > 0 {
 		datei.Vorfilter.MinPensum = p.MinPensum
 	}
-	if len(p.Stichworte) > 0 {
-		datei.Vorfilter.Stichworte = p.Stichworte
-	}
 	return datei
 }
 

@@ -38,14 +38,8 @@ func TestProfilParsen(t *testing.T) {
 	if p.MinPensum != 80 {
 		t.Errorf("MinPensum %d", p.MinPensum)
 	}
-	// Eindeutig: einzelne Wörter, «ICT-Support» auch mit Leerzeichen. Unklar fällt weg:
-	// «Web/Full-Stack», «Schul-», «Gemeinde- und Kantons-IT», die Prosa-Zeile mit Doppelpunkt.
-	want := []string{"Applikationsentwicklung", "Mobile", "Junior-Stellen", "Junior Stellen", "ICT-Support", "ICT Support", "Applikationsbetreuung"}
-	if !slices.Equal(p.Stichworte, want) {
-		t.Errorf("Stichworte %v", p.Stichworte)
-	}
 	// Abschnitte «Rahmen» und «Regeln» liefern nichts.
-	for _, s := range append(p.KoTitel, p.Stichworte...) {
+	for _, s := range p.KoTitel {
 		if strings.Contains(s, "Wasserfall") || strings.Contains(s, "Beispielstadt") {
 			t.Errorf("fremder Abschnitt gelesen: %q", s)
 		}
@@ -56,12 +50,10 @@ func TestProfilParsenGrenzfaelle(t *testing.T) {
 	for name, text := range map[string]string{
 		"leer":             "",
 		"nur Titel":        "# Suchprofil\n\nText ohne Abschnitte.\n",
-		"ohne K.o.":        "## Gesucht\n- Support: Fachperson\n",
 		"K.o. ohne Inhalt": "## K.o.\n\n## Gesucht\n",
 		"Unterüberschrift": "### K.o.\n- Chauffeur\n",
-		"Prosa in Gesucht": "## Gesucht\nSupport, Entwicklung\n",
 	} {
-		if p := ProfilParsen(text); len(p.KoTitel)+len(p.Stichworte)+p.MinPensum != 0 {
+		if p := ProfilParsen(text); len(p.KoTitel)+p.MinPensum != 0 {
 			t.Errorf("%s: %+v", name, p)
 		}
 	}
@@ -115,7 +107,7 @@ func TestProfilDatei(t *testing.T) {
 	// Leere Datei: keine Regeln, kein Fehler.
 	schreibe(t, pfad, "")
 	os.Chtimes(pfad, time.Now().Add(2*time.Minute), time.Now().Add(2*time.Minute))
-	if p := pd.Lesen(); len(p.KoTitel)+len(p.Stichworte)+p.MinPensum != 0 {
+	if p := pd.Lesen(); len(p.KoTitel)+p.MinPensum != 0 {
 		t.Fatalf("%+v", p)
 	}
 

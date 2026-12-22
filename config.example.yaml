@@ -4,8 +4,8 @@ suche:
   orte: [Musterstadt, Beispieldorf]
 # Der Vorfilter sortiert nur klar Unpassendes aus und nennt den Grund.
 # Unbekanntes (kein Ort, kein Pensum) wird nie aussortiert. Gross-/Kleinschreibung egal.
-# Reihenfolge: Einstellungen im Dashboard, dann das Suchprofil (STELLWERK_PROFIL: «## K.o.»
-# und «## Gesucht»), zuletzt diese Werte. Sie gelten also nur, wo die beiden anderen schweigen.
+# Reihenfolge: Einstellungen im Dashboard, dann das Suchprofil (STELLWERK_PROFIL: «## K.o.», samt
+# «Pensum unter N %»; Stichwörter kommen nie aus dem Profil), zuletzt diese Werte. Sie gelten also nur, wo die beiden anderen schweigen.
 vorfilter:
   # Ganze Wörter im Titel: «Senior» trifft «Senior Engineer», nicht «Seniorenbetreuer».
   # Andere Formen (z. B. «Leiterin») bei Bedarf zusätzlich eintragen.

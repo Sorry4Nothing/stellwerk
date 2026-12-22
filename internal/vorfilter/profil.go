@@ -18,15 +18,14 @@ const maxProfilBytes = 256 << 10
 // Profil sind die Regeln, die sich aus dem Suchprofil (Markdown) eindeutig ablesen lassen.
 // Was unklar ist, fehlt hier absichtlich: der Vorfilter sortiert nur klar Unpassendes aus.
 type Profil struct {
-	KoTitel    []string // aus «## K.o.»: einzelne Wörter, die im Titel ausschliessen
-	MinPensum  int      // aus «Pensum unter N %»; 0 = keine Angabe
-	Stichworte []string // aus «## Gesucht»: nur einzelne Wörter, siehe stichworteAus
+	KoTitel   []string // aus «## K.o.»: einzelne Wörter, die im Titel ausschliessen
+	MinPensum int      // aus «Pensum unter N %»; 0 = keine Angabe
 }
 
 var pensumUnter = regexp.MustCompile(`(?i)^pensum\s+unter\s+(\d{1,3})\s*%?$`)
 
 // ProfilParsen liest den Text eines Suchprofils. Abschnitte sind «## Name»-Überschriften;
-// nur «Gesucht» und «K.o.» zählen, alles andere (Rahmen, Match, Texte) wird ignoriert.
+// nur «K.o.» zählt, alles andere (Rahmen, Match, Texte) wird ignoriert.
 // «Rahmen» ist bewusst nicht Quelle: dort stehen Vorschläge, keine Regeln.
 func ProfilParsen(text string) Profil {
 	var p Profil
@@ -48,13 +47,9 @@ func ProfilParsen(text string) Profil {
 		switch abschnitt {
 		case "ko":
 			p.koZeile(punkt)
-		case "gesucht":
-			if zeile[0] == '-' || zeile[0] == '*' { // nur Aufzählungspunkte, keine freie Prosa
-				p.Stichworte = append(p.Stichworte, stichworteAus(punkt)...)
-			}
 		}
 	}
-	p.KoTitel, p.Stichworte = ohneDoppelte(p.KoTitel), ohneDoppelte(p.Stichworte)
+	p.KoTitel = ohneDoppelte(p.KoTitel)
 	return p
 }
 
@@ -75,31 +70,6 @@ func (p *Profil) koZeile(zeile string) {
 			}
 		}
 	}
-}
-
-// stichworteAus leitet Stichworte aus einer Aufzählungszeile ab, nur wenn es eindeutig ist:
-// Zeilen mit Doppelpunkt sind Prosa («Firmen in der Umgebung: ...») und fallen ganz weg.
-// Von den kommagetrennten Teilen zählen nur einzelne Wörter; «Web/Full-Stack», «Schul-»
-// oder «Gemeinde- und Kantons-IT» sind unklar und fallen weg. Ein Wort mit Bindestrich
-// («ICT-Support») gilt auch mit Leerzeichen («ICT Support»), wie es im Inserat steht.
-// shortcut: Wortstämme fehlen («Applikationsentwicklung» findet «Applikationsentwickler» nicht),
-// dann Stichwörter im Dashboard ergänzen.
-func stichworteAus(zeile string) []string {
-	if strings.Contains(zeile, ":") {
-		return nil
-	}
-	var aus []string
-	for _, t := range strings.Split(zeile, ",") {
-		t = strings.TrimSpace(strings.TrimRight(strings.TrimSpace(t), "."))
-		if !einzelnesWort(t) || strings.HasSuffix(t, "-") {
-			continue
-		}
-		aus = append(aus, t)
-		if strings.Contains(t, "-") {
-			aus = append(aus, strings.ReplaceAll(t, "-", " "))
-		}
-	}
-	return aus
 }
 
 // einzelnesWort: 3 bis 40 Buchstaben, Ziffern oder Bindestriche, ohne Leerzeichen und Schrägstrich.
