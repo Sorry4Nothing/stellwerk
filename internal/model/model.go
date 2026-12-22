@@ -3,6 +3,7 @@
 package model
 
 import (
+	"errors"
 	"regexp"
 	"strings"
 	"time"
@@ -176,3 +177,6 @@ func normal(s string) string {
 func DedupeKey(firma, titel, ort string) string {
 	return normal(firma) + "|" + normal(titel) + "|" + normal(ort)
 }
+
+// ErrNichtErzeugt sagt: die Dossier-Version gibt es, aber die Datei wurde noch nicht erzeugt.
+var ErrNichtErzeugt = errors.New("Datei noch nicht erzeugt")
