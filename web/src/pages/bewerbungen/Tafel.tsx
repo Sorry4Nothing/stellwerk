@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import type { Bewerbung, Status } from '../../api';
-import { SCHRITTE, SPALTEN, SPALTEN_NAMEN, firmaOderTitel, statusZeile } from './logik';
+import { SCHRITTE, TAFEL, firmaOderTitel, statusZeile, zeilenRang, type TafelSpalte } from './logik';
 
 interface TafelProps {
   liste: readonly Bewerbung[];
@@ -10,27 +10,33 @@ interface TafelProps {
   onVerschieben: (b: Bewerbung, ziel: Status) => void;
 }
 
-/** Sechs Spalten nach Status. Karten lassen sich ziehen; jede Karte hat zusätzlich einen Knopf für den nächsten Schritt. */
+/** Fünf Spalten wie im Design. Karten lassen sich am Griff ziehen; jede Karte hat zusätzlich einen Knopf für den nächsten Schritt. */
 export function Tafel({ liste, jetzt, onOeffnen, onVerschieben }: TafelProps) {
   const [zieht, setZieht] = useState<number | null>(null);
-  const [ueber, setUeber] = useState<Status | null>(null);
+  const [ueber, setUeber] = useState<string | null>(null);
   const idBasis = useId();
+
+  const kannAblegen = (s: TafelSpalte) => {
+    const b = liste.find((x) => x.id === zieht);
+    return b !== undefined && s.ziel !== null && !s.stati.includes(b.status);
+  };
 
   return (
     <div className="bw-tafel">
-      {SPALTEN.map((status) => {
-        const karten = liste.filter((b) => b.status === status);
-        const titelId = `${idBasis}-${status}`;
+      {TAFEL.map((spalte) => {
+        // Wer dich braucht, steht oben; sonst bleibt die Reihenfolge der API.
+        const karten = liste.filter((b) => spalte.stati.includes(b.status)).sort((a, b) => zeilenRang(a, jetzt) - zeilenRang(b, jetzt));
+        const titelId = `${idBasis}-${spalte.id}`;
         return (
           <section
-            key={status}
+            key={spalte.id}
             className="bw-spalte"
-            data-ziel={ueber === status ? '' : undefined}
+            data-ziel={ueber === spalte.id ? '' : undefined}
             aria-labelledby={titelId}
             onDragOver={(e) => {
-              if (zieht === null) return;
+              if (zieht === null || !kannAblegen(spalte)) return;
               e.preventDefault();
-              setUeber(status);
+              setUeber(spalte.id);
             }}
             onDragLeave={(e) => {
               if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setUeber(null);
@@ -38,13 +44,15 @@ export function Tafel({ liste, jetzt, onOeffnen, onVerschieben }: TafelProps) {
             onDrop={(e) => {
               e.preventDefault();
               const b = liste.find((x) => x.id === zieht);
+              const ziel = spalte.ziel;
+              const ablegen = b !== undefined && ziel !== null && !spalte.stati.includes(b.status);
               setZieht(null);
               setUeber(null);
-              if (b && b.status !== status) onVerschieben(b, status);
+              if (ablegen) onVerschieben(b, ziel);
             }}
           >
             <h2 id={titelId} className="bw-spalte-kopf">
-              <span>{SPALTEN_NAMEN[status]}</span>
+              <span>{spalte.name}</span>
               <span className="bw-anzahl" aria-label={`${karten.length} Stellen`}>
                 {karten.length}
               </span>
@@ -54,21 +62,30 @@ export function Tafel({ liste, jetzt, onOeffnen, onVerschieben }: TafelProps) {
                 const zeile = statusZeile(b, jetzt);
                 const schritt = SCHRITTE[b.status]?.[0];
                 return (
-                  <li
-                    key={b.id}
-                    className="bw-karte"
-                    data-zieht={zieht === b.id ? '' : undefined}
-                    draggable
-                    onDragStart={(e) => {
-                      setZieht(b.id);
-                      e.dataTransfer?.setData('text/plain', String(b.id));
-                      if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
-                    }}
-                    onDragEnd={() => {
-                      setZieht(null);
-                      setUeber(null);
-                    }}
-                  >
+                  <li key={b.id} className="bw-karte" data-zieht={zieht === b.id ? '' : undefined}>
+                    {/* Nur der Griff lässt sich ziehen; das Bild beim Ziehen ist die ganze Karte. */}
+                    <span
+                      className="bw-griff"
+                      draggable
+                      aria-hidden="true"
+                      title="Ziehen, um die Karte zu verschieben"
+                      onDragStart={(e) => {
+                        setZieht(b.id);
+                        // jsdom kennt dataTransfer nicht
+                        e.dataTransfer?.setData('text/plain', String(b.id));
+                        if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+                        const karte = e.currentTarget.closest('li');
+                        if (karte) e.dataTransfer?.setDragImage(karte, 16, 16);
+                      }}
+                      onDragEnd={() => {
+                        setZieht(null);
+                        setUeber(null);
+                      }}
+                    >
+                      <svg viewBox="0 0 10 16" width="10" height="16" focusable="false">
+                        <path d="M2 2h.01M8 2h.01M2 8h.01M8 8h.01M2 14h.01M8 14h.01" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+                      </svg>
+                    </span>
                     <h3 className="bw-karte-titel">
                       <button type="button" onClick={() => onOeffnen(b)}>
                         {b.titel}

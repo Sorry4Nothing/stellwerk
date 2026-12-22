@@ -241,3 +241,19 @@ func TestAbgelaufenMarkieren(t *testing.T) {
 		t.Error("wieder gefundene Stelle muss offen sein")
 	}
 }
+
+func TestJobsMitDossierFilter(t *testing.T) {
+	ctx := context.Background()
+	s := neuerStore(t)
+	a, _, _ := s.StelleSpeichern(ctx, beispiel())
+	b := beispiel()
+	b.Titel, b.URL = "Applikationsbetreuer", "https://muster.example/jobs/2"
+	_, _, _ = s.StelleSpeichern(ctx, b)
+	if _, err := s.DossierAnlegen(ctx, a.ID, `{"v":1}`); err != nil {
+		t.Fatal(err)
+	}
+	liste, err := s.Jobs(ctx, JobFilter{Status: []model.Status{model.StatusGefunden}, MitDossier: true})
+	if err != nil || len(liste) != 1 || liste[0].ID != a.ID {
+		t.Fatalf("nur die Stelle mit Dossier-Text: %v %+v", err, liste)
+	}
+}

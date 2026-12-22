@@ -11,7 +11,7 @@ function Eintrag({ b, text }: { b: Bewerbung; text: string }) {
   return (
     <li>
       <Link to={`/stellen/${b.id}`} aria-label={`${firmaOderTitel(b)}, ${text}. Zur Stelle`}>
-        <strong>{firmaOderTitel(b)}</strong>, {text}
+        {firmaOderTitel(b)}, {text}
       </Link>
     </li>
   );

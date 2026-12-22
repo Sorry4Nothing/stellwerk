@@ -30,6 +30,8 @@ interface Hinweis {
 
 function hinweis(b: Bewerbung, jetzt: Date): Hinweis {
   switch (b.status) {
+    case 'gefunden':
+      return { ton: 'still', titel: 'Dossier-Text liegt vor', text: 'Word und PDF sind noch nicht erzeugt. Markiere es als bereit, sobald das Dossier fertig ist.' };
     case 'dossier_bereit':
       return { ton: 'akzent', titel: 'Dossier abschicken', text: 'Das Dossier liegt bereit. Schick es selbst ab und markiere es danach als beworben.' };
     case 'beworben': {

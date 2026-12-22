@@ -10,7 +10,7 @@ import (
 // NachfassenNachTagen: so lange nach «beworben» ohne Antwort kommt der Hinweis.
 const NachfassenNachTagen = 10
 
-// bewerbungsStatus sind die Stufen nach «gefunden», ohne «passt nicht».
+// bewerbungsStatus sind die Stufen nach «gefunden», ohne «passt nicht». Dazu kommen gefundene Stellen mit Dossier-Text.
 var bewerbungsStatus = []model.Status{
 	model.StatusDossierBereit, model.StatusBeworben, model.StatusAntwort,
 	model.StatusGespraech, model.StatusZusage, model.StatusAbsage,
@@ -29,6 +29,13 @@ func (a *API) bewerbungen(w http.ResponseWriter, r *http.Request) {
 		a.intern(w, r, err)
 		return
 	}
+	// «Vorgemerkt»: ein Dossier-Text liegt vor, Word und PDF sind noch nicht erzeugt (Status bleibt «gefunden»).
+	vorgemerkt, err := a.Store.Jobs(r.Context(), store.JobFilter{Status: []model.Status{model.StatusGefunden}, MitDossier: true})
+	if err != nil {
+		a.intern(w, r, err)
+		return
+	}
+	jobs = append(jobs, vorgemerkt...)
 	jetzt := a.Jetzt()
 	out := make([]bewerbung, 0, len(jobs))
 	for _, j := range jobs {

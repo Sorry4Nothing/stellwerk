@@ -59,6 +59,7 @@ beforeEach(() => {
     bewerbung(2, { titel: 'Junior Softwareentwickler/-in', firma: 'Tannrain Software GmbH', status: 'dossier_bereit', beworben_am: null }),
     bewerbung(3, { titel: 'Full-Stack-Entwickler/-in', firma: 'Kornfeld Logistik AG', status: 'gespraech', antwort_am: '2026-12-17T12:00:00Z', gespraech_am: '2026-12-28T13:00:00Z' }),
     bewerbung(4, { titel: 'IT-Allrounder/-in', firma: 'Marchwerk AG', status: 'absage', antwort_am: '2026-12-19T12:00:00Z' }),
+    bewerbung(5, { titel: 'ICT-Techniker/-in', firma: 'Gemeinde Seematt', status: 'gefunden', beworben_am: null }), // Dossier-Text liegt vor
   ];
   api();
 });
@@ -74,10 +75,31 @@ describe('Tafel', () => {
     expect(within(beworben).getByText('12 Tage ohne Antwort')).toBeInTheDocument();
     expect(within(spalte('Dossier bereit')).getByText('Bereit zum Abschicken')).toBeInTheDocument();
     expect(within(spalte('Gespräch')).getByText(/^Mo 28\.12\., \d\d:\d\d$/)).toBeInTheDocument();
-    expect(within(spalte('Absage')).getByRole('button', { name: 'IT-Allrounder/-in' })).toBeInTheDocument();
-    expect(within(spalte('Zusage')).queryAllByRole('listitem')).toHaveLength(0);
-    // Alle sechs Spalten stehen da, auch die leeren.
-    expect(screen.getAllByRole('region').filter((r) => r.className.includes('bw-spalte'))).toHaveLength(6);
+    expect(within(spalte('Entschieden')).getByRole('button', { name: 'IT-Allrounder/-in' })).toBeInTheDocument();
+    expect(within(spalte('Entschieden')).getByText('Absage')).toBeInTheDocument();
+    expect(within(spalte('Vorgemerkt')).getByRole('button', { name: 'ICT-Techniker/-in' })).toBeInTheDocument();
+    expect(within(spalte('Vorgemerkt')).getByText('Dossier-Text liegt vor')).toBeInTheDocument();
+    // Fünf Spalten wie im Design, in dieser Reihenfolge; Antwort steht bei «Beworben».
+    const spalten = screen.getAllByRole('region').filter((r) => r.className.includes('bw-spalte'));
+    expect(spalten.map((r) => within(r).getByRole('heading', { level: 2 }).textContent)).toEqual([
+      'Vorgemerkt1', 'Dossier bereit1', 'Beworben1', 'Gespräch1', 'Entschieden1',
+    ]);
+  });
+
+  it('stellt das Dringende nach oben und lässt «Antwort» bei «Beworben» stehen', async () => {
+    daten.push(bewerbung(6, { titel: 'Applikationsentwickler/-in', firma: 'Albisblick Versicherung', status: 'antwort', antwort_am: '2026-12-19T12:00:00Z' }));
+    daten.unshift(bewerbung(7, { titel: 'Frisch beworben', beworben_am: '2026-12-21T12:00:00Z' }));
+    zeige();
+    const beworben = await screen.findByRole('region', { name: /^Beworben/ });
+    const titel = within(beworben).getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
+    expect(titel).toEqual(['ICT Supporter/-in', 'Frisch beworben', 'Applikationsentwickler/-in']); // 12 Tage still, wartet, Antwort
+  });
+
+  it('«Als bereit markieren» setzt «Vorgemerkt» auf «Dossier bereit»', async () => {
+    const user = userEvent.setup();
+    zeige();
+    await user.click(await screen.findByRole('button', { name: /^Als bereit markieren/ }));
+    expect(patches()).toEqual([['/api/v1/jobs/5', { status: 'dossier_bereit' }]]);
   });
 
   it('zeigt «Jetzt dran» mit Nachfassen, Gespräch und Dossier', async () => {
@@ -106,7 +128,7 @@ describe('Tafel', () => {
     zeige();
     const karte = (await screen.findByRole('button', { name: 'Junior Softwareentwickler/-in' })).closest('li')!;
     const ziel = spalte('Beworben');
-    fireEvent.dragStart(karte);
+    fireEvent.dragStart(karte.querySelector('.bw-griff')!);
     fireEvent.dragOver(ziel);
     expect(ziel).toHaveAttribute('data-ziel');
     fireEvent.drop(ziel);
@@ -116,13 +138,30 @@ describe('Tafel', () => {
   it('Ziehen auf «Gespräch» speichert sofort mit Datum jetzt und ohne Dialog', async () => {
     zeige();
     const karte = (await screen.findByRole('button', { name: 'ICT Supporter/-in' })).closest('li')!;
-    fireEvent.dragStart(karte);
+    fireEvent.dragStart(karte.querySelector('.bw-griff')!);
     fireEvent.drop(spalte('Gespräch'));
     await waitFor(() =>
       expect(patches()).toEqual([['/api/v1/jobs/1', { status: 'gespraech', antwort_am: JETZT.toISOString() }]]),
     );
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(await screen.findByText('Seewarte Energie AG ist jetzt bei «Gespräch».')).toBeInTheDocument();
+  });
+
+  it('lässt sich nur am Griff ziehen, nicht an der ganzen Karte', async () => {
+    zeige();
+    const karte = (await screen.findByRole('button', { name: 'Junior Softwareentwickler/-in' })).closest('li')!;
+    expect(karte).not.toHaveAttribute('draggable');
+    expect(karte.querySelector('.bw-griff')).toHaveAttribute('draggable', 'true');
+  });
+
+  it('«Entschieden» nimmt keine gezogenen Karten an: Zusage oder Absage wählt man mit dem Knopf', async () => {
+    zeige();
+    const karte = (await screen.findByRole('button', { name: 'Full-Stack-Entwickler/-in' })).closest('li')!;
+    fireEvent.dragStart(karte.querySelector('.bw-griff')!);
+    fireEvent.dragOver(spalte('Entschieden'));
+    expect(spalte('Entschieden')).not.toHaveAttribute('data-ziel');
+    fireEvent.drop(spalte('Entschieden'));
+    expect(patches()).toEqual([]);
   });
 
   it('meldet einen Fehler beim Verschieben, ohne die Tafel zu ersetzen', async () => {
