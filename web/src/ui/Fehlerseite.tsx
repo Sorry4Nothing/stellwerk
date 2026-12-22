@@ -1,4 +1,5 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react';
+import { abbrechen, animiere, fertig, istReduziert } from '../bewegung';
 import type { Gleis } from './fehlerarten';
 
 interface Props {
@@ -31,14 +32,15 @@ const GLEISE: Record<Gleis, ReactNode> = {
   ende: (
     <>
       <path className="gleis-hauptgleis" d={HAUPT} />
-      <path className="gleis-abzweig" d={`${ABZWEIG}H560M560 30V90`} />
+      <path className="gleis-abzweig" d={`${ABZWEIG}H560`} />
+      <path className="gleis-abzweig gleis-ende" d="M560 30V90" />
     </>
   ),
   ring: (
     <>
       <path className="gleis-hauptgleis" d={HAUPT} />
       <path className="gleis-abzweig" d={`${ABZWEIG}H558`} />
-      <circle className="gleis-abzweig" cx="572" cy="60" r="14" />
+      <circle className="gleis-abzweig gleis-ende" cx="572" cy="60" r="14" />
     </>
   ),
   pfeil: (
@@ -58,37 +60,38 @@ const GLEISE: Record<Gleis, ReactNode> = {
   voll: (
     <>
       <path className="gleis-hauptgleis" d={HAUPT} />
-      <path className="gleis-abzweig" d="M222 170L287 87H760M275 49H760M308 126H760M760 28V145" />
+      <path className="gleis-abzweig" d="M222 170L287 87H760M275 49H760M308 126H760" />
+      <path className="gleis-abzweig gleis-ende" d="M760 28V145" />
     </>
   ),
   // 403: Sperre quer über dem Gleis, dahinter nur Punkte.
   gesperrt: (
     <>
       <path className="gleis-hauptgleis" d="M0 170H360" />
-      <path className="gleis-abzweig" d="M400 90V190" />
-      <path className="gleis-punkte" d={`M440 170H${WEIT}`} />
+      <path className="gleis-abzweig gleis-ende" d="M400 90V190" />
+      <path className="gleis-punkte gleis-ende" d={`M440 170H${WEIT}`} />
     </>
   ),
   aktualisierung: (
     <>
       <path className="gleis-hauptgleis" d={HAUPT} />
       <path className="gleis-abzweig" d={`${ABZWEIG}H440`} />
-      <path className="gleis-punkte" d={`M476 60H${WEIT}`} />
+      <path className="gleis-punkte gleis-ende" d={`M476 60H${WEIT}`} />
     </>
   ),
   antwortetNicht: (
     <>
       <path className="gleis-hauptgleis" d={HAUPT} />
       <path className="gleis-abzweig" d={`${ABZWEIG}H442`} />
-      <circle className="gleis-abzweig" cx="456" cy="60" r="14" />
-      <path className="gleis-punkte" d={`M492 60H${WEIT}`} />
+      <circle className="gleis-abzweig gleis-ende" cx="456" cy="60" r="14" />
+      <path className="gleis-punkte gleis-ende" d={`M492 60H${WEIT}`} />
     </>
   ),
   keinNetz: (
     <>
       <path className="gleis-hauptgleis" d={`M0 170H286M514 170H${WEIT}`} />
-      <path className="gleis-abzweig" d="M286 143V197M514 143V197" />
-      <path className="gleis-punkte" d="M314 170H486" />
+      <path className="gleis-abzweig gleis-ende" d="M286 143V197M514 143V197" />
+      <path className="gleis-punkte gleis-ende" d="M314 170H486" />
     </>
   ),
   start: (
@@ -99,6 +102,52 @@ const GLEISE: Record<Gleis, ReactNode> = {
   ),
 };
 
+const ZEICHNEN = 1100; // ms, die Strecke zeichnet sich
+const PRELLBOCK = 260; // ms, Prellbock, Ring und Punkte kommen am Ende
+const PRELLBOCK_AB = 880; // ms nach dem Start
+
+/**
+ * Die Strecke zeichnet sich von links (Strichzeichnung), danach erscheint, was am Ende steht: Prellbock,
+ * Ring, Punkte (`gleis-ende`). Reine Zierde: nichts davon hält Text oder Knöpfe auf.
+ *
+ * Die Striche sind sonst `non-scaling-stroke`; dabei messen Browser Strichmuster uneinheitlich. Während der
+ * Bewegung gilt darum die normale Skalierung mit umgerechneter Breite (`.gleis-zeichnet`), danach wieder der Stil.
+ */
+function useGleisBewegung(svg: RefObject<SVGSVGElement | null>, gleis: Gleis) {
+  useLayoutEffect(() => {
+    const el = svg.current;
+    if (!el || istReduziert() || typeof el.animate !== 'function') return;
+    const strecke = [...el.querySelectorAll<SVGGeometryElement>('.gleis-hauptgleis:not(.gleis-ende), .gleis-abzweig:not(.gleis-ende)')];
+    const enden = [...el.querySelectorAll('.gleis-ende')];
+    const r = el.getBoundingClientRect();
+    const skala = Math.min(r.width / 800, r.height / 200) || 1; // viewBox 800 x 200, «meet»
+    const sichtbar = r.width / skala || WEIT; // so weit in Zeichnungseinheiten reicht das Bild nach rechts
+    el.style.setProperty('--gleis-skala', String(skala));
+    el.classList.add('gleis-zeichnet');
+    // Das Hauptgleis läuft weit über den Rand: gezeichnet wird nur bis dorthin, sonst wäre es sofort da.
+    const laeufe = [
+      ...strecke.map((p) => {
+        const laenge = p.getTotalLength();
+        const muster = `${laenge} ${2 * laenge}`;
+        const rest = laenge - Math.min(laenge, sichtbar);
+        return animiere(p, [{ strokeDasharray: muster, strokeDashoffset: laenge }, { strokeDasharray: muster, strokeDashoffset: rest }], ZEICHNEN);
+      }),
+      ...enden.map((p) => animiere(p, [{ opacity: 0, transform: 'scaleY(0.2)' }, { opacity: 1, transform: 'none' }], PRELLBOCK, { delay: PRELLBOCK_AB, fill: 'backwards' })),
+    ];
+    let aktiv = true;
+    const aufraeumen = () => {
+      laeufe.forEach(abbrechen);
+      el.classList.remove('gleis-zeichnet');
+      el.style.removeProperty('--gleis-skala');
+    };
+    void Promise.all(laeufe.map(fertig)).then(() => aktiv && aufraeumen());
+    return () => {
+      aktiv = false;
+      aufraeumen();
+    };
+  }, [svg, gleis]);
+}
+
 /** Ganze Seite für 404 und Fehler: Gleis über die volle Breite oben, Text unten links, wie im Design. */
 export function Fehlerseite({ code, titel, text, gleis = 'ende', aktionen, rolle, fokus, eingebettet }: Props) {
   const ueberschrift = useRef<HTMLHeadingElement>(null);
@@ -106,10 +155,13 @@ export function Fehlerseite({ code, titel, text, gleis = 'ende', aktionen, rolle
     if (fokus) ueberschrift.current?.focus({ preventScroll: true });
   }, [fokus]);
 
+  const gleisRef = useRef<SVGSVGElement>(null);
+  useGleisBewegung(gleisRef, gleis);
+
   const Titel = eingebettet ? 'h2' : 'h1';
   return (
     <div className="fehlerseite" role={rolle}>
-      <svg className="gleis" viewBox="0 0 800 200" preserveAspectRatio="xMinYMin meet" aria-hidden="true" fill="none" strokeLinecap="round" strokeLinejoin="round">
+      <svg ref={gleisRef} className="gleis" viewBox="0 0 800 200" preserveAspectRatio="xMinYMin meet" aria-hidden="true" fill="none" strokeLinecap="round" strokeLinejoin="round">
         {GLEISE[gleis]}
       </svg>
       <div className="fehlerseite-inhalt">

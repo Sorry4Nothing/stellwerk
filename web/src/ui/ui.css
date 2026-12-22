@@ -412,6 +412,11 @@
 .gleis-hauptgleis { stroke: var(--text); }
 .gleis-abzweig { stroke: var(--akzent); }
 .gleis-punkte { stroke: var(--aktiv); stroke-dasharray: 0 18px; }
+/* Ende der Strecke (Prellbock, Ring, Punkte) erscheint nach dem Zeichnen, von der Mitte aus. */
+.gleis-ende { transform-box: fill-box; transform-origin: center; }
+/* Während die Strecke sich zeichnet: normale Skalierung, Breite umgerechnet (8px am Bildschirm), siehe Fehlerseite.tsx. */
+.gleis-zeichnet .gleis-hauptgleis:not(.gleis-ende),
+.gleis-zeichnet .gleis-abzweig:not(.gleis-ende) { vector-effect: none; stroke-width: calc(8px / var(--gleis-skala, 1)); }
 .fehlerseite-text h1:focus, .fehlerseite-text h2:focus { outline: none; }
 .fehlerseite-inhalt { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--abstand-4) var(--abstand-6); padding-inline: 5rem; }
 .fehlerseite-code { font-size: clamp(6rem, 11vw, 11rem); line-height: 0.85; font-weight: 400; font-variant-numeric: tabular-nums; }

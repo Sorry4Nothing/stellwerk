@@ -1,8 +1,9 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Statistik } from '../../api';
+import { animateSpion, reduziert } from '../../test/bewegung';
 import { ToastProvider } from '../../ui';
 import StatistikSeite from './index';
 import { keineBewerbung, statistikDaten, wenigeDaten } from './testdaten';
@@ -14,6 +15,7 @@ let fetchMock: ReturnType<typeof vi.fn>;
 let antwort: (zeitraum: string) => Response | Promise<Response>;
 
 beforeEach(() => {
+  reduziert(true); // die Bewegung hat weiter unten ihre eigenen Tests
   antwort = (z) => json(200, statistikDaten({ zeitraum: z as Statistik['zeitraum'] }));
   fetchMock = vi.fn(async (url: string) => antwort(new URL(url, 'http://x').searchParams.get('zeitraum') ?? ''));
   vi.stubGlobal('fetch', fetchMock);
@@ -170,5 +172,89 @@ describe('Statistik', () => {
     fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
     zeige();
     expect(await screen.findByText('Der Server hat nicht geantwortet. Es ist nichts verloren.')).toBeInTheDocument();
+  });
+});
+
+describe('Statistik: Bewegung', () => {
+  let a: ReturnType<typeof animateSpion>;
+  let bilder: FrameRequestCallback[] = [];
+  beforeEach(() => {
+    reduziert(false);
+    a = animateSpion();
+    bilder = [];
+    vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => bilder.push(f));
+    vi.stubGlobal('cancelAnimationFrame', () => undefined);
+  });
+  afterEach(() => {
+    a.entfernen();
+    vi.useRealTimers();
+  });
+  /** Lässt die Zähler bis ans Ende laufen. */
+  const zuEnde = () => {
+    for (const t of [1, 5000]) {
+      const fs = bilder.splice(0);
+      act(() => fs.forEach((f) => f(t)));
+    }
+  };
+  const wachsend = () => a.spion.mock.calls.filter(([k]) => JSON.stringify(k).includes('scale'));
+  const quoten = () => within(screen.getByRole('region', { name: 'Von der Bewerbung zur Zusage' })).getAllByRole('listitem').map((li) => li.textContent);
+
+  it('lässt beim Öffnen die Balken nacheinander wachsen und die Prozente mitzählen', async () => {
+    zeige();
+    await screen.findByRole('heading', { name: 'Von der Bewerbung zur Zusage' });
+    const ver = wachsend().map(([, o]) => (o as KeyframeAnimationOptions).delay);
+    expect(ver).toEqual(expect.arrayContaining([200, 310, 420, 530])); // Quoten: 110 ms Abstand
+    expect(wachsend().every(([, o]) => (o as KeyframeAnimationOptions).duration === 800)).toBe(true);
+    // Zu Beginn steht 0 da, Screenreader hören aber schon den Endwert.
+    expect(screen.getAllByText('0 %').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('58 %')[0]).toHaveClass('nur-screenreader');
+    zuEnde();
+    expect(quoten()).toEqual([
+      `Beworben24 abgeschickt${nbsp('100 %')}`,
+      `Antwort14 von 24${nbsp('58 %')}`,
+      `Gespräch6 von 24${nbsp('25 %')}`,
+      `Zusage1 von 24${nbsp('4 %')}`,
+    ]);
+  });
+
+  it('bewegt bei «Bewegung reduzieren» nichts und zeigt die Endwerte sofort', async () => {
+    reduziert(true);
+    zeige();
+    await screen.findByRole('heading', { name: 'Von der Bewerbung zur Zusage' });
+    expect(a.spion).not.toHaveBeenCalled();
+    expect(quoten()[1]).toBe(`Antwort14 von 24${nbsp('58 %')}`);
+    expect(bilder).toHaveLength(0);
+  });
+
+  it('bewegt beim Wechsel des Zeitraums wieder', async () => {
+    const user = userEvent.setup();
+    zeige();
+    await screen.findByRole('heading', { name: 'Von der Bewerbung zur Zusage' });
+    zuEnde();
+    const vorher = wachsend().length;
+    await user.click(screen.getByRole('radio', { name: 'Alles' }));
+    await screen.findByRole('region', { name: 'Bewerbungen pro Monat' });
+    expect(wachsend().length).toBeGreaterThan(vorher);
+  });
+
+  it('bewegt beim stillen Nachladen nichts: neue Werte stehen sofort da', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+    zeige();
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    zuEnde();
+    const vorher = a.spion.mock.calls.length;
+    antwort = (z) => json(200, statistikDaten({ zeitraum: z as Statistik['zeitraum'], antwort: { anzahl: 15, von: 24, prozent: 63 } }));
+    await act(() => vi.advanceTimersByTimeAsync(300_000));
+    expect(quoten()[1]).toBe(`Antwort15 von 24${nbsp('63 %')}`); // ohne Zwischenwerte
+    expect(a.spion.mock.calls.length).toBe(vorher);
+    expect(bilder).toHaveLength(0);
+  });
+
+  it('bricht die Bewegung ab, wenn man die Seite verlässt', async () => {
+    const { unmount } = zeige();
+    await screen.findByRole('heading', { name: 'Von der Bewerbung zur Zusage' });
+    expect(a.abgebrochen()).toBe(0);
+    unmount();
+    expect(a.abgebrochen()).toBeGreaterThan(0);
   });
 });

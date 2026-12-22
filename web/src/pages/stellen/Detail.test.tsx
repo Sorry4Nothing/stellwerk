@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { JobDetail } from '../../api';
 import { waehle } from '../../test/auswahl';
+import { animateSpion, reduziert } from '../../test/bewegung';
 import StelleDetail from './Detail';
 import { apiErsatz, detail, dossier, json, zeige, type Aufruf } from './testdaten';
 
@@ -395,5 +396,81 @@ describe('Stelle: Dossier', () => {
     ok = true;
     await nutzer.click(screen.getByRole('button', { name: 'Nochmals erstellen' }));
     expect(await screen.findByRole('heading', { name: 'Dossier bereit' })).toBeInTheDocument();
+  });
+});
+
+describe('Dossier fertig: Bewegung', () => {
+  let a: ReturnType<typeof animateSpion>;
+  const erzeugen = (ok = true) =>
+    server(detail({ dossiers: [dossier()] }), (z) =>
+      z.pfad === '/jobs/1/dossier' && z.methode === 'POST' ? (ok ? json(200, dossier()) : json(501, { fehler: 'Dossier ist nicht eingerichtet' })) : undefined,
+    );
+  const schrift = () => document.querySelector('.stellen-schrift');
+  const zeilen = () => a.spion.mock.calls.filter(([k]) => 'strokeDashoffset' in k[0]!);
+  beforeEach(() => {
+    reduziert(false);
+    a = animateSpion();
+  });
+  afterEach(() => a.entfernen());
+
+  it('bewegt nichts, wenn eine Stelle mit fertigem Dossier nur geladen wird', async () => {
+    erzeugen();
+    zeige(routen, '/stellen/1');
+    expect(await screen.findByRole('heading', { name: 'Dossier bereit' })).toBeInTheDocument();
+    expect(a.spion).not.toHaveBeenCalled();
+    expect(schrift()).toBeNull();
+  });
+
+  it('schreibt nach einer selbst gestarteten, gelungenen Erzeugung; Meldung und Fokus kommen sofort', async () => {
+    erzeugen();
+    const nutzer = userEvent.setup();
+    zeige(routen, '/stellen/1');
+    const knopf = await screen.findByRole('button', { name: 'Word und PDF neu erzeugen' });
+    await nutzer.click(knopf);
+    // Die Meldung steht schon da, die Schreib-Bewegung läuft noch (sie hält die Karte nicht auf).
+    expect(await screen.findByText('Dossier bereit. Word und PDF sind erzeugt.')).toHaveAttribute('role', 'status');
+    expect(schrift()).toBeInTheDocument();
+    expect(schrift()).toHaveAttribute('aria-hidden', 'true');
+    expect(zeilen()).toHaveLength(20); // zwei Blätter mit je 10 Zeilen
+    expect(zeilen()[0]![1]).toMatchObject({ duration: 240, fill: 'backwards' });
+    expect(a.spion.mock.calls.some(([k]) => JSON.stringify(k).includes('scale(0.85)'))).toBe(true); // der Chip
+    expect(knopf).toBeEnabled();
+    expect(knopf).toHaveFocus();
+    expect(screen.getByRole('button', { name: /Anschreiben/ })).toBeEnabled();
+    // Danach räumt sie sich weg.
+    await waitFor(() => expect(schrift()).toBeNull(), { timeout: 4000 });
+  });
+
+  it('bewegt nichts, wenn die Erzeugung scheitert', async () => {
+    erzeugen(false);
+    const nutzer = userEvent.setup();
+    zeige(routen, '/stellen/1');
+    await nutzer.click(await screen.findByRole('button', { name: 'Word und PDF neu erzeugen' }));
+    await screen.findByRole('heading', { name: 'Word und PDF konnten nicht erstellt werden' });
+    expect(a.spion).not.toHaveBeenCalled();
+    expect(schrift()).toBeNull();
+    expect(screen.queryByText('Dossier bereit. Word und PDF sind erzeugt.')).toBeNull();
+  });
+
+  it('zeigt bei «Bewegung reduzieren» nur die Meldung, ohne Bewegung', async () => {
+    reduziert(true);
+    erzeugen();
+    const nutzer = userEvent.setup();
+    zeige(routen, '/stellen/1');
+    await nutzer.click(await screen.findByRole('button', { name: 'Word und PDF neu erzeugen' }));
+    expect(await screen.findByText('Dossier bereit. Word und PDF sind erzeugt.')).toBeInTheDocument();
+    expect(a.spion).not.toHaveBeenCalled();
+    expect(schrift()).toBeNull();
+  });
+
+  it('bricht die Bewegung ab, wenn man die Seite verlässt', async () => {
+    erzeugen();
+    const nutzer = userEvent.setup();
+    const { unmount } = zeige(routen, '/stellen/1');
+    await nutzer.click(await screen.findByRole('button', { name: 'Word und PDF neu erzeugen' }));
+    await screen.findByText('Dossier bereit. Word und PDF sind erzeugt.');
+    expect(a.abgebrochen()).toBe(0);
+    unmount();
+    expect(a.abgebrochen()).toBe(a.spion.mock.calls.length);
   });
 });

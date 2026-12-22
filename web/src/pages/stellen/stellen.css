@@ -85,7 +85,7 @@
 .stellen-formular { display: grid; gap: var(--abstand-3); }
 
 /* Dossier */
-.stellen-dossier { display: grid; gap: var(--abstand-3); background: var(--flaeche); }
+.stellen-dossier { position: relative; display: grid; gap: var(--abstand-3); background: var(--flaeche); }
 .stellen-dossier h2 { display: flex; align-items: center; gap: var(--abstand-2); color: var(--gruen); font-size: var(--schrift-m); }
 .stellen-dossier h2.stellen-dossier-fehler { color: var(--akzent-text); }
 .stellen-dokumente { display: grid; grid-template-columns: 1fr 1fr; gap: var(--abstand-2); }
@@ -111,6 +111,21 @@
   animation: stellen-drehen 0.9s linear infinite;
 }
 @keyframes stellen-drehen { to { transform: rotate(360deg); } }
+/* Zwei Blätter schreiben sich oben rechts in die Karte, darüber springt «Dossier bereit» auf. Fängt keine Klicks. */
+.stellen-schrift {
+  position: absolute;
+  top: var(--abstand-4);
+  right: var(--abstand-4);
+  display: flex;
+  align-items: center;
+  gap: var(--abstand-2);
+  pointer-events: none;
+}
+.stellen-blatt { width: 2.75rem; height: 3.85rem; flex: none; }
+.stellen-blatt-flaeche { fill: var(--text); }
+.stellen-spur { stroke: var(--rahmen); stroke-width: 5; stroke-dasharray: 1 2; }
+.stellen-spur-titel { stroke: var(--akzent); stroke-width: 7; }
+.stellen-chip { background: var(--gruen); color: var(--auf-akzent); }
 
 /* Seitenspalte */
 .stellen-block { display: grid; gap: var(--abstand-3); }

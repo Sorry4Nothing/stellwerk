@@ -1,5 +1,7 @@
-import { useId } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { abbrechen, animiere } from '../../bewegung';
 import type { Statistik } from '../../api';
+import { SCHRITT, START, WACHSEN, wachsen } from './wachsen';
 import { beschriftet, monatKurz, monatMitJahr, monatsName, wochenKurz } from './logik';
 
 const B = 300; // Breite der Zeichnung in Einheiten
@@ -12,8 +14,25 @@ const UNTEN = 22; // Platz für die Achsenbeschriftung
  * Die Zeichnung ist nur ein Bild: dieselben Zahlen stehen als Tabelle für Screenreader daneben,
  * und jeder Balken trägt seine Zahl als Text.
  */
-export function Zeitreihe({ st }: { st: Statistik }) {
+export function Zeitreihe({ st, animiert }: { st: Statistik; animiert: boolean }) {
   const titelId = useId();
+  const bild = useRef<SVGSVGElement>(null);
+  const [anfang] = useState(animiert);
+  // Balken wachsen von der Achse nach oben, ihre Zahlen blenden danach ein. Nur beim ersten Zeichnen.
+  useLayoutEffect(() => {
+    if (!anfang || !bild.current) return;
+    const balken = [...bild.current.querySelectorAll('.st-balken-alt, .st-balken-laufend')];
+    const zahlen = [...bild.current.querySelectorAll('.st-text-zahl')];
+    const schritt = Math.min(SCHRITT, 660 / Math.max(balken.length, 1));
+    const ende = [
+      ...balken.map((b, i) => wachsen(b, 'scaleY(0)', START + i * schritt)),
+      ...zahlen.map((z, i) => {
+        const lauf = animiere(z, [{ opacity: 0 }, { opacity: 1 }], WACHSEN / 2, { delay: START + i * schritt + WACHSEN / 2, fill: 'backwards' });
+        return () => abbrechen(lauf);
+      }),
+    ];
+    return () => ende.forEach((f) => f?.());
+  }, [anfang]);
   const monatlich = st.zeitraum === 'alle';
   const reihe = monatlich ? st.pro_monat : st.pro_woche;
   const n = reihe.length;
@@ -33,7 +52,7 @@ export function Zeitreihe({ st }: { st: Statistik }) {
           ? `Seit ${erster ? monatMitJahr(erster.start) : '–'}, Ziel ${st.monat.ziel} im Monat`
           : `${st.monat.anzahl} im ${monatsName(st.monat.monat)}, Ziel ${st.monat.ziel} im Monat`}
       </p>
-      <svg className="st-zeit" viewBox={`0 0 ${B} ${H}`} aria-hidden="true" focusable="false">
+      <svg ref={bild} className="st-zeit" viewBox={`0 0 ${B} ${H}`} aria-hidden="true" focusable="false">
         <line className="st-achse" x1="0" x2={B} y1={H - UNTEN} y2={H - UNTEN} />
         {monatlich && (
           <>
