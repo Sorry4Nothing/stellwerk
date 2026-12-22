@@ -77,6 +77,14 @@ describe('Verteilen', () => {
     const { beschriftungen } = verteilen(g, ZUHAUSE, 18, [treffer(1, { ort: 'Musterstadt' }), treffer(2, { ort: 'Musterstadtnord', lat: 47.3001, lon: 8.8001 })]);
     expect(beschriftungen).toHaveLength(1);
   });
+  it('setzt den Namen über die Punkte, wenn darunter ein Punkt eines anderen Ortes liegt', () => {
+    const a = treffer(1, { ort: 'Musterstadt' });
+    const { markierungen, beschriftungen } = verteilen(g, ZUHAUSE, 18, [a, treffer(2, { ort: 'Beispieldorf', lat: a.lat! - 1.8 / 110.574, lon: a.lon! })]);
+    const name = beschriftungen.find((b) => b.text === 'Musterstadt');
+    expect(name).toBeDefined();
+    const punkt = markierungen[0]!;
+    expect(name!.y).toBeLessThan(punkt.y);
+  });
   it('kürzt Orte mit mehreren Namen', () => {
     expect(ortKurz('Musterstadt, Beispieldorf')).toBe('Musterstadt');
     expect(ortKurz('Beispieldorf ZH / Musterstadt')).toBe('Beispieldorf ZH');

@@ -86,10 +86,18 @@ export const ortKurz = (ort: string) => (ort.split(/[,/(;]/)[0] ?? '').trim();
 
 const VERSATZ = 17;
 
+/** Liegt ein Punkt (Kreis, Radius 19 samt Rand) auf dem Namen (13 px Schrift, Basislinie y)? */
+function ueberdeckt(b: Beschriftung, p: { x: number; y: number }) {
+  const halb = b.text.length * 3.6;
+  const dx = Math.max(Math.abs(p.x - b.x) - halb, 0);
+  const dy = Math.max(b.y - 12 - p.y, p.y - (b.y + 4), 0);
+  return Math.hypot(dx, dy) < 19;
+}
+
 /**
  * Punkte und Ortsnamen auf die Karte legen. Stellen im selben Ort liegen
  * übereinander und werden im Kreis auseinandergelegt. Namen, die sich mit einem
- * schon gesetzten überdecken würden, bleiben weg (die Liste nennt jeden Ort).
+ * schon gesetzten oder einen Punkt überdecken würden, bleiben weg (die Liste nennt jeden Ort).
  */
 export function verteilen(g: Geometrie, zuhause: Punkt, umkreisKm: number, treffer: readonly KarteTreffer[]) {
   const gruppen = new Map<string, KarteTreffer[]>();
@@ -100,26 +108,35 @@ export function verteilen(g: Geometrie, zuhause: Punkt, umkreisKm: number, treff
   }
   const markierungen: Markierung[] = [];
   const beschriftungen: Beschriftung[] = [];
+  const kandidaten: { text: string; x: number; unten: number; oben: number }[] = [];
   for (const gruppe of gruppen.values()) {
     const mitte = aufKarte(g, zuhause, umkreisKm, gruppe[0]!.lat!, gruppe[0]!.lon!);
     const n = gruppe.length;
     const radius = n === 1 ? 0 : VERSATZ * Math.max(1, n / 5);
+    let oben = mitte.y;
     let unten = mitte.y;
     gruppe.forEach((t, i) => {
       const winkel = -Math.PI / 2 + (2 * Math.PI * i) / n;
       const x = mitte.x + radius * Math.cos(winkel);
       const y = mitte.y + radius * Math.sin(winkel);
+      oben = Math.min(oben, y);
       unten = Math.max(unten, y);
       markierungen.push({ treffer: t, x, y });
     });
     const text = ortKurz(gruppe[0]!.ort);
-    if (text) beschriftungen.push({ text, x: mitte.x, y: unten + 32 });
+    if (text) kandidaten.push({ text, x: mitte.x, unten: unten + 32, oben: oben - 24 });
+  }
+  // Der Name steht unter dem Ort; liegt dort ein Punkt (auch aus einem anderen Ort), darüber.
+  const punkte = [g.mitte, ...markierungen];
+  for (const k of kandidaten) {
+    const b = [k.unten, k.oben].map((y) => ({ text: k.text, x: k.x, y })).find((c) => !punkte.some((p) => ueberdeckt(c, p))) ?? { text: k.text, x: k.x, y: k.unten };
+    beschriftungen.push(b);
   }
   // «Zuhause» steht schon unter der Mitte: nichts darf darüber liegen.
   const gesetzt: Beschriftung[] = [{ text: 'Zuhause', x: g.mitte.x, y: g.mitte.y + 34 }];
   for (const b of beschriftungen.sort((a, c) => a.y - c.y)) {
     const frei = gesetzt.every((g) => Math.abs(g.x - b.x) > (g.text.length + b.text.length) * 3.6 || Math.abs(g.y - b.y) > 15);
-    if (frei) gesetzt.push(b);
+    if (frei && !punkte.some((p) => ueberdeckt(b, p))) gesetzt.push(b);
   }
   return { markierungen, beschriftungen: gesetzt.slice(1) };
 }

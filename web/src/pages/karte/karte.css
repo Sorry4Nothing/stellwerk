@@ -54,8 +54,8 @@
 
 /* Sortierung: die Beschriftung ist nur für Screenreader */
 .karte-sortierung .segment legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.karte-sortierung .segment-optionen { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--abstand-1); }
-.karte-sortierung .segment label { justify-content: center; padding: 0; border-radius: var(--radius-s); }
+.karte-sortierung .segment-optionen { display: grid; grid-template-columns: repeat(3, 1fr); justify-self: stretch; gap: var(--abstand-1); }
+.karte-sortierung .segment label { justify-content: center; padding: 0 var(--abstand-2); border-radius: var(--radius-s); }
 
 /* Liste */
 .liste { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--abstand-1); }
