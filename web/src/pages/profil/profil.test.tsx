@@ -222,7 +222,7 @@ describe('Erfahrung und Angaben', () => {
     await user.clear(mail);
     await user.type(mail, 'max.example.ch');
     await user.click(screen.getByRole('button', { name: 'Fertig' }));
-    expect(screen.getByText(/fehlt das @, zum Beispiel robin@example\.ch/)).toBeInTheDocument();
+    expect(screen.getByText(/fehlt das @, zum Beispiel max@example\.ch/)).toBeInTheDocument();
     expect(mail).toHaveAttribute('aria-invalid', 'true');
     expect(mail).toHaveFocus();
     expect(schreibend()).toEqual([]);

@@ -43,8 +43,8 @@ export function kenntnisFehler(name: string, vorhanden: Kenntnis[]): string | un
 export function emailFehler(email: string): string | undefined {
   const m = email.trim();
   if (!m) return undefined;
-  if (!m.includes('@')) return 'Der E-Mail-Adresse fehlt das @, zum Beispiel robin@example.ch.';
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m)) return 'Die E-Mail-Adresse ist nicht vollständig, zum Beispiel robin@example.ch.';
+  if (!m.includes('@')) return 'Der E-Mail-Adresse fehlt das @, zum Beispiel max@example.ch.';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m)) return 'Die E-Mail-Adresse ist nicht vollständig, zum Beispiel max@example.ch.';
   return undefined;
 }
 

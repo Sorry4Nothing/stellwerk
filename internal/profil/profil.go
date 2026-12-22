@@ -148,7 +148,7 @@ func Pruefen(p Profil) (Profil, error) {
 		}
 	}
 	if m := out.Angaben.Email; m != "" && !emailOK(m) {
-		return out, ungueltig("der E-Mail-Adresse fehlt etwas, zum Beispiel robin@example.ch")
+		return out, ungueltig("der E-Mail-Adresse fehlt etwas, zum Beispiel max@example.ch")
 	}
 	return out, nil
 }

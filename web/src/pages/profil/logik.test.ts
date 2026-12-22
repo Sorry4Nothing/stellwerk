@@ -14,8 +14,8 @@ describe('kenntnisFehler', () => {
 });
 
 describe('emailFehler', () => {
-  it('nennt das fehlende @', () => expect(emailFehler('robin.keller.example.ch')).toMatch(/fehlt das @/));
-  it('prüft Punkt nach dem @', () => expect(emailFehler('robin@beispiel')).toMatch(/nicht vollständig/));
+  it('nennt das fehlende @', () => expect(emailFehler('max.muster.example.ch')).toMatch(/fehlt das @/));
+  it('prüft Punkt nach dem @', () => expect(emailFehler('max@beispiel')).toMatch(/nicht vollständig/));
   it('erlaubt leer und gültig', () => {
     expect(emailFehler('')).toBeUndefined();
     expect(emailFehler('max.muster@example.ch')).toBeUndefined();
