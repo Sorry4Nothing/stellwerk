@@ -10,9 +10,10 @@ import (
 
 func gebaut() fstest.MapFS {
 	return fstest.MapFS{
-		"index.html":       {Data: []byte("<!doctype html><title>Stellwerk</title>")},
-		"favicon.svg":      {Data: []byte("<svg/>")},
-		"assets/app-1a.js": {Data: []byte("console.log(1)")},
+		"index.html":                       {Data: []byte("<!doctype html><title>Stellwerk</title>")},
+		"favicon.svg":                      {Data: []byte("<svg/>")},
+		"assets/app-1a.js":                 {Data: []byte("console.log(1)")},
+		"assets/maplibre-gl-worker-2b.mjs": {Data: []byte("self.onmessage=1")},
 	}
 }
 
@@ -73,7 +74,7 @@ func TestFehlendeAssetIst404NichtIndex(t *testing.T) {
 
 func TestSicherheitskopfzeilen(t *testing.T) {
 	soll := map[string]string{
-		"Content-Security-Policy": "default-src 'self'; img-src 'self' data:; style-src 'self'; frame-ancestors 'none'",
+		"Content-Security-Policy": "default-src 'self'; img-src 'self' data:; style-src 'self'; connect-src 'self' https://vectortiles.geo.admin.ch; worker-src 'self'; frame-ancestors 'none'",
 		"X-Content-Type-Options":  "nosniff",
 		"Referrer-Policy":         "no-referrer",
 	}
@@ -122,5 +123,36 @@ func TestHandlerMitEingebettetemOrdner(t *testing.T) {
 	rec := hole(t, Handler(), "GET", "/")
 	if rec.Code != 200 && rec.Code != 404 {
 		t.Errorf("Status %d", rec.Code)
+	}
+}
+
+// Die Karte braucht genau den Kartenhost von swisstopo und Worker vom eigenen Server; sonst wird nichts gelockert.
+func TestCSPNurKartenhostUndEigenerWorker(t *testing.T) {
+	for _, verboten := range []string{"unsafe-inline", "unsafe-eval", "blob:", "*", "http:", "script-src", "style-src 'self' "} {
+		if strings.Contains(ContentSecurityPolicy, verboten) {
+			t.Errorf("CSP enthält %q: %s", verboten, ContentSecurityPolicy)
+		}
+	}
+	for _, d := range strings.Split(ContentSecurityPolicy, ";") {
+		d = strings.TrimSpace(d)
+		for _, wort := range strings.Fields(d) {
+			if strings.HasPrefix(wort, "https://") && wort != "https://vectortiles.geo.admin.ch" {
+				t.Errorf("fremder Host in der CSP: %q", wort)
+			}
+		}
+		if strings.HasPrefix(d, "worker-src ") && d != "worker-src 'self'" {
+			t.Errorf("worker-src muss 'self' sein: %q", d)
+		}
+		if strings.HasPrefix(d, "connect-src ") && d != "connect-src 'self' https://vectortiles.geo.admin.ch" {
+			t.Errorf("connect-src: %q", d)
+		}
+	}
+}
+
+// Der Worker der Karte ist ein Modul (.mjs): mit nosniff muss er als JavaScript ausgeliefert werden.
+func TestWorkerDateiAlsJavaScript(t *testing.T) {
+	rec := hole(t, handlerAus(gebaut()), "GET", "/assets/maplibre-gl-worker-2b.mjs")
+	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/javascript") {
+		t.Errorf("Content-Type %q", ct)
 	}
 }

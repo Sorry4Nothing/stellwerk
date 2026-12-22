@@ -80,9 +80,14 @@ func datei(fsys fs.FS, name string) bool {
 	return err == nil && !info.IsDir()
 }
 
+// ContentSecurityPolicy erlaubt ausser dem eigenen Server nur die Kartendaten von swisstopo (Kacheln und
+// Schriften, per fetch) und Worker von der eigenen Adresse; kein blob:, kein unsafe-inline.
+const ContentSecurityPolicy = "default-src 'self'; img-src 'self' data:; style-src 'self'; " +
+	"connect-src 'self' https://vectortiles.geo.admin.ch; worker-src 'self'; frame-ancestors 'none'"
+
 func kopfzeilen(w http.ResponseWriter) {
 	h := w.Header()
-	h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self'; frame-ancestors 'none'")
+	h.Set("Content-Security-Policy", ContentSecurityPolicy)
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "no-referrer")
 }

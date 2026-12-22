@@ -90,6 +90,21 @@
 
 /* Zeichnung */
 .kf { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.kf-bild.maplibregl-map { position: absolute; inset: 0; width: 100%; height: 100%; background: var(--bg); }
+.kf-bild canvas { outline: none; }
+.kf-mit-bild .kf-grund { fill: transparent; }
+.kf-mit-bild .kf-raster { display: none; }
+.kf-quelle, .kf-bild-fehlt {
+  position: absolute;
+  right: var(--abstand-3);
+  bottom: var(--abstand-2);
+  margin: 0;
+  font-size: var(--schrift-s);
+  color: var(--gedaempft);
+  pointer-events: none;
+  text-shadow: 0 0 3px var(--bg), 0 0 3px var(--bg);
+}
+.kf-bild-fehlt { left: var(--abstand-3); right: auto; top: 5rem; bottom: auto; max-width: 24rem; }
 .kf-grund { fill: var(--bg); }
 .kf-raster { stroke: var(--leiste-rand); stroke-width: 1; fill: none; }
 .kf-ring, .kf-ring-halb { fill: none; stroke: var(--akzent); }
