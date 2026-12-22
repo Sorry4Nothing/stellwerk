@@ -99,12 +99,13 @@ paths:
       responses:
         "200": {description: Erzeugte Version, content: {application/json: {schema: {$ref: "#/components/schemas/Dossier"}}}}
         "404": {$ref: "#/components/responses/Fehler"}
+        "422": {$ref: "#/components/responses/Fehler"}  # Text ungültig oder Dossier gescheitert (z. B. Anschreiben länger als eine Seite)
         "501": {$ref: "#/components/responses/Fehler"}
   /jobs/{id}/dossier/{version}/{format}:
     parameters:
       - {$ref: "#/components/parameters/Id"}
       - {name: version, in: path, required: true, schema: {type: integer, minimum: 1}}
-      - {name: format, in: path, required: true, schema: {type: string, enum: [docx, pdf]}}
+      - {name: format, in: path, required: true, schema: {type: string, enum: [docx, pdf, anschreiben-docx, anschreiben-pdf, lebenslauf-docx, lebenslauf-pdf, gesamt-pdf], description: "docx = anschreiben-docx, pdf = gesamt-pdf (Anschreiben und Lebenslauf in einer Datei)"}}
     get:
       summary: Datei einer Dossier-Version laden
       operationId: dossierDatei

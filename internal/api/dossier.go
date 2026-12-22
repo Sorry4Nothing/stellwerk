@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/Sorry4Nothing/stellwerk/internal/model"
@@ -84,7 +85,8 @@ func (a *API) dossierDatei(w http.ResponseWriter, r *http.Request) {
 	id, ok := idAusPfad(r)
 	version, err := strconv.Atoi(r.PathValue("version"))
 	format := r.PathValue("format")
-	if !ok || err != nil || version < 1 || (format != "docx" && format != "pdf") {
+	endung, bekannt := dossierFormate[format]
+	if !ok || err != nil || version < 1 || !bekannt {
 		fehler(w, http.StatusNotFound, "Nicht gefunden")
 		return
 	}
@@ -101,16 +103,40 @@ func (a *API) dossierDatei(w http.ResponseWriter, r *http.Request) {
 	}
 	defer f.Close()
 	typ := "application/pdf"
-	if format == "docx" {
+	if endung == "docx" {
 		typ = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 	}
-	name := "Dossier_" + strconv.FormatInt(id, 10) + "_v" + strconv.Itoa(version) + "." + format
+	// «docx» und «pdf» heissen wie bisher; die Einzeldateien tragen ihre Art im Namen.
+	name := "Dossier_" + strconv.FormatInt(id, 10) + "_v" + strconv.Itoa(version)
+	if art, _, hat := strings.Cut(format, "-"); hat {
+		name += "_" + art
+	}
+	name += "." + endung
 	w.Header().Set("Content-Type", typ)
 	w.Header().Set("Content-Disposition", `attachment; filename="`+filepath.Base(name)+`"`)
 	http.ServeContent(w, r, name, a.Jetzt(), f)
 }
 
+// dossierFormate sind die erlaubten Werte für {format} mit der Dateiendung.
+var dossierFormate = map[string]string{
+	"docx": "docx", "pdf": "pdf", // Kurzform für anschreiben-docx und gesamt-pdf
+	"anschreiben-docx": "docx", "anschreiben-pdf": "pdf",
+	"lebenslauf-docx": "docx", "lebenslauf-pdf": "pdf",
+	"gesamt-pdf": "pdf",
+}
+
 func (a *API) dossierFehler(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, model.ErrUngueltig) {
+		fehler(w, http.StatusUnprocessableEntity, "Dossier-Text ungültig")
+		return
+	}
+	var g *model.DossierGescheitert
+	if errors.As(err, &g) {
+		// Der Nutzer sieht nur den fachlichen Grund, das Log die technische Ursache.
+		a.Log.Warn("Dossier gescheitert", "pfad", r.URL.Path, "grund", g.Grund, "ursache", g.Ursache)
+		fehler(w, http.StatusUnprocessableEntity, g.Error())
+		return
+	}
 	if errors.Is(err, model.ErrNichtErzeugt) {
 		fehler(w, http.StatusNotFound, "Datei noch nicht erzeugt")
 		return

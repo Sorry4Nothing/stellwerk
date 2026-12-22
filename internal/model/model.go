@@ -180,3 +180,23 @@ func DedupeKey(firma, titel, ort string) string {
 
 // ErrNichtErzeugt sagt: die Dossier-Version gibt es, aber die Datei wurde noch nicht erzeugt.
 var ErrNichtErzeugt = errors.New("Datei noch nicht erzeugt")
+
+// ErrUngueltig sagt: der JSON-Text eines Dossiers ist nicht brauchbar.
+var ErrUngueltig = errors.New("Dossier-Text ungültig")
+
+// ErrDossierGescheitert ist das Kennzeichen für DossierGescheitert (mit errors.Is prüfbar).
+var ErrDossierGescheitert = errors.New("Dossier gescheitert")
+
+// DossierGescheitert sagt: Word oder PDF konnten nicht erzeugt werden.
+// Grund ist ein knapper fachlicher Satz (z. B. «Anschreiben hat 2 Seiten»), den
+// man dem Nutzer zeigen darf. Ursache hat die technischen Einzelheiten fürs Log.
+type DossierGescheitert struct {
+	Grund   string
+	Ursache error
+}
+
+func (e *DossierGescheitert) Error() string { return "Dossier gescheitert: " + e.Grund }
+func (e *DossierGescheitert) Unwrap() error { return e.Ursache }
+
+// Is lässt errors.Is(err, ErrDossierGescheitert) zutreffen.
+func (e *DossierGescheitert) Is(ziel error) bool { return ziel == ErrDossierGescheitert }
