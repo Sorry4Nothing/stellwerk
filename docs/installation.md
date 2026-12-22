@@ -114,14 +114,13 @@ Optional als Typ «HTTP(s) - Keyword» mit dem Stichwort `"status":"ok"`. Der Mo
 
 ## Quellen mit Schlüssel (optional)
 
-Zwei Quellen brauchen einen Schlüssel aus der Umgebung. Trage ihn nur in `.env` ein, nie in Git:
+Adzuna braucht einen Schlüssel aus der Umgebung. Trage ihn nur in `.env` ein, nie in Git:
 
 | Quelle | Variablen | Ohne Schlüssel |
 |---|---|---|
 | Adzuna (Schweiz) | `ADZUNA_APP_ID`, `ADZUNA_APP_KEY` | keine Quelle, keine Anfrage |
-| Websuche (Brave Search API) | `BRAVE_API_KEY` | keine Quelle, keine Anfrage |
 
-Nach dem Eintragen: `docker compose up -d`. Die Quelle erscheint unter «Quellen». Entfernst du einen Schlüssel wieder, bleibt die Quelle stehen und zeigt «Kein Schlüssel eingerichtet».
+Nach dem Eintragen: `docker compose up -d`. Die Quelle erscheint unter «Quellen». Entfernst du den Schlüssel wieder, bleibt die Quelle stehen und zeigt «Kein Schlüssel eingerichtet».
 
 ## 8. Weitere Einträge
 

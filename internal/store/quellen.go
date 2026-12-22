@@ -29,7 +29,7 @@ func (s *Store) QuelleAnlegen(ctx context.Context, name, art, adresse string) (m
 		return model.Quelle{}, errors.New("Name fehlt")
 	}
 	switch art {
-	case model.ArtPortal, model.ArtFirma, model.ArtMail, model.ArtAdzuna, model.ArtWebsuche:
+	case model.ArtPortal, model.ArtFirma, model.ArtMail, model.ArtAdzuna:
 	default:
 		return model.Quelle{}, fmt.Errorf("unbekannte Art %q", art)
 	}
