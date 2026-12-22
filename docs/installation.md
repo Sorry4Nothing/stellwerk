@@ -54,6 +54,8 @@ sed -i "s/^STELLWERK_TOKEN=.*/STELLWERK_TOKEN=$(openssl rand -hex 32)/" .env
 
 Das Token (mindestens 16 Zeichen) kopierst du in die Konfiguration des MCP-Servers, siehe dessen README. Ohne gültiges Token startet Stellwerk nicht, sobald `STELLWERK_API_ADRESSE` gesetzt ist.
 
+Soll Claude den MCP-Server aus dem Internet erreichen, richte danach den Zugang ein: Anmeldung mit Pocket ID und Cloudflare Tunnel, siehe [zugang.md](zugang.md).
+
 ## 4. Starten
 
 ```bash

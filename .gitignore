@@ -6,6 +6,7 @@ daten/
 .env
 .env.*
 !.env.example
+zugang.env
 
 node_modules/
 dist/

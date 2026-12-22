@@ -1,0 +1,73 @@
+# Ergänzung für den Zugang von aussen: Pocket ID (Anmeldung), MCP-Server und Cloudflare Tunnel.
+# Start: siehe docs/zugang.md. Die Werte für den Zugang stehen in zugang.env (nie im Git), die
+# übrigen in .env. Die Geheimnisse von Pocket ID und dem Tunnel gehören nicht in .env: Stellwerk liest sie.
+#
+# Nach aussen geht nur der Tunnel. Er erreicht Pocket ID und den MCP-Server über das
+# Docker-Netz. Das Dashboard und die Stellwerk-API werden nie veröffentlicht.
+services:
+  stellwerk:
+    environment:
+      # API-Port mit Token für den MCP-Server, nur im Docker-Netz erreichbar
+      STELLWERK_API_ADRESSE: ":8081"
+
+  stellwerk-mcp:
+    # Der MCP-Server liegt in einem eigenen Repo. MCP_REPO_REF wählt Branch oder Tag.
+    build: https://github.com/Sorry4Nothing/stellwerk-mcp.git#${MCP_REPO_REF:-develop}
+    image: stellwerk-mcp:latest
+    restart: unless-stopped
+    depends_on:
+      - stellwerk
+    environment:
+      MCP_PORT: "8081"
+      STELLWERK_API_URL: http://stellwerk:8081/api/v1/
+      STELLWERK_API_TOKEN: ${STELLWERK_TOKEN:?STELLWERK_TOKEN fehlt in .env}
+      OAUTH_ISSUER: ${OAUTH_ISSUER:?OAUTH_ISSUER fehlt in zugang.env}
+      MCP_PUBLIC_URL: ${MCP_PUBLIC_URL:?MCP_PUBLIC_URL fehlt in zugang.env}
+      # Leer erlaubt nur das erste Starten von Pocket ID; der MCP-Server startet ohne diesen Wert nicht.
+      OAUTH_ALLOWED_SUB: ${OAUTH_ALLOWED_SUB:-}
+      OAUTH_SCOPE: ${OAUTH_SCOPE:-}
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/8081 && printf 'GET /health HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '200 OK' <&3"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  pocket-id:
+    image: ghcr.io/pocket-id/pocket-id:v2-distroless
+    restart: unless-stopped
+    environment:
+      APP_URL: ${OAUTH_ISSUER:?OAUTH_ISSUER fehlt in zugang.env}
+      ENCRYPTION_KEY: ${POCKET_ID_KEY:?POCKET_ID_KEY fehlt in zugang.env}
+      # Der Tunnel schickt die echte Adresse des Besuchers im Kopf mit; er liegt im Docker-Netz.
+      TRUST_PROXY: ${POCKET_ID_TRUST_PROXY:-172.16.0.0/12}
+    user: "1000:1000"
+    volumes:
+      - ./data/pocket-id:/app/data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "/app/pocket-id", "healthcheck"]
+      interval: 1m30s
+      timeout: 5s
+      retries: 2
+      start_period: 10s
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    # Die Zuordnung Adresse -> Dienst steht in Cloudflare (Zero Trust, Tunnel), siehe docs/zugang.md.
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?TUNNEL_TOKEN fehlt in zugang.env}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
