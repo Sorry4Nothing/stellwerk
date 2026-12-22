@@ -20,8 +20,9 @@ const basis = "https://www.beispiel.example"
 // attrappe ersetzt den Client: sie liefert gespeicherte Seiten oder Fehler und
 // merkt sich, was abgerufen wurde.
 type attrappe struct {
-	seiten    map[string]string // Adresse -> Datei in testdata
-	fehler    map[string]error  // Adresse -> Fehler
+	seiten    map[string]string           // Adresse -> Datei in testdata
+	fehler    map[string]error            // Adresse -> Fehler
+	antworten map[string]*crawler.Antwort // fertige Antworten (z. B. PDF), gehen vor
 	abgerufen []string
 }
 
@@ -29,6 +30,9 @@ func (a *attrappe) Holen(_ context.Context, adresse string) (*crawler.Antwort, e
 	a.abgerufen = append(a.abgerufen, adresse)
 	if err := a.fehler[adresse]; err != nil {
 		return nil, err
+	}
+	if r, ok := a.antworten[adresse]; ok {
+		return r, nil
 	}
 	datei, ok := a.seiten[adresse]
 	if !ok {
@@ -42,7 +46,8 @@ func (a *attrappe) Holen(_ context.Context, adresse string) (*crawler.Antwort, e
 }
 
 func testAdapter() *adapter {
-	return &adapter{jetzt: func() time.Time { return time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC) }}
+	jetzt := func() time.Time { return time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC) }
+	return &adapter{jetzt: jetzt, leser: StandardLeser{Jetzt: jetzt}}
 }
 
 func titel(stellen []model.NeueStelle) []string {
@@ -83,18 +88,18 @@ func TestSuchen(t *testing.T) {
 			wantTitel: []string{"Informatiker EFZ", "Webentwickler", "Praktikant ICT"},
 		},
 		{
-			name: "Übersicht folgt Links, kaputte Detailseite wird übersprungen",
+			name: "Übersicht folgt Links, kaputte Detailseite bleibt als Listeneintrag",
 			a: attrappe{seiten: map[string]string{
 				basis + "/jobs":                   "uebersicht.html",
 				basis + "/jobs/entwickler":        "detail-entwickler.html",
 				basis + "/jobs/support?ref=a&b=1": "detail-support.html",
 			}},
 			adresse:   basis + "/jobs",
-			wantTitel: []string{"Softwareentwickler", "Supporter 60-80%"},
+			wantTitel: []string{"Softwareentwickler", "Supporter 60-80%", "Kaputte Seite"},
 			wantCalls: []string{basis + "/jobs", basis + "/jobs/entwickler", basis + "/jobs/support?ref=a&b=1", basis + "/jobs/kaputt"},
 		},
 		{
-			name: "Detailseite mit Netzfehler wird übersprungen",
+			name: "Detailseite mit Netzfehler: Listeneintrag bleibt",
 			a: attrappe{
 				seiten: map[string]string{
 					basis + "/jobs":                   "uebersicht.html",
@@ -103,7 +108,7 @@ func TestSuchen(t *testing.T) {
 				fehler: map[string]error{basis + "/jobs/entwickler": errors.New("Zeitüberschreitung")},
 			},
 			adresse:   basis + "/jobs",
-			wantTitel: []string{"Supporter 60-80%"},
+			wantTitel: []string{"Entwickler", "Supporter 60-80%", "Kaputte Seite"},
 		},
 		{
 			name:      "abgelaufene Stellen fallen weg, heute gültige bleiben",
@@ -127,7 +132,7 @@ func TestSuchen(t *testing.T) {
 				fehler: map[string]error{basis + "/jobs/support?ref=a&b=1": gesperrt},
 			},
 			adresse:    basis + "/jobs",
-			wantTitel:  []string{"Softwareentwickler"},
+			wantTitel:  []string{"Softwareentwickler", "Support", "Kaputte Seite"},
 			wantFehler: crawler.ErrGesperrt,
 			wantCalls:  []string{basis + "/jobs", basis + "/jobs/entwickler", basis + "/jobs/support?ref=a&b=1"},
 		},

@@ -18,6 +18,7 @@ import (
 	"github.com/Sorry4Nothing/stellwerk/internal/backup"
 	"github.com/Sorry4Nothing/stellwerk/internal/config"
 	"github.com/Sorry4Nothing/stellwerk/internal/crawler"
+	"github.com/Sorry4Nothing/stellwerk/internal/crawler/adzuna"
 	"github.com/Sorry4Nothing/stellwerk/internal/crawler/firmen"
 	"github.com/Sorry4Nothing/stellwerk/internal/db"
 	"github.com/Sorry4Nothing/stellwerk/internal/dossier"
@@ -75,6 +76,20 @@ func run(log *slog.Logger) error {
 	// gesetztem Schlüssel adapter[model.ArtX] = ...Neu(...). Ohne Schlüssel kein Adapter, keine Anfrage.
 	//
 	// adzuna (#72):
+	if err := schluesselQuelle(ctx, st, "Adzuna", model.ArtAdzuna, cfg.AdzunaID != "" && cfg.AdzunaKey != "", log); err != nil {
+		return err
+	}
+	if cfg.AdzunaID != "" && cfg.AdzunaKey != "" {
+		adzunaEinst := &einstellungen.Dienst{Store: st, Datei: cfg.Datei, Log: log}
+		adapter[model.ArtAdzuna] = adzuna.Neu(cfg.AdzunaID, cfg.AdzunaKey, adzuna.Optionen{
+			Umkreis: func(ctx context.Context) int { // Umkreis aus den Einstellungen, bei jedem Lauf neu gelesen
+				if e, err := adzunaEinst.Lesen(ctx); err == nil {
+					return e.UmkreisKm
+				}
+				return 0
+			},
+		})
+	}
 	//
 	// websuche (#73):
 	//
@@ -93,15 +108,23 @@ func run(log *slog.Logger) error {
 	}
 	client := lauf.Client
 	entdecker := &entdecken.Dienst{Speicher: st, Firmen: &entdecken.Overpass{}, Client: client, Log: log}
-	lauf.Entdecken = func(ctx context.Context) {
+	// Mitte und Umkreis aus den Einstellungen; ohne Adresse und Umkreis gibt es nichts zu entdecken.
+	ort := func(ctx context.Context) (model.Punkt, int, bool) {
 		e, err := einst.Lesen(ctx)
 		if err != nil || e.Zuhause == nil || e.UmkreisKm <= 0 {
-			return // ohne Adresse und Umkreis gibt es nichts zu entdecken
+			return model.Punkt{}, 0, false
 		}
-		if _, err := entdecker.Lauf(ctx, *e.Zuhause, e.UmkreisKm); err != nil && ctx.Err() == nil {
-			log.Warn("Firmen entdecken fehlgeschlagen", "fehler", err)
+		return *e.Zuhause, e.UmkreisKm, true
+	}
+	// Der Suchlauf stösst nur die Firmenliste an; geprüft wird laufend im Hintergrund.
+	lauf.Entdecken = func(ctx context.Context) {
+		if mitte, km, ok := ort(ctx); ok {
+			if err := entdecker.Aktualisieren(ctx, mitte, km); err != nil && ctx.Err() == nil {
+				log.Warn("Firmenliste holen fehlgeschlagen", "fehler", err)
+			}
 		}
 	}
+	go entdecker.Laufend(ctx, ort)
 	if _, err := runner.UhrzeitenLesen(cfg.Datei.Lauf.Zeiten); err != nil {
 		return err
 	}
