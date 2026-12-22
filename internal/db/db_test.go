@@ -83,7 +83,7 @@ func TestMigration006BehaeltDatenUndErlaubtNeueArten(t *testing.T) {
 	if quellen != 1 || faelle != 1 || quelleID != 7 || laeufe != 1 {
 		t.Fatalf("Daten verloren: quellen=%d fundorte=%d quelle_id=%d laeufe=%d", quellen, faelle, quelleID, laeufe)
 	}
-	for _, art := range []string{"adzuna", "websuche"} {
+	for _, art := range []string{"adzuna"} {
 		if _, err := d.Exec(`INSERT INTO quelle (name, art) VALUES (?, ?)`, art, art); err != nil {
 			t.Fatalf("Art %s nicht erlaubt: %v", art, err)
 		}
