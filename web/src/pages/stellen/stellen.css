@@ -1,0 +1,171 @@
+/* Stellen: Liste und Detail. Nur Tokens als Farben und Masse, Klassen mit Präfix «stellen-». */
+
+.stellen-gedaempft { color: var(--gedaempft); }
+.stellen-klein-text { font-size: var(--schrift-s); }
+.stellen-aktionen { display: flex; flex-wrap: wrap; align-items: center; gap: var(--abstand-2); }
+
+/* Auswahlliste im Look der Eingabefelder */
+.feld select {
+  width: 100%;
+  min-height: var(--ziel);
+  padding: var(--abstand-2) var(--abstand-3);
+  background: var(--bg);
+  border: 1px solid var(--rahmen);
+  border-radius: var(--radius-m);
+}
+.stellen-filter .feld input[type='search'] { appearance: none; }
+.stellen-filter > .feld:first-child { grid-column: span 2; }
+
+.stellen-haken {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--abstand-2);
+  min-height: var(--ziel);
+  font-size: var(--schrift-s);
+  font-weight: 600;
+  cursor: pointer;
+}
+.stellen-haken input { width: 1.25rem; height: 1.25rem; accent-color: var(--akzent); flex: none; }
+
+/* Liste */
+.stellen-filter {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13.5rem, 1fr));
+  gap: var(--abstand-3) var(--abstand-4);
+  align-items: end;
+  margin-bottom: var(--abstand-3);
+}
+.stellen-haken-gruppe {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--abstand-2) var(--abstand-5);
+}
+.stellen-haken-gruppe .btn { margin-left: auto; }
+.stellen-anzahl { color: var(--gedaempft); font-size: var(--schrift-s); margin-bottom: var(--abstand-3); }
+
+.stellen-liste { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--abstand-2); }
+.stellen-zeile {
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--abstand-4);
+  min-height: 4.5rem;
+  padding: var(--abstand-3) var(--abstand-4);
+  background: var(--flaeche);
+  border-radius: var(--radius-m);
+  text-decoration: none;
+}
+.stellen-zeile:hover { background: var(--flaeche-2); }
+.stellen-zeile-match .match { font-size: var(--schrift-xl); }
+.stellen-zeile-match .match-leer { display: block; font-size: var(--schrift-xs); line-height: 1.3; }
+.stellen-zeile-text { display: grid; gap: 2px; min-width: 0; }
+.stellen-zeile-titel { font-weight: 650; overflow-wrap: anywhere; }
+.stellen-zeile-angaben { color: var(--gedaempft); font-size: var(--schrift-s); overflow-wrap: anywhere; }
+.stellen-zeile-marken { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--abstand-2); max-width: 16rem; }
+.stellen-zeile-datum { color: var(--gedaempft); font-size: var(--schrift-xs); white-space: nowrap; }
+
+/* Detail */
+.stellen-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 18rem;
+  gap: var(--abstand-6);
+  align-items: start;
+}
+.stellen-hauptspalte, .stellen-seitenspalte { display: grid; gap: var(--abstand-5); min-width: 0; }
+.stellen-seitenspalte { gap: var(--abstand-3); }
+.stellen-titelzeile { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--abstand-4); }
+.stellen-titelzeile h1 { overflow-wrap: anywhere; margin-bottom: var(--abstand-1); }
+.stellen-match-gross { text-align: right; flex: none; max-width: 9rem; }
+.stellen-match-gross .match { font-size: var(--schrift-xxl); }
+.stellen-marken { display: flex; flex-wrap: wrap; gap: var(--abstand-2); margin-top: calc(var(--abstand-3) * -1); }
+.stellen-marken:empty { display: none; }
+
+.stellen-hinweisbox {
+  padding: var(--abstand-3) var(--abstand-4);
+  background: var(--flaeche);
+  border-radius: var(--radius-m);
+  border-left: 4px solid var(--rahmen);
+}
+
+.stellen-dialogfehler {
+  padding: var(--abstand-3) var(--abstand-4);
+  background: var(--fehler-flaeche);
+  color: var(--fehler-text);
+  border-radius: var(--radius-m);
+}
+
+.stellen-klein { font-size: var(--schrift-s); font-weight: 650; margin-bottom: var(--abstand-2); }
+.stellen-passt { color: var(--gruen); }
+.stellen-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.stellen-gekuerzt { max-height: 12rem; overflow: hidden; mask-image: linear-gradient(#000 70%, transparent); }
+.stellen-text + .btn { margin-top: var(--abstand-2); }
+.stellen-zweispaltig { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: var(--abstand-3) var(--abstand-5); }
+.stellen-formular { display: grid; gap: var(--abstand-3); }
+
+/* Dossier */
+.stellen-dossier { display: grid; gap: var(--abstand-3); background: var(--flaeche); }
+.stellen-dossier h2 { display: flex; align-items: center; gap: var(--abstand-2); color: var(--gruen); font-size: var(--schrift-m); }
+.stellen-dossier h2.stellen-dossier-fehler { color: var(--akzent-text); }
+.stellen-dokumente { display: grid; grid-template-columns: 1fr 1fr; gap: var(--abstand-2); }
+.stellen-dokument {
+  display: grid;
+  gap: 2px;
+  min-height: 3.5rem;
+  padding: var(--abstand-3);
+  text-align: left;
+  background: var(--flaeche-2);
+  border: 0;
+  border-radius: var(--radius-m);
+  font-weight: 650;
+}
+.stellen-dokument:hover { background: var(--aktiv); }
+.stellen-dokument small { font-weight: 400; color: var(--gedaempft); font-size: var(--schrift-s); }
+.stellen-dreher {
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid var(--gedaempft);
+  border-top-color: var(--akzent-text);
+  border-radius: 50%;
+  animation: stellen-drehen 0.9s linear infinite;
+}
+@keyframes stellen-drehen { to { transform: rotate(360deg); } }
+
+/* Seitenspalte */
+.stellen-block { display: grid; gap: var(--abstand-3); }
+.stellen-block .btn { justify-self: start; }
+.stellen-fundorte, .stellen-verlauf { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--abstand-3); }
+.stellen-fundorte li, .stellen-verlauf li { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.stellen-verlauf li { padding-left: var(--abstand-3); border-left: 2px solid var(--aktiv); }
+.stellen-verlauf time { color: var(--gedaempft); font-size: var(--schrift-s); }
+
+/* Leseansicht für Anschreiben und Lebenslauf */
+.stellen-lesen { display: grid; gap: var(--abstand-4); }
+.stellen-lesen-leiste { display: flex; flex-wrap: wrap; gap: var(--abstand-3); align-items: center; justify-content: space-between; }
+.stellen-lesen-wahl, .stellen-lesen-laden { display: flex; flex-wrap: wrap; gap: var(--abstand-2); }
+.stellen-lesen-wahl .btn[aria-pressed='true'] { background: var(--text); color: var(--bg); }
+.stellen-papier {
+  /* Ein Blatt Papier bleibt weiss. */
+  --papier: #ffffff;
+  --papier-text: #15191c;
+  justify-self: center;
+  width: min(100%, 42rem);
+  min-height: 30rem;
+  padding: var(--abstand-7);
+  background: var(--papier);
+  color: var(--papier-text);
+  border-radius: var(--radius-s);
+  display: grid;
+  align-content: start;
+  gap: var(--abstand-3);
+  font-size: var(--schrift-s);
+}
+.stellen-papier h2 { font-size: var(--schrift-m); }
+.stellen-papier h3 { font-size: var(--schrift-s); margin-top: var(--abstand-2); }
+.stellen-papier p, .stellen-papier pre { overflow-wrap: anywhere; }
+.stellen-papier-empfaenger { display: grid; }
+.stellen-papier-hinweis, .stellen-papier-untertitel, .stellen-cv-text { opacity: 0.85; }
+.stellen-roh { margin: 0; white-space: pre-wrap; font-size: var(--schrift-xs); }
+.stellen-cv-zeit { font-weight: 650; }
+.stellen-cv-eintrag { display: grid; gap: 2px; }
