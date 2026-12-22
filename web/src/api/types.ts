@@ -203,6 +203,8 @@ export interface Statistik {
   /** Laufender Monat gegen das feste Ziel */
   monat: { monat: string; anzahl: number; ziel: number };
   gespraeche: { job_id: number; firma: string; datum: string | null }[];
+}
+
 // --- Profil ---
 
 export type Stufe = 'alltag' | 'gut' | 'grundlagen';
