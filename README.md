@@ -1,49 +1,173 @@
 # Stellwerk
 
-Sammelt passende IT-Stellen aus Jobportalen und von Firmenseiten der Region, bewertet sie und führt Bewerbungen vom Fund bis zur Antwort.
+[![CI](https://github.com/Sorry4Nothing/stellwerk/actions/workflows/ci.yml/badge.svg)](https://github.com/Sorry4Nothing/stellwerk/actions/workflows/ci.yml)
+
+Stellwerk sucht automatisch IT-Stellen, filtert sie grob, zeigt sie in einem Dashboard und führt Bewerbungen vom Fund bis zur Antwort. Bewerben tut immer der Mensch: Stellwerk verschickt nichts.
 
 Status: im Aufbau.
 
+## Architektur
+
+```mermaid
+flowchart LR
+    subgraph heim["Stellwerk (ein Container im Heimnetz)"]
+        S["Scheduler<br/>mehrmals täglich"] --> A["Adapter<br/>Firmen-Karriereseiten"]
+        A --> V["Vorfilter"]
+        V --> DB[("SQLite")]
+        DB <--> API["API /api/v1"]
+        API --> D["Dashboard<br/>Port 8080, ohne Token"]
+        API --> DO["Dossier-Skript<br/>Python, LibreOffice"]
+        API --> TP["API-Port mit Token<br/>optional"]
+    end
+    W(["Webseiten der Firmen"]) --> A
+    TP --> M["stellwerk-mcp<br/>eigenes Repo"]
+    M --> C["Claude"]
+```
+
+- Der Scheduler startet die Suche zu festen Uhrzeiten, dazu gibt es im Dashboard den Knopf «Jetzt suchen». Jede Quelle hat einen eigenen Adapter. Fällt eine aus, laufen die anderen weiter.
+- Der Vorfilter sortiert nur klar Unpassendes aus und nennt den Grund. Er benutzt kein Sprachmodell. Den Match in Prozent trägt Claude über den MCP-Server ein; ohne Match steht «noch nicht bewertet».
+- Das Dossier-Skript (`dossier/dossier.py`) macht aus Text und Word-Vorlage Anschreiben und Lebenslauf als Word und PDF.
+- Der MCP-Server ([stellwerk-mcp](https://github.com/Sorry4Nothing/stellwerk-mcp)) ist ein eigenes Repo. Er spricht nur mit der API, nie mit der Datenbank, und kann nichts löschen und nichts versenden. Über ihn holt Claude Stellen, trägt Match und Dossier-Text ein und liest Job-Mails, die Stellwerk selbst nicht liest.
+
+Nie nach aussen gehen: das Dashboard, die Datenbank, die Dossiers sowie Profil und Stammdaten. Stellwerk veröffentlicht keinen Port im Internet. Nach aussen geht höchstens der Port des MCP-Servers, mit eigener Anmeldung.
+
+## Start mit einem Befehl
+
+Ohne Docker, mit den Beispieldateien (erfundene Firmen und Orte). Voraussetzung: Go 1.27 oder neuer, Node 24 für das Dashboard.
+
+```sh
+npm --prefix web ci && npm --prefix web run build
+mkdir -p data
+STELLWERK_CONFIG=config.example.yaml STELLWERK_FIRMEN=firmen.example.yaml go run ./cmd/stellwerk
+```
+
+Danach antwortet `http://localhost:8080/health` mit `{"status":"ok"}` und `http://localhost:8080/` zeigt das Dashboard. Die Datenbank entsteht unter `data/stellwerk.db`. Die Firmen aus `firmen.example.yaml` gibt es nicht wirklich; Suchläufe finden dort nichts.
+
+Mit Docker:
+
+```sh
+grep -v -E '^STELLWERK_(DB|DATEN|BACKUP|CONFIG|FIRMEN|PROFIL|STAMMDATEN)=' .env.example > .env
+mkdir -p data && cp config.example.yaml data/config.yaml && cp firmen.example.yaml data/firmen.yaml
+docker compose up -d --build
+```
+
+Der Docker-Weg wird in der CI gebaut (`docker build`), aber nicht lokal gestartet. Schritt für Schritt für den Server: [docs/installation.md](docs/installation.md).
+
+## Konfiguration
+
+Geheimnisse und Pfade stehen in Umgebungsvariablen, Vorlage in [.env.example](.env.example). Die Datei `.env` kommt nie ins Git.
+
+| Variable | Bedeutung | Standard |
+|---|---|---|
+| `STELLWERK_ADDR` | Dashboard-Port: Oberfläche und API ohne Token | `:8080` |
+| `STELLWERK_API_ADRESSE` | API-Port mit Token für den MCP-Server, leer = aus | leer |
+| `STELLWERK_TOKEN` | Token des API-Ports, mindestens 16 Zeichen, nur nötig mit `STELLWERK_API_ADRESSE` | leer |
+| `STELLWERK_DB` | Pfad der SQLite-Datei | `data/stellwerk.db` |
+| `STELLWERK_DATEN` | Ordner für erzeugte Dossiers (Word, PDF) | `data/dossiers` |
+| `STELLWERK_BACKUP` | Ordner für die täglichen Sicherungen, die letzten 14 bleiben | `data/backup` |
+| `STELLWERK_CONFIG` | Pfad zu `config.yaml`, Vorlage: [config.example.yaml](config.example.yaml) | leer |
+| `STELLWERK_FIRMEN` | Pfad zur Firmenliste, Vorlage: [firmen.example.yaml](firmen.example.yaml) | leer |
+| `STELLWERK_PROFIL` | Suchprofil (Markdown, persönlich), wird dem MCP-Server über die API geliefert | leer |
+| `STELLWERK_STAMMDATEN` | Stammdaten (Markdown, persönlich), wie das Profil | leer |
+| `STELLWERK_VORLAGE` | Word-Vorlage für das Dossier | `vorlage.docx` eine Ebene über `STELLWERK_DATEN` |
+| `STELLWERK_TZ` | Zeitzone der Suchzeiten und der Sicherung | `Europe/Zurich` |
+| `STELLWERK_PORT` | Nur für `compose.yaml`: Port auf dem Host | `8080` |
+
+`config.yaml` enthält nichts Geheimes: Suchbegriffe und Orte (`suche`), die Suchzeiten (`lauf.zeiten`, Standard 06:00, 10:00, 14:00 und 18:00) und die Regeln des Vorfilters (`vorfilter`). Die Firmenliste ist eine YAML-Datei mit Name, Ort und Karriereseite je Firma. Beide Dateien werden beim Start gelesen.
+
+## Ordner
+
+| Ordner | Inhalt |
+|---|---|
+| `cmd/stellwerk/` | Einstieg: Server, `import`, `healthcheck` |
+| `internal/api/` | Routen unter `/api/v1`, Vertrag in `openapi.yaml` |
+| `internal/crawler/` | Adapter-Schnittstelle, höflicher HTTP-Client, `robots.txt`; Adapter für Firmenseiten unter `firmen/` |
+| `internal/runner/` | Scheduler und Suchläufe |
+| `internal/vorfilter/` | Grobe Regeln, die Unpassendes aussortieren |
+| `internal/store/`, `internal/db/` | SQLite: Stellen, Quellen, Läufe, Verlauf, Dossiers |
+| `internal/dossier/`, `dossier/` | Aufruf des Python-Skripts, Skript und Tests |
+| `internal/backup/` | Tägliche Sicherung der Datenbank |
+| `internal/importer/` | Einlesen einer Stellenliste (Markdown-Tabelle) |
+| `internal/web/`, `web/` | Dashboard (React, TypeScript, Vite), eingebettet per `go:embed` |
+| `docs/` | Installation und Entscheide |
+
 ## Entwicklung
 
-Voraussetzung: Go 1.27 oder neuer.
+Go 1.27 oder neuer. Das Dashboard braucht Node 24, das Dossier Python 3 mit den Paketen aus `dossier/requirements.txt` (für PDF zusätzlich LibreOffice und die Schrift Carlito).
 
-```
+```sh
 go test ./...
+gofmt -l .
+go vet ./...
+mkdir -p data
 go run ./cmd/stellwerk
 ```
 
-Danach antwortet `http://localhost:8080/health`. Einstellungen stehen in `.env.example` und `config.example.yaml`.
+Danach antwortet `http://localhost:8080/health`. Einstellungen stehen in `.env.example` und `config.example.yaml`. Den Ordner `data/` legt das Programm nicht selbst an. Das Dashboard muss vorher gebaut werden, siehe unten.
+
+Stellenliste einlesen (Markdown-Tabelle, persönlich, nicht im Repo): `go run ./cmd/stellwerk import pfad/zur/liste.md`. Ein zweiter Lauf erzeugt keine Doppelten.
+
+Dossier-Tests: `pip install -r dossier/requirements.txt pytest && pytest dossier`.
 
 ### Zwei Ports
 
 - **Dashboard-Port** (`STELLWERK_ADDR`, Standard `:8080`): Oberfläche und `/api/v1` **ohne Token**. Es gibt keine Anmeldung in der App. Der Port gehört nur ins Heimnetz oder ins Tailscale, nie ins Internet.
 - **API-Port** (`STELLWERK_API_ADRESSE`, leer = aus): dieselbe API **mit** `Authorization: Bearer <Token>`, für den MCP-Server. Das Token (`STELLWERK_TOKEN`, mindestens 16 Zeichen) ist nur nötig, wenn dieser Port gesetzt ist. Nicht nach aussen veröffentlichen.
 
-```
+```sh
 STELLWERK_API_ADRESSE=127.0.0.1:8081 STELLWERK_TOKEN=$(openssl rand -hex 32) go run ./cmd/stellwerk
 ```
 
-## Dashboard entwickeln
+### Dashboard entwickeln
 
 Die Oberfläche liegt in `web/` (Vite, React, TypeScript). Sie ist nur für den Computer gedacht (ab 1024 px Breite) und hat keine Anmeldung. Der Build landet in `internal/web/dist` und wird per `go:embed` ins Programm eingebettet.
 
 Mit eingebettetem Dashboard starten (Voraussetzung: Node 24):
 
-```
+```sh
 npm --prefix web ci && npm --prefix web run build && go run ./cmd/stellwerk
 ```
 
 Zum Entwickeln mit Neuladen: den Go-Server auf Port 8080 laufen lassen und in einem zweiten Terminal `npm --prefix web run dev` starten. Der Entwicklungsserver leitet `/api` an `localhost:8080` weiter. Prüfen: `npm --prefix web run lint`, `typecheck`, `test`.
 
-Stellenliste einlesen (Markdown-Tabelle, persönlich, nicht im Repo): `go run ./cmd/stellwerk import pfad/zur/liste.md`. Ein zweiter Lauf erzeugt keine Doppelten.
+### Betrieb mit Docker
 
-## Betrieb mit Docker
-
-```
-cp .env.example .env     # Werte eintragen, vor allem STELLWERK_TOKEN
-mkdir -p data && cp config.example.yaml data/config.yaml
+```sh
+grep -v -E '^STELLWERK_(DB|DATEN|BACKUP|CONFIG|FIRMEN|PROFIL|STAMMDATEN)=' .env.example > .env
+mkdir -p data && cp config.example.yaml data/config.yaml && cp firmen.example.yaml data/firmen.yaml
 docker compose up -d --build
 ```
 
-Das Image enthält das Dashboard, das Go-Programm, Python und LibreOffice. Die Datenbank liegt auf dem Volume `./data`, täglich um 03:30 entsteht dort unter `backup/` eine Sicherung (die letzten 14 bleiben). `/health` prüft die Datenbank und eignet sich für Uptime Kuma.
+Das `grep` lässt die Pfad-Zeilen aus `.env`: Pfade im Container setzen das Image und `compose.yaml`. Weitere Werte (Port, Token) stehen in [docs/installation.md](docs/installation.md). Das Image enthält das Dashboard, das Go-Programm, Python und LibreOffice. Die Datenbank liegt auf dem Volume `./data`, täglich um 03:30 entsteht dort unter `backup/` eine Sicherung (die letzten 14 bleiben). `/health` prüft die Datenbank und eignet sich für Uptime Kuma.
+
+## Regeln für den Crawler
+
+Der Crawler liest nur öffentliche Seiten und verhält sich dabei höflich. Das steckt im gemeinsamen HTTP-Client (`internal/crawler/client.go`), jeder Adapter benutzt ihn.
+
+- Die `robots.txt` des Hosts wird gelesen (24 Stunden zwischengespeichert) und eingehalten. Ist sie nicht erreichbar oder antwortet sie mit einem Serverfehler, wird nichts geladen.
+- Höchstens eine Anfrage alle 5 Sekunden und Host.
+- Ehrlicher User-Agent: `Stellwerk/1.0 (+https://github.com/Sorry4Nothing/stellwerk)`.
+- Bei HTTP 403, HTTP 429 oder einer Captcha-Seite hält die Quelle an. Sie bleibt still, bis sie im Dashboard fortgesetzt wird, der Grund steht dort.
+- Sperren werden nie umgangen. Weiterleitungen auf einen anderen Host werden nicht verfolgt, Adressen im eigenen Netz nicht abgerufen.
+- Portale, deren Nutzungsbedingungen Crawler verbieten, werden nicht gelesen: [Entscheid 004](docs/entscheide/004-kein-portal-crawling.md).
+
+## Sicherheit
+
+- Das Dashboard hat keinen Login, weil es nur im Heimnetz oder über Tailscale erreichbar sein soll. Das Netz ist die Zugangskontrolle: [Entscheid 005](docs/entscheide/005-kein-login-zwei-ports.md).
+- Für den MCP-Server gibt es einen zweiten Port, der nur mit Token antwortet. Er startet nur, wenn `STELLWERK_API_ADRESSE` gesetzt und das Token mindestens 16 Zeichen lang ist.
+- Geheimnisse stehen nur in `.env` auf dem Server. Im Repo liegt `.env.example` ohne Werte. Persönliche Dateien (Profil, Stammdaten, Vorlage, Firmenliste, Dossiers, Datenbank) gehören nie ins Git; die CI prüft jeden Push mit einem Secret-Scan.
+- Der Container läuft ohne Root-Rechte, mit schreibgeschütztem Dateisystem und ohne Linux-Capabilities.
+
+## Entscheide
+
+Kurze Notizen, warum es so gebaut ist:
+
+- [001 Warum Go](docs/entscheide/001-warum-go.md)
+- [002 SQLite](docs/entscheide/002-sqlite.md)
+- [003 Getrennter MCP-Server](docs/entscheide/003-getrennter-mcp.md)
+- [004 Kein Crawling von Jobportalen](docs/entscheide/004-kein-portal-crawling.md)
+- [005 Kein Login, zwei Ports](docs/entscheide/005-kein-login-zwei-ports.md)
+
+## Lizenz
+
+MIT, siehe [LICENSE](LICENSE).
