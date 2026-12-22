@@ -1,0 +1,26 @@
+# Persönliche Daten: nie ins Repo
+daten/
+*.docx
+*.pdf
+*.sqlite*
+.env
+.env.*
+!.env.example
+
+node_modules/
+dist/
+__pycache__/
+test-results/
+bin/
+*.exe
+*.db
+coverage.*
+
+# Schlüssel
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+secrets.*
