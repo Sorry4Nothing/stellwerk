@@ -1,0 +1,39 @@
+/* Quellen: nur Liste. Nur Tokens, keine festen Farben, nur das dunkle Design. */
+
+.qu-banner { margin-bottom: var(--abstand-3); display: grid; gap: var(--abstand-1); }
+.qu-banner h2 { font-size: var(--schrift-m); }
+.qu-banner p { color: var(--gedaempft); font-size: var(--schrift-s); }
+
+.qu-liste { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--abstand-2); }
+.qu-zeile {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: start;
+  gap: var(--abstand-4);
+  padding: var(--abstand-3) var(--abstand-4);
+  background: var(--flaeche);
+  border-radius: var(--radius-m);
+}
+.qu-zeile[data-zustand='angehalten'], .qu-zeile[data-zustand='fehler'] { border-left: 4px solid var(--akzent); }
+.qu-info { display: grid; gap: var(--abstand-1); min-width: 0; }
+.qu-name { font-size: var(--schrift-m); overflow-wrap: anywhere; }
+.qu-status { font-size: var(--schrift-s); color: var(--gedaempft); }
+.qu-status-warn { color: var(--akzent-text); font-weight: 600; }
+.qu-leise { font-size: var(--schrift-s); color: var(--gedaempft); max-width: 36rem; }
+.qu-fehler-text { color: var(--akzent-text); }
+.qu-aktionen { display: flex; flex-wrap: wrap; align-items: center; gap: var(--abstand-3); margin-top: var(--abstand-1); }
+.qu-link {
+  min-height: var(--ziel);
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: var(--schrift-s);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.qu-anzahl { font-size: var(--schrift-xl); line-height: var(--ziel); font-variant-numeric: tabular-nums; min-width: 2rem; text-align: right; }
+.qu-zeile .toggle { align-self: start; }
+
+.qu-laeufe { list-style: none; margin: var(--abstand-2) 0 0; padding: 0; display: grid; gap: var(--abstand-1); font-size: var(--schrift-s); }
+.qu-laeufe li { display: grid; grid-template-columns: 9.5rem 1fr; gap: var(--abstand-3); }
+.qu-laeufe time { color: var(--gedaempft); }
