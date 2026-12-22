@@ -385,7 +385,7 @@ components:
       properties:
         id: {type: integer, format: int64}
         name: {type: string}
-        art: {type: string, enum: [portal, firma, mail]}
+        art: {type: string, enum: [portal, firma, mail, adzuna, websuche]}
         adresse: {type: string}
         aktiv: {type: boolean}
         zustand: {type: string, enum: [ok, angehalten, fehler]}

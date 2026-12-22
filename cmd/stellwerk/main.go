@@ -69,6 +69,15 @@ func run(log *slog.Logger) error {
 	if err := quellenAusFirmenliste(ctx, st, cfg.FirmenPfad, log); err != nil {
 		return err
 	}
+	adapter := map[string]crawler.Adapter{model.ArtFirma: firmen.Neu()}
+	// Quellen mit Schlüssel: jede Quelle trägt sich hier selbst ein, in einem eigenen Block.
+	// Muster: schluesselQuelle(ctx, st, "Name", model.ArtX, cfg.XKey != "", log), dann bei
+	// gesetztem Schlüssel adapter[model.ArtX] = ...Neu(...). Ohne Schlüssel kein Adapter, keine Anfrage.
+	//
+	// adzuna (#72):
+	//
+	// websuche (#73):
+	//
 	// Suchbegriffe, Stichwörter und Suchzeiten kommen aus den Einstellungen im Dashboard,
 	// dann aus config.yaml; K.o.-Wörter und Mindestpensum zusätzlich aus dem Suchprofil (STELLWERK_PROFIL). Der Vorfilter und der Runner lesen sie bei jedem Lauf neu.
 	einst := &einstellungen.Dienst{Store: st, Datei: cfg.Datei, Log: log, Profil: &vorfilter.ProfilDatei{Pfad: cfg.ProfilPfad, Log: log}}
@@ -76,7 +85,7 @@ func run(log *slog.Logger) error {
 	lauf := &runner.Runner{
 		Store:      st,
 		Client:     crawler.NewClient(),
-		Adapter:    map[string]crawler.Adapter{model.ArtFirma: firmen.Neu()},
+		Adapter:    adapter,
 		Suche:      cfg.Datei.Suche,
 		SucheLesen: einst.Suche,
 		Vorfilter:  pruefen,

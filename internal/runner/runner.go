@@ -112,8 +112,10 @@ func (r *Runner) quelle(ctx context.Context, q model.Quelle) {
 	}
 	adapter, ok := r.Adapter[q.Art]
 	if !ok {
-		log.Warn("kein Adapter für diese Art von Quelle", "art", q.Art)
-		return
+		if q.Art != model.ArtAdzuna && q.Art != model.ArtWebsuche {
+			log.Warn("kein Adapter für diese Art von Quelle", "art", q.Art)
+		}
+		return // Quellen mit Schlüssel haben ohne Schlüssel keinen Adapter: kein Lauf, keine Anfrage
 	}
 
 	lauf, err := r.Store.LaufStarten(ctx, q.ID)

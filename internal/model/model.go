@@ -104,6 +104,9 @@ const (
 	ArtPortal = "portal"
 	ArtFirma  = "firma"
 	ArtMail   = "mail"
+	// Quellen mit Schlüssel aus der Umgebung: ohne Schlüssel läuft keine von beiden.
+	ArtAdzuna   = "adzuna"
+	ArtWebsuche = "websuche"
 )
 
 // Zustände einer Quelle.

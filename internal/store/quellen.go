@@ -28,7 +28,9 @@ func (s *Store) QuelleAnlegen(ctx context.Context, name, art, adresse string) (m
 	if name == "" {
 		return model.Quelle{}, errors.New("Name fehlt")
 	}
-	if art != model.ArtPortal && art != model.ArtFirma && art != model.ArtMail {
+	switch art {
+	case model.ArtPortal, model.ArtFirma, model.ArtMail, model.ArtAdzuna, model.ArtWebsuche:
+	default:
 		return model.Quelle{}, fmt.Errorf("unbekannte Art %q", art)
 	}
 	if _, err := s.db.ExecContext(ctx, `INSERT INTO quelle (name, art, adresse) VALUES (?, ?, ?)
