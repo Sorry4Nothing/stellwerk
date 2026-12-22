@@ -42,3 +42,18 @@
 .qu-laeufe { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--abstand-1); font-size: var(--schrift-s); }
 .qu-laeufe li { display: grid; grid-template-columns: 9.5rem 1fr; gap: var(--abstand-3); }
 .qu-laeufe time { color: var(--gedaempft); }
+
+/* Fortschritt der Firmensuche. Der Balken wächst per transform, nicht per Breite. */
+.qu-fortschritt { margin-bottom: var(--abstand-3); display: grid; gap: var(--abstand-2); }
+.qu-fortschritt h2 { font-size: var(--schrift-m); }
+.qu-fortschritt-satz { font-size: var(--schrift-m); font-variant-numeric: tabular-nums; }
+.qu-balken { height: 0.5rem; border-radius: var(--radius-s); background: var(--flaeche-2); overflow: hidden; }
+.qu-balken-fuell { height: 100%; background: var(--akzent); transform-origin: left; transition: transform var(--dauer-panel-auf) var(--kurve); }
+.qu-zahlen { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--abstand-3); font-variant-numeric: tabular-nums; }
+.qu-zahlen dt { font-size: var(--schrift-s); color: var(--gedaempft); }
+.qu-zahlen dd { margin: 0; font-size: var(--schrift-l); }
+.qu-schluessel { list-style: none; margin: var(--abstand-1) 0 0; padding: var(--abstand-2) 0 0; border-top: 1px solid var(--leiste-rand); display: grid; gap: var(--abstand-1); font-size: var(--schrift-s); }
+.qu-schluessel li { display: grid; grid-template-columns: 6rem minmax(0, 1fr); gap: var(--abstand-3); }
+.qu-schluessel-name { color: var(--text); }
+.qu-aus { color: var(--gedaempft); }
+.qu-leise { color: var(--gedaempft); font-size: var(--schrift-s); }

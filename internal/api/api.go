@@ -130,6 +130,7 @@ func (a *API) routen() http.Handler {
 	mux.HandleFunc("GET /api/v1/sources/{id}/runs", a.quelleLaeufe)
 	mux.HandleFunc("POST /api/v1/runs", a.laufStarten)
 	mux.HandleFunc("GET /api/v1/runs", a.laufStatus)
+	mux.HandleFunc("GET /api/v1/firmen/fortschritt", a.firmenFortschritt)
 	mux.HandleFunc("GET /api/v1/profile", a.profil)
 	mux.HandleFunc("GET /api/v1/stammdaten", a.stammdaten)
 	mux.HandleFunc("GET /api/v1/stats", a.statistik)

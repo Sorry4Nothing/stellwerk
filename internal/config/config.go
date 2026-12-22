@@ -26,6 +26,7 @@ type Config struct {
 	ProfilPfad     string // Suchprofil (Markdown, persönlich, ausserhalb von Git), optional
 	StammdatenPfad string // Stammdaten (Markdown, persönlich), optional
 	GeoURL         string // Adressdienst (Nominatim), leer = openstreetmap.org; für einen eigenen Server oder Tests
+	OverpassURL    string // Overpass-Dienst für die Firmenliste, leer = overpass-api.de; für einen Spiegel, wenn der öffentliche Dienst überlastet ist, oder für Tests
 	AdzunaID       string // Adzuna-API (Schweiz): App-ID, nur aus der Umgebung; leer = Quelle aus
 	AdzunaKey      string // Adzuna-API: Schlüssel, nur aus der Umgebung, nie loggen
 	Datei          Datei  // Inhalt der config.yaml
@@ -72,6 +73,7 @@ func Laden(env func(string) string) (Config, error) {
 		ProfilPfad:     env("STELLWERK_PROFIL"),
 		StammdatenPfad: env("STELLWERK_STAMMDATEN"),
 		GeoURL:         env("STELLWERK_GEO_URL"),
+		OverpassURL:    env("STELLWERK_OVERPASS_URL"),
 		AdzunaID:       env("ADZUNA_APP_ID"),
 		AdzunaKey:      env("ADZUNA_APP_KEY"),
 	}

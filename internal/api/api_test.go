@@ -77,7 +77,7 @@ func TestJedeRouteBrauchtToken(t *testing.T) {
 		{"PUT", "/api/v1/jobs/1/match"}, {"PUT", "/api/v1/jobs/1/dossier-text"}, {"POST", "/api/v1/jobs/1/dossier"},
 		{"GET", "/api/v1/jobs/1/dossier/1/pdf"}, {"GET", "/api/v1/applications"}, {"GET", "/api/v1/sources"},
 		{"POST", "/api/v1/sources"}, {"PATCH", "/api/v1/sources/1"}, {"POST", "/api/v1/sources/1/resume"},
-		{"GET", "/api/v1/sources/1/runs"}, {"POST", "/api/v1/runs"}, {"GET", "/api/v1/runs"}, {"GET", "/api/v1/profile"},
+		{"GET", "/api/v1/sources/1/runs"}, {"POST", "/api/v1/runs"}, {"GET", "/api/v1/runs"}, {"GET", "/api/v1/firmen/fortschritt"}, {"GET", "/api/v1/profile"},
 		{"GET", "/api/v1/stammdaten"}, {"GET", "/api/v1/gibt-es-nicht"},
 	}
 	for _, r := range routen {
