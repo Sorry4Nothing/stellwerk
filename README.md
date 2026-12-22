@@ -67,13 +67,13 @@ Geheimnisse und Pfade stehen in Umgebungsvariablen, Vorlage in [.env.example](.e
 | `STELLWERK_BACKUP` | Ordner für die täglichen Sicherungen, die letzten 14 bleiben | `data/backup` |
 | `STELLWERK_CONFIG` | Pfad zu `config.yaml`, Vorlage: [config.example.yaml](config.example.yaml) | leer |
 | `STELLWERK_FIRMEN` | Pfad zur Firmenliste, Vorlage: [firmen.example.yaml](firmen.example.yaml) | leer |
-| `STELLWERK_PROFIL` | Suchprofil (Markdown, persönlich), wird dem MCP-Server über die API geliefert | leer |
+| `STELLWERK_PROFIL` | Suchprofil (Markdown, persönlich): der Vorfilter liest daraus «K.o.» und «Gesucht», und der MCP-Server bekommt es über die API | leer |
 | `STELLWERK_STAMMDATEN` | Stammdaten (Markdown, persönlich), wie das Profil | leer |
 | `STELLWERK_VORLAGE` | Word-Vorlage für das Dossier | `vorlage.docx` eine Ebene über `STELLWERK_DATEN` |
 | `STELLWERK_TZ` | Zeitzone der Suchzeiten und der Sicherung | `Europe/Zurich` |
 | `STELLWERK_PORT` | Nur für `compose.yaml`: Port auf dem Host | `8080` |
 
-`config.yaml` enthält nichts Geheimes: Suchbegriffe und Orte (`suche`), die Suchzeiten (`lauf.zeiten`, Standard 06:00, 10:00, 14:00 und 18:00) und die Regeln des Vorfilters (`vorfilter`). Die Firmenliste ist eine YAML-Datei mit Name, Ort und Karriereseite je Firma. Beide Dateien werden beim Start gelesen.
+`config.yaml` enthält nichts Geheimes: Suchbegriffe und Orte (`suche`), die Suchzeiten (`lauf.zeiten`, Standard 06:00, 10:00, 14:00 und 18:00) und die Regeln des Vorfilters (`vorfilter`). Die Regeln des Vorfilters gelten in dieser Reihenfolge, die erste Quelle mit einer Angabe gewinnt: Einstellungen im Dashboard, dann das Suchprofil, dann `config.yaml`. Aus dem Profil liest er nur Eindeutiges (Wörter im Abschnitt «K.o.», «Pensum unter N %», einzelne Wörter aus «Gesucht»); die Datei wird bei Änderung neu gelesen, ohne Neustart. Die Firmenliste ist eine YAML-Datei mit Name, Ort und Karriereseite je Firma. Beide Dateien werden beim Start gelesen.
 
 ## Ordner
 

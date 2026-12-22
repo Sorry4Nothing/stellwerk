@@ -1,6 +1,10 @@
 // Paket einstellungen verbindet die Angaben aus dem Dashboard (Datenbank) mit
-// den Vorgaben aus config.yaml. Der Runner und der Vorfilter fragen hier
-// bei jedem Lauf nach; ohne gespeicherte Einstellung gilt config.yaml.
+// dem Suchprofil und den Vorgaben aus config.yaml. Der Runner und der Vorfilter
+// fragen hier bei jedem Lauf nach.
+//
+// Reihenfolge der Regeln, die erste Quelle mit einer Angabe gewinnt:
+// Einstellungen (Datenbank, im Dashboard geändert), dann Profil-Datei
+// (STELLWERK_PROFIL), dann config.yaml.
 package einstellungen
 
 import (
@@ -40,6 +44,27 @@ type Dienst struct {
 	Store *store.Store
 	Datei config.Datei // Vorgaben
 	Log   *slog.Logger
+
+	// Profil ist das Suchprofil; nil oder ohne Pfad = nicht eingerichtet.
+	// Es ersetzt die Vorgaben aus config.yaml, wo es etwas Eindeutiges sagt.
+	Profil *vorfilter.ProfilDatei
+}
+
+// datei sind die Vorgaben: config.yaml, überlagert vom Suchprofil.
+// Die Profil-Datei wird bei jedem Aufruf auf Änderung geprüft (siehe ProfilDatei).
+func (d *Dienst) datei() config.Datei {
+	p := d.Profil.Lesen()
+	datei := d.Datei
+	if len(p.KoTitel) > 0 {
+		datei.Vorfilter.KoTitel = p.KoTitel
+	}
+	if p.MinPensum > 0 {
+		datei.Vorfilter.MinPensum = p.MinPensum
+	}
+	if len(p.Stichworte) > 0 {
+		datei.Vorfilter.Stichworte = p.Stichworte
+	}
+	return datei
 }
 
 // Gespeichert sind die Schlüssel, die in der Datenbank stehen.
@@ -56,7 +81,7 @@ func (d *Dienst) lesen(ctx context.Context) (model.Einstellungen, Gespeichert, e
 	if err != nil {
 		return model.Einstellungen{}, nil, err
 	}
-	e := Vorgaben(d.Datei)
+	e := Vorgaben(d.datei())
 	json.Unmarshal([]byte(roh[KeyAdresse]), &e.Adresse)
 	if v, ok := roh[KeyZuhause]; ok {
 		var p *model.Punkt
@@ -148,14 +173,14 @@ func (d *Dienst) Suche(ctx context.Context) config.Suche {
 	return s
 }
 
-// Vorfilter sind die Regeln des Vorfilters: config.yaml, überlagert von den Einstellungen.
+// Vorfilter sind die Regeln des Vorfilters: config.yaml, überlagert vom Profil, darüber die Einstellungen.
 func (d *Dienst) Vorfilter(ctx context.Context) config.Vorfilter {
 	e, roh, err := d.lesen(ctx)
 	if err != nil {
 		d.log().Error("Einstellungen lesen", "fehler", err)
-		return d.Datei.Vorfilter
+		return d.datei().Vorfilter
 	}
-	return RegelnAus(e, roh, d.Datei)
+	return RegelnAus(e, roh, d.datei())
 }
 
 // RegelnAus legt gespeicherte Einstellungen über die Vorfilter-Regeln aus config.yaml.
@@ -176,7 +201,7 @@ func (d *Dienst) Regeln(ctx context.Context) (model.Einstellungen, config.Vorfil
 	if err != nil {
 		return e, config.Vorfilter{}, err
 	}
-	return e, RegelnAus(e, roh, d.Datei), nil
+	return e, RegelnAus(e, roh, d.datei()), nil
 }
 
 // Zeiten sind die Suchzeiten (HH:MM) und ob der Server überhaupt selbst sucht.
