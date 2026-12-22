@@ -112,6 +112,16 @@ Neuer Monitor in Uptime Kuma, von Hand eingetragen:
 
 Optional als Typ «HTTP(s) - Keyword» mit dem Stichwort `"status":"ok"`. Der Monitor darf nur aus dem Heimnetz abfragen.
 
+## Quellen mit Schlüssel (optional)
+
+Adzuna braucht einen Schlüssel aus der Umgebung. Trage ihn nur in `.env` ein, nie in Git:
+
+| Quelle | Variablen | Ohne Schlüssel |
+|---|---|---|
+| Adzuna (Schweiz) | `ADZUNA_APP_ID`, `ADZUNA_APP_KEY` | keine Quelle, keine Anfrage |
+
+Nach dem Eintragen: `docker compose up -d`. Die Quelle erscheint unter «Quellen». Entfernst du den Schlüssel wieder, bleibt die Quelle stehen und zeigt «Kein Schlüssel eingerichtet».
+
 ## 8. Weitere Einträge
 
 Heimdall und RackPeek: den Dienst dort von Hand eintragen, mit der Adresse `http://<server>:<port>/`.

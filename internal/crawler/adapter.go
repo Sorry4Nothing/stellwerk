@@ -25,6 +25,13 @@ var ErrGesperrt = errors.New("Quelle sperrt den Zugriff")
 // ist nicht lesbar. Die Seite wird nicht abgerufen.
 var ErrNichtErlaubt = errors.New("Lesen laut robots.txt nicht erlaubt")
 
+// Teillauf kann ein Adapter zusätzlich erfüllen, der pro Lauf nur einen Ausschnitt
+// liest (begrenzte Seiten, rotierende Suchbegriffe). Der Runner markiert dann keine
+// Stelle als abgelaufen: dass sie in diesem Ausschnitt fehlt, heisst nichts.
+type Teillauf interface {
+	Teillauf() bool
+}
+
 // Adapter liest eine Art von Quelle aus. Ein Adapter hält keinen Zustand
 // zwischen den Läufen und fasst die Datenbank nicht an: er liefert nur Stellen.
 type Adapter interface {

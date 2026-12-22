@@ -112,8 +112,10 @@ func (r *Runner) quelle(ctx context.Context, q model.Quelle) {
 	}
 	adapter, ok := r.Adapter[q.Art]
 	if !ok {
-		log.Warn("kein Adapter für diese Art von Quelle", "art", q.Art)
-		return
+		if q.Art != model.ArtAdzuna {
+			log.Warn("kein Adapter für diese Art von Quelle", "art", q.Art)
+		}
+		return // Quellen mit Schlüssel haben ohne Schlüssel keinen Adapter: kein Lauf, keine Anfrage
 	}
 
 	lauf, err := r.Store.LaufStarten(ctx, q.ID)
@@ -135,6 +137,9 @@ func (r *Runner) quelle(ctx context.Context, q model.Quelle) {
 	case suchFehler == nil:
 		if err := r.Store.QuelleZustandSetzen(ctx, q.ID, model.ZustandOK, ""); err != nil {
 			log.Error("Zustand setzen", "fehler", err)
+		}
+		if t, ok := adapter.(crawler.Teillauf); ok && t.Teillauf() {
+			break // nur ein Ausschnitt gelesen: nichts als abgelaufen markieren
 		}
 		if n, err := r.Store.AbgelaufenMarkieren(ctx, q.ID, lauf.Start); err != nil {
 			log.Error("Abgelaufene markieren", "fehler", err)

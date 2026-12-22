@@ -78,7 +78,7 @@ export interface Bewerbung extends Job {
   tage_seit_bewerbung: number;
 }
 
-export type QuellenArt = 'portal' | 'firma' | 'mail';
+export type QuellenArt = 'portal' | 'firma' | 'mail' | 'adzuna';
 
 export interface Quelle {
   id: number;

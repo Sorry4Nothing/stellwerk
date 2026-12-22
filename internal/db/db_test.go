@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"database/sql"
 	"path/filepath"
 	"testing"
 )
@@ -47,4 +48,60 @@ func TestOeffnenLegtOrdnerAn(t *testing.T) {
 		t.Fatalf("Ordner fehlt, Oeffnen sollte ihn anlegen: %v", err)
 	}
 	d.Close()
+}
+
+// Die Migration 006 legt «quelle» neu an. Läufe, Fundorte und Stellen dürfen dabei nicht verloren gehen.
+func TestMigration006BehaeltDatenUndErlaubtNeueArten(t *testing.T) {
+	ctx := context.Background()
+	d, err := sql.Open("sqlite", "file:"+filepath.Join(t.TempDir(), "alt.db")+"?_pragma=foreign_keys(1)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	d.SetMaxOpenConns(1)
+	if err := migrierenBis(ctx, d, "005_firmen_pruefung.sql"); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{
+		`INSERT INTO quelle (id, name, art, adresse) VALUES (7, 'Muster AG', 'firma', 'https://muster.example/jobs')`,
+		`INSERT INTO job (id, dedupe_key, titel, erstmals_gesehen, zuletzt_gesehen) VALUES (3, 'k', 'Entwickler', 'x', 'x')`,
+		`INSERT INTO fundort (job_id, quelle_id, url, erstmals_gesehen, zuletzt_gesehen) VALUES (3, 7, 'https://muster.example/jobs/1', 'x', 'x')`,
+		`INSERT INTO lauf (quelle_id, start) VALUES (7, 'x')`,
+	} {
+		if _, err := d.Exec(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := migrieren(ctx, d); err != nil {
+		t.Fatal(err)
+	}
+	var quellen, faelle, laeufe int
+	var quelleID int64
+	d.QueryRow(`SELECT COUNT(*) FROM quelle`).Scan(&quellen)
+	d.QueryRow(`SELECT COUNT(*), MAX(quelle_id) FROM fundort`).Scan(&faelle, &quelleID)
+	d.QueryRow(`SELECT COUNT(*) FROM lauf`).Scan(&laeufe)
+	if quellen != 1 || faelle != 1 || quelleID != 7 || laeufe != 1 {
+		t.Fatalf("Daten verloren: quellen=%d fundorte=%d quelle_id=%d laeufe=%d", quellen, faelle, quelleID, laeufe)
+	}
+	for _, art := range []string{"adzuna"} {
+		if _, err := d.Exec(`INSERT INTO quelle (name, art) VALUES (?, ?)`, art, art); err != nil {
+			t.Fatalf("Art %s nicht erlaubt: %v", art, err)
+		}
+	}
+	if _, err := d.Exec(`INSERT INTO quelle (name, art) VALUES ('x', 'unbekannt')`); err == nil {
+		t.Fatal("unbekannte Art müsste abgelehnt werden")
+	}
+	var fk int
+	d.QueryRow(`PRAGMA foreign_keys`).Scan(&fk)
+	if fk != 1 {
+		t.Fatalf("Fremdschlüssel nach der Migration nicht wieder eingeschaltet: %d", fk)
+	}
+	// Die Verbindung gilt weiter: Löschen einer Quelle löscht ihre Läufe (CASCADE), also sind die Fremdschlüssel intakt.
+	if _, err := d.Exec(`DELETE FROM quelle WHERE id = 7`); err != nil {
+		t.Fatal(err)
+	}
+	d.QueryRow(`SELECT COUNT(*) FROM lauf`).Scan(&laeufe)
+	if laeufe != 0 {
+		t.Fatalf("ON DELETE CASCADE fehlt: %d Läufe", laeufe)
+	}
 }
