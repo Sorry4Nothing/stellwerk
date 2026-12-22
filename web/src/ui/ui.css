@@ -79,7 +79,7 @@
   inset: 0;
   z-index: 50;
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: center;
   background: var(--overlay);
   padding: var(--abstand-4);
@@ -99,17 +99,14 @@
 .dialog:focus { outline: none; }
 .dialog-aktionen { display: flex; flex-wrap: wrap; gap: var(--abstand-2); justify-content: flex-end; }
 .dialog-aktionen .btn-primaer { flex: 1 1 8rem; }
-@media (min-width: 48rem) {
-  .dialog-hintergrund { align-items: center; }
-}
 
 /* Toast */
 .toast-bereich {
   position: fixed;
   z-index: 60;
-  left: var(--abstand-4);
+  left: calc(var(--leiste-breite) + var(--abstand-4));
   right: var(--abstand-4);
-  bottom: calc(var(--leiste-hoehe) + var(--abstand-4) + env(safe-area-inset-bottom));
+  bottom: var(--abstand-5);
   display: flex;
   justify-content: center;
   pointer-events: none;
@@ -139,9 +136,6 @@
   border-radius: var(--radius-s);
 }
 .toast :focus-visible { outline-color: var(--toast-text); }
-@media (min-width: 48rem) {
-  .toast-bereich { left: calc(var(--leiste-breite) + var(--abstand-4)); bottom: var(--abstand-5); }
-}
 
 /* Laden */
 .skeleton-liste { display: grid; gap: var(--abstand-3); }

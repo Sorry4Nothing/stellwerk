@@ -5,8 +5,8 @@ interface Props {
   code?: string;
   titel: string;
   text?: string;
-  /** «ende»: Abzweig endet am Prellbock (Seite fehlt), «ring»: Stelle fehlt. */
-  gleis?: 'ende' | 'ring';
+  /** «ende»: Abzweig endet am Prellbock (Seite fehlt), «ring»: Stelle fehlt, «pfeil»: Fenster zu schmal. */
+  gleis?: 'ende' | 'ring' | 'pfeil';
   /** Knöpfe, z. B. <ButtonLink to="/stellen" variante="primaer">Zu den Stellen</ButtonLink> */
   aktionen?: ReactNode;
 }
@@ -15,13 +15,19 @@ interface Props {
 export function Fehlerseite({ code, titel, text, gleis = 'ende', aktionen }: Props) {
   return (
     <div className="fehlerseite">
-      <svg className="gleis" viewBox="0 0 800 200" aria-hidden="true" fill="none" strokeWidth="7" strokeLinecap="round">
+      <svg className="gleis" viewBox="0 0 800 200" aria-hidden="true" fill="none" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round">
         <path className="gleis-hauptgleis" d="M0 170H800" />
-        <path className="gleis-abzweig" d="M210 170L290 60H560" />
-        {gleis === 'ende' ? (
-          <path className="gleis-abzweig" d="M560 30V90" />
+        {gleis === 'pfeil' ? (
+          <path className="gleis-abzweig" d="M230 70H570M230 70l36-34M230 70l36 34M570 70l-36-34M570 70l-36 34" />
         ) : (
-          <circle className="gleis-abzweig" cx="572" cy="60" r="14" />
+          <>
+            <path className="gleis-abzweig" d="M210 170L290 60H560" />
+            {gleis === 'ende' ? (
+              <path className="gleis-abzweig" d="M560 30V90" />
+            ) : (
+              <circle className="gleis-abzweig" cx="572" cy="60" r="14" />
+            )}
+          </>
         )}
       </svg>
       <div className="fehlerseite-inhalt">

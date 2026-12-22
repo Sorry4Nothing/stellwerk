@@ -1,9 +1,8 @@
 import { Suspense, useEffect, useRef } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router';
-import { useAuth } from '../auth/Auth';
 import { Skeleton } from '../ui';
 import { useDesign } from './design';
-import { AbmeldenIcon, BewerbungenIcon, DesignIcon, Logo, QuellenIcon, StellenIcon } from './icons';
+import { BewerbungenIcon, DesignIcon, Logo, QuellenIcon, StellenIcon } from './icons';
 import { ErrorBoundary } from './ErrorBoundary';
 import './shell.css';
 
@@ -13,9 +12,8 @@ const EINTRAEGE = [
   { to: '/quellen', label: 'Quellen', icon: <QuellenIcon /> },
 ];
 
-/** Rahmen um alle Seiten: Skip-Link, Navigation (links ab Tablet, sonst unten), Inhalt. */
+/** Rahmen um alle Seiten: Skip-Link, Navigation links, Inhalt. */
 export function Layout() {
-  const { abmelden } = useAuth();
   const [design, umschalten] = useDesign();
   const { pathname } = useLocation();
   const main = useRef<HTMLElement>(null);
@@ -54,12 +52,6 @@ export function Layout() {
             <span className="leiste-marke">
               <DesignIcon />
               {design === 'dunkel' ? 'Hell' : 'Dunkel'}
-            </span>
-          </button>
-          <button type="button" className="leiste-eintrag" onClick={abmelden}>
-            <span className="leiste-marke">
-              <AbmeldenIcon />
-              Abmelden
             </span>
           </button>
         </div>

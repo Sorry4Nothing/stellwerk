@@ -33,12 +33,6 @@ export const DesignIcon = () => (
     <path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" />
   </Icon>
 );
-export const AbmeldenIcon = () => (
-  <Icon>
-    <path d="M10 4H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h4M15 8l4 4-4 4M19 12H9" />
-  </Icon>
-);
-
 /** Wortmarke: Hauptgleis mit Abzweig, wie im Design. */
 export function Logo() {
   return (

@@ -3,8 +3,6 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
-import { tokenSpeicher } from './api';
-import { AuthProvider } from './auth/Auth';
 import { ToastProvider } from './ui';
 
 const antwort = (status: number, body: unknown) =>
@@ -20,48 +18,52 @@ afterEach(() => vi.unstubAllGlobals());
 function zeige(pfad: string) {
   return render(
     <MemoryRouter initialEntries={[pfad]}>
-      <AuthProvider>
-        <ToastProvider>
-          <App />
-        </ToastProvider>
-      </AuthProvider>
+      <ToastProvider>
+        <App />
+      </ToastProvider>
     </MemoryRouter>,
   );
 }
 
-describe('Anmeldung', () => {
-  it('zeigt ohne Token die Anmeldung und ruft die API nicht', () => {
+describe('ohne Anmeldung', () => {
+  it('startet direkt auf /stellen, ohne Token und ohne Speicher im Browser', async () => {
+    fetchMock.mockImplementation(async () => antwort(200, []));
+    zeige('/');
+    expect(await screen.findByRole('heading', { name: 'Stellen' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('Zugangstoken')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Abmelden/ })).toBeNull();
+    expect(fetchMock.mock.calls[0]![1].headers).not.toHaveProperty('Authorization');
+    expect(sessionStorage.length).toBe(0);
+  });
+});
+
+function matchMediaStub(breit: boolean, hell = false) {
+  vi.stubGlobal('matchMedia', (q: string) => ({
+    matches: q.includes('min-width') ? breit : hell,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+}
+
+describe('nur für den Computer', () => {
+  it('zeigt unter 1024 px «Fenster zu schmal» statt der App und lädt nichts', () => {
+    matchMediaStub(false);
     zeige('/stellen');
-    expect(screen.getByRole('heading', { name: 'Anmelden' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Das Fenster ist zu schmal' })).toBeInTheDocument();
+    expect(screen.queryByRole('navigation')).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('prüft das Token mit GET /sources, speichert es in sessionStorage und zeigt die Stellen', async () => {
-    fetchMock.mockImplementation(async (url: string) => antwort(200, url.includes('/sources') ? [] : []));
-    const user = userEvent.setup();
+  it('Dunkel ist der Standard, auch wenn der Browser hell meldet', async () => {
+    matchMediaStub(true, true);
+    fetchMock.mockImplementation(async () => antwort(200, []));
     zeige('/stellen');
-    await user.type(screen.getByLabelText('Zugangstoken'), 'lokal-test-token-0123456789');
-    await user.click(screen.getByRole('button', { name: 'Anmelden' }));
-    expect(await screen.findByRole('heading', { name: 'Stellen' })).toBeInTheDocument();
-    expect(fetchMock.mock.calls[0]![0]).toBe('/api/v1/sources');
-    expect(sessionStorage.getItem('stellwerk.token')).toBe('lokal-test-token-0123456789');
-    expect(localStorage.length).toBe(0);
-  });
-
-  it('zeigt bei falschem Token einen Fehler und speichert nichts', async () => {
-    fetchMock.mockResolvedValue(antwort(401, { fehler: 'Nicht angemeldet' }));
-    const user = userEvent.setup();
-    zeige('/stellen');
-    await user.type(screen.getByLabelText('Zugangstoken'), 'falsch');
-    await user.click(screen.getByRole('button', { name: 'Anmelden' }));
-    expect(await screen.findByText(/Das Token stimmt nicht/)).toBeInTheDocument();
-    expect(tokenSpeicher.lesen()).toBeNull();
+    expect(await screen.findByRole('button', { name: /Hell/ })).toBeInTheDocument();
   });
 });
 
 describe('Navigation', () => {
   beforeEach(() => {
-    tokenSpeicher.setzen('t');
     fetchMock.mockImplementation(async () => antwort(200, []));
   });
 
@@ -103,14 +105,6 @@ describe('Navigation', () => {
     zeige('/quellen');
     await user.click(await screen.findByRole('button', { name: 'Nochmals versuchen' }));
     await waitFor(() => expect(screen.getByText('Noch keine Quelle')).toBeInTheDocument());
-  });
-
-  it('Abmelden löscht das Token und zeigt die Anmeldung', async () => {
-    const user = userEvent.setup();
-    zeige('/stellen');
-    await user.click(await screen.findByRole('button', { name: /Abmelden/ }));
-    expect(screen.getByRole('heading', { name: 'Anmelden' })).toBeInTheDocument();
-    expect(tokenSpeicher.lesen()).toBeNull();
   });
 
   it('Design-Schalter merkt sich die Wahl in localStorage', async () => {

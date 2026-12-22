@@ -1,17 +1,7 @@
-// Dünner fetch-Client für /api/v1. Das Token kommt nie ins Bundle: der Nutzer
-// gibt es bei der Anmeldung ein, es liegt nur in sessionStorage (SR-33).
+// Dünner fetch-Client für /api/v1. Same-Origin, ohne Anmeldung: der Dashboard-Port
+// ist nur im Heimnetz oder Tailscale erreichbar (siehe README). Kein Token im Browser.
 
 const BASIS = '/api/v1';
-const TOKEN_SCHLUESSEL = 'stellwerk.token';
-
-/** Wird ausgelöst, wenn die API 401 meldet. Die Anmeldung hört darauf. */
-export const ABGEMELDET = 'stellwerk:abgemeldet';
-
-export const tokenSpeicher = {
-  lesen: () => sessionStorage.getItem(TOKEN_SCHLUESSEL),
-  setzen: (t: string) => sessionStorage.setItem(TOKEN_SCHLUESSEL, t),
-  loeschen: () => sessionStorage.removeItem(TOKEN_SCHLUESSEL),
-};
 
 /** Fehler der API ({"fehler": "..."}) oder des Netzes (status 0). */
 export class ApiFehler extends Error {
@@ -46,8 +36,6 @@ function queryString(q: object | undefined): string {
 
 async function senden(pfad: string, o: Optionen): Promise<Response> {
   const headers: Record<string, string> = { Accept: 'application/json' };
-  const token = tokenSpeicher.lesen();
-  if (token) headers.Authorization = `Bearer ${token}`;
   if (o.body !== undefined) headers['Content-Type'] = 'application/json';
 
   let res: Response;
@@ -72,10 +60,6 @@ async function senden(pfad: string, o: Optionen): Promise<Response> {
       if (j && typeof j === 'object' && 'fehler' in j && typeof j.fehler === 'string') text = j.fehler;
     } catch {
       // Antwort ohne JSON (z. B. Proxy-Fehlerseite): beim Standardtext bleiben.
-    }
-    if (res.status === 401) {
-      tokenSpeicher.loeschen();
-      window.dispatchEvent(new Event(ABGEMELDET));
     }
     throw new ApiFehler(res.status, text);
   }

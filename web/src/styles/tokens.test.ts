@@ -16,7 +16,6 @@ function block(selektor: string): Record<string, string> {
 
 const dunkel = block(':root');
 const hell = block(":root[data-theme='hell']");
-const hellSystem = block(":root:not([data-theme='dunkel'])");
 
 // WCAG 2.2: relative Leuchtdichte und Kontrastverhältnis (nicht gerundet).
 function leuchtdichte(hex: string): number {
@@ -78,13 +77,5 @@ describe.each(Object.entries(THEMEN))('Kontrast im Design %s', (_name, t) => {
   it('Schalter-Griff hebt sich von Schalter an und aus ab (3:1)', () => {
     expect(kontrast(DAUMEN, t['--gruen-flaeche']!)).toBeGreaterThanOrEqual(3);
     expect(kontrast(DAUMEN, t['--rahmen']!)).toBeGreaterThanOrEqual(3);
-  });
-});
-
-describe('Hell-Block', () => {
-  it('gilt per Schalter und per Systemeinstellung gleich', () => {
-    const { 'color-scheme': _ignored, ...a } = hell as Record<string, string>;
-    void _ignored;
-    expect(hellSystem).toEqual(a);
   });
 });

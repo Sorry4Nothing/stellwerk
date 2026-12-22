@@ -1,11 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 
 export type Design = 'dunkel' | 'hell';
 const SCHLUESSEL = 'stellwerk.design';
-
-function systemDesign(): Design {
-  return window.matchMedia?.('(prefers-color-scheme: light)').matches ? 'hell' : 'dunkel';
-}
 
 function gewaehlt(): Design | null {
   try {
@@ -16,19 +12,9 @@ function gewaehlt(): Design | null {
   }
 }
 
-/** Aktuelles Design und ein Schalter. Ohne Wahl folgt es dem System, mit Wahl bleibt es (localStorage). */
+/** Aktuelles Design und ein Schalter. Dunkel ist der Standard, auch wenn der Browser hell meldet; nur die Wahl des Nutzers (localStorage) ändert das. */
 export function useDesign(): [Design, () => void] {
-  const [design, setDesign] = useState<Design>(() => gewaehlt() ?? systemDesign());
-
-  useEffect(() => {
-    const mq = window.matchMedia?.('(prefers-color-scheme: light)');
-    if (!mq) return;
-    const bei = () => {
-      if (!gewaehlt()) setDesign(systemDesign());
-    };
-    mq.addEventListener('change', bei);
-    return () => mq.removeEventListener('change', bei);
-  }, []);
+  const [design, setDesign] = useState<Design>(() => gewaehlt() ?? 'dunkel');
 
   const umschalten = useCallback(() => {
     const neu: Design = design === 'dunkel' ? 'hell' : 'dunkel';

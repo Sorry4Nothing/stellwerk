@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ABGEMELDET, ApiFehler, bewerbungen, jobAendern, jobsListe, laufStarten, tokenSpeicher, useApi } from './index';
+import { ApiFehler, bewerbungen, jobAendern, jobsListe, laufStarten, useApi } from './index';
 
 const antwort = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -9,18 +9,16 @@ let fetchMock: ReturnType<typeof vi.fn>;
 beforeEach(() => {
   fetchMock = vi.fn();
   vi.stubGlobal('fetch', fetchMock);
-  tokenSpeicher.setzen('test-token');
 });
 afterEach(() => vi.unstubAllGlobals());
 
 describe('Client', () => {
-  it('schickt das Token im Header und Filter als Query, nie in der Adresse', async () => {
+  it('schickt Filter als Query und keinen Authorization-Header', async () => {
     fetchMock.mockResolvedValue(antwort(200, []));
     await jobsListe({ status: 'gefunden,beworben', min_match: 70, suche: '' });
     const [url, init] = fetchMock.mock.calls[0]!;
     expect(url).toBe('/api/v1/jobs?status=gefunden%2Cbeworben&min_match=70');
-    expect(url).not.toContain('test-token');
-    expect(init.headers.Authorization).toBe('Bearer test-token');
+    expect(init.headers).not.toHaveProperty('Authorization');
   });
 
   it('macht aus null eine leere Liste', async () => {
@@ -50,14 +48,11 @@ describe('Client', () => {
     expect(e).toMatchObject({ status: 422, message: 'Titel fehlt' });
   });
 
-  it('401 löscht das Token und meldet ab', async () => {
-    const bei = vi.fn();
-    window.addEventListener(ABGEMELDET, bei);
+  it('401 ist ein gewöhnlicher Fehler: kein Token, keine Umleitung', async () => {
     fetchMock.mockResolvedValue(antwort(401, { fehler: 'Nicht angemeldet' }));
     await expect(jobsListe()).rejects.toMatchObject({ status: 401 });
-    expect(tokenSpeicher.lesen()).toBeNull();
-    expect(bei).toHaveBeenCalledOnce();
-    window.removeEventListener(ABGEMELDET, bei);
+    expect(sessionStorage.length).toBe(0);
+    expect(localStorage.length).toBe(0);
   });
 
   it('Netzfehler ist ein ApiFehler mit Status 0', async () => {

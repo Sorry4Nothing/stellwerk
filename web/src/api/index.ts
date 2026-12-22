@@ -16,7 +16,7 @@ import type {
 } from './types';
 
 export * from './types';
-export { ApiFehler, ABGEMELDET, KEINE_ANTWORT, tokenSpeicher } from './client';
+export { ApiFehler, KEINE_ANTWORT } from './client';
 export { useApi } from './useApi';
 
 type Signal = { signal?: AbortSignal };
