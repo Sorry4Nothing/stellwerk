@@ -1,8 +1,6 @@
 /*
- * Design-Tokens. Werte aus den Design-Tafeln abgeleitet (Dunkel), Hell dazu gebaut.
- * Dunkel ist das Design und der Standard, egal was der Browser meldet. Hell gilt
- * nur, wenn der Nutzer es mit dem Schalter wählt (data-theme="hell", gespeichert
- * in localStorage). Test tokens.test.ts prüft die Kontraste in beiden Designs.
+ * Design-Tokens. Werte aus den Design-Tafeln abgeleitet. Es gibt nur das dunkle
+ * Design, unabhängig vom Browser. Test tokens.test.ts prüft die Kontraste.
  */
 :root {
   color-scheme: dark;
@@ -36,7 +34,7 @@
   --fehler-flaeche: #3a2228;
   --fehler-text: #ffd5d3;
 
-  /* Toast: im Design hell auf dunkel, also umgekehrt zur Seite */
+  /* Toast: im Design eine helle Fläche auf dunkler Seite */
   --toast-bg: #f1f3f4;
   --toast-text: #13171a;
   --toast-link: #13171a;
@@ -68,32 +66,4 @@
   /* Masse */
   --ziel: 2.75rem; /* 44 px Mindestgrösse für Bedienelemente */
   --leiste-breite: 6rem;
-}
-
-:root[data-theme='hell'] {
-  color-scheme: light;
-  --bg: #f3f4f5;
-  --leiste: #ffffff;
-  --leiste-rand: #d9dde0;
-  --flaeche: #ffffff;
-  --flaeche-2: #eceef0;
-  --aktiv: #dce1e4;
-  --overlay: rgb(19 23 26 / 0.55);
-  --text: #15191c;
-  --gedaempft: #505a62;
-  --rahmen: #6b747b;
-  --fokus: #1456c8;
-  --akzent: #ff673d;
-  --auf-akzent: #13171a;
-  --akzent-text: #b23513;
-  --gefahr: #b3261e;
-  --auf-gefahr: #ffffff;
-  --gruen: #12683f;
-  --gruen-flaeche: #1f8a57;
-  --blau: #1a51bd;
-  --fehler-flaeche: #fbe4e3;
-  --fehler-text: #7a1b17;
-  --toast-bg: #1b1f22;
-  --toast-text: #eceef0;
-  --toast-link: #eceef0;
 }

@@ -28,7 +28,6 @@
   overflow-y: auto;
 }
 .leiste nav { display: flex; flex-direction: column; gap: var(--abstand-1); }
-.leiste .werkzeuge { display: flex; flex-direction: column; gap: var(--abstand-1); margin-top: auto; }
 
 .logo { display: flex; justify-content: center; padding: var(--abstand-2) 0 var(--abstand-4); }
 .logo svg { width: 2rem; height: 2rem; }

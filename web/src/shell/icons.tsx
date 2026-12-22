@@ -26,13 +26,6 @@ export const QuellenIcon = () => (
     <path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.5 5.5a9 9 0 0 0 0 13M18.5 5.5a9 9 0 0 1 0 13" />
   </Icon>
 );
-export const DesignIcon = () => (
-  <Icon>
-    <circle cx="12" cy="12" r="8" />
-    <path d="M12 4v16" />
-    <path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" />
-  </Icon>
-);
 /** Wortmarke: Hauptgleis mit Abzweig, wie im Design. */
 export function Logo() {
   return (

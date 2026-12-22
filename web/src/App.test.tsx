@@ -37,9 +37,9 @@ describe('ohne Anmeldung', () => {
   });
 });
 
-function matchMediaStub(breit: boolean, hell = false) {
+function matchMediaStub(breit: boolean) {
   vi.stubGlobal('matchMedia', (q: string) => ({
-    matches: q.includes('min-width') ? breit : hell,
+    matches: q.includes('min-width') ? breit : false,
     addEventListener: () => {},
     removeEventListener: () => {},
   }));
@@ -52,13 +52,6 @@ describe('nur für den Computer', () => {
     expect(screen.getByRole('heading', { name: 'Das Fenster ist zu schmal' })).toBeInTheDocument();
     expect(screen.queryByRole('navigation')).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  it('Dunkel ist der Standard, auch wenn der Browser hell meldet', async () => {
-    matchMediaStub(true, true);
-    fetchMock.mockImplementation(async () => antwort(200, []));
-    zeige('/stellen');
-    expect(await screen.findByRole('button', { name: /Hell/ })).toBeInTheDocument();
   });
 });
 
@@ -105,13 +98,5 @@ describe('Navigation', () => {
     zeige('/quellen');
     await user.click(await screen.findByRole('button', { name: 'Nochmals versuchen' }));
     await waitFor(() => expect(screen.getByText('Noch keine Quelle')).toBeInTheDocument());
-  });
-
-  it('Design-Schalter merkt sich die Wahl in localStorage', async () => {
-    const user = userEvent.setup();
-    zeige('/stellen');
-    await user.click(await screen.findByRole('button', { name: /Hell|Dunkel/ }));
-    expect(['hell', 'dunkel']).toContain(localStorage.getItem('stellwerk.design'));
-    expect(document.documentElement.dataset.theme).toBe(localStorage.getItem('stellwerk.design'));
   });
 });

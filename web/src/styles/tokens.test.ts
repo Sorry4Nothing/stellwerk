@@ -14,8 +14,7 @@ function block(selektor: string): Record<string, string> {
   return out;
 }
 
-const dunkel = block(':root');
-const hell = block(":root[data-theme='hell']");
+const t = block(':root');
 
 // WCAG 2.2: relative Leuchtdichte und Kontrastverhältnis (nicht gerundet).
 function leuchtdichte(hex: string): number {
@@ -51,8 +50,7 @@ const PAARE: [string, string, number, string][] = [
   ['--auf-gefahr', '--gefahr', 4.5, 'Gefährlicher Button'],
   ['--toast-text', '--toast-bg', 4.5, 'Toast'],
   ['--bg', '--text', 4.5, 'Gewähltes Segment'],
-  // Bedienelemente 3:1. Der orange Button grenzt sich im hellen Design mit 2,6:1 ab; erlaubt, weil der Text
-  // (nicht die Fläche) ihn kenntlich macht und seine Beschriftung 4,5:1 hat (WCAG 1.4.11).
+  // Bedienelemente 3:1
   ['--rahmen', '--bg', 3, 'Feldrahmen'],
   ['--rahmen', '--flaeche', 3, 'Schalter aus, Rahmen in Dialog'],
   ['--fokus', '--bg', 3, 'Fokusring auf Seite'],
@@ -64,9 +62,7 @@ const PAARE: [string, string, number, string][] = [
 ];
 
 const DAUMEN = '#ffffff'; // Griff des Schalters
-const THEMEN = { dunkel, hell } as const;
-
-describe.each(Object.entries(THEMEN))('Kontrast im Design %s', (_name, t) => {
+describe('Kontrast im dunklen Design', () => {
   it.each(PAARE)('%s auf %s mindestens %s:1 (%s)', (fg, bg, min) => {
     const a = t[fg];
     const b = t[bg];

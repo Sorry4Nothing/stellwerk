@@ -32,6 +32,6 @@ const stand = useApi((signal) => quellenListe({ signal }));
 ## Regeln
 
 - Nie `dangerouslySetInnerHTML`: Inserat-Texte sind fremder Inhalt (ESLint verbietet es).
-- Keine Farben fest im CSS, nur `var(--...)`. Beide Designs (dunkel, hell) müssen stimmen; Kontraste prüft `styles/tokens.test.ts`.
+- Keine Farben fest im CSS, nur `var(--...)`. Es gibt nur das dunkle Design; Kontraste prüft `styles/tokens.test.ts` (Text 4,5:1, Bedienelemente 3:1).
 - Bedienelemente mindestens 44 px hoch (`var(--ziel)`), Fokus nie wegnehmen.
 - Keine Inline-Styles und keine externen Dateien (CSP: `style-src 'self'`).

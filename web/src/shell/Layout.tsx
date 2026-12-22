@@ -1,8 +1,7 @@
 import { Suspense, useEffect, useRef } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router';
 import { Skeleton } from '../ui';
-import { useDesign } from './design';
-import { BewerbungenIcon, DesignIcon, Logo, QuellenIcon, StellenIcon } from './icons';
+import { BewerbungenIcon, Logo, QuellenIcon, StellenIcon } from './icons';
 import { ErrorBoundary } from './ErrorBoundary';
 import './shell.css';
 
@@ -14,7 +13,6 @@ const EINTRAEGE = [
 
 /** Rahmen um alle Seiten: Skip-Link, Navigation links, Inhalt. */
 export function Layout() {
-  const [design, umschalten] = useDesign();
   const { pathname } = useLocation();
   const main = useRef<HTMLElement>(null);
   const erster = useRef(true);
@@ -47,14 +45,6 @@ export function Layout() {
             </NavLink>
           ))}
         </nav>
-        <div className="werkzeuge" role="group" aria-label="Werkzeuge">
-          <button type="button" className="leiste-eintrag" onClick={umschalten}>
-            <span className="leiste-marke">
-              <DesignIcon />
-              {design === 'dunkel' ? 'Hell' : 'Dunkel'}
-            </span>
-          </button>
-        </div>
       </div>
       <main id="inhalt" className="seite" ref={main} tabIndex={-1}>
         <ErrorBoundary key={pathname}>
