@@ -200,15 +200,15 @@ func TestOverpassAbfrageUndAntwort(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	got, err := (&Overpass{Basis: srv.URL}).Firmen(context.Background(), model.Punkt{Lat: 47.123456, Lon: 8.987654}, 200)
+	got, err := (&Overpass{Basis: srv.URL}).Firmen(context.Background(), model.Punkt{Lat: 47.123456, Lon: 8.987654}, 80)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(got) != 2 || got[0] != (Firma{"Muster AG", "Musterstadt", "https://www.muster.example/"}) || got[1].Website != "https://zweite.example/" {
 		t.Errorf("Firmen = %+v", got)
 	}
-	if !strings.Contains(abfrage, "(around:50000,47.12,8.99)") {
-		t.Errorf("Abfrage rundet nicht oder begrenzt den Umkreis nicht: %s", abfrage)
+	if !strings.Contains(abfrage, "(around:80000,47.12,8.99)") {
+		t.Errorf("Abfrage rundet nicht oder ändert den Umkreis: %s", abfrage)
 	}
 	if strings.Contains(abfrage, "47.123456") || !strings.Contains(agent, "Stellwerk") {
 		t.Errorf("genaue Koordinaten gesendet oder User-Agent fehlt: %q / %q", abfrage, agent)

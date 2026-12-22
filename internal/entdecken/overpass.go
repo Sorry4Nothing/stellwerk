@@ -23,14 +23,13 @@ const UserAgent = "Stellwerk/1.0 (+https://github.com/Sorry4Nothing/stellwerk)"
 
 const (
 	standardOverpass = "https://overpass-api.de/api/interpreter"
-	maxRadiusKm      = 50
 	maxAntwort       = 32 << 20
 )
 
 // Overpass fragt Firmen mit Webseite ab.
 type Overpass struct {
 	Basis  string       // Vorgabe https://overpass-api.de/api/interpreter
-	Client *http.Client // Vorgabe: 90 Sekunden Zeitlimit
+	Client *http.Client // Vorgabe: 200 Sekunden Zeitlimit
 }
 
 // Firma ist ein Eintrag aus OpenStreetMap mit Webseite.
@@ -48,12 +47,12 @@ var sperrliste = []string{"facebook.", "instagram.", "linkedin.", "xing.", "twit
 // haben fast nie eine Stellenseite. Der Mittelpunkt wird auf zwei Stellen
 // (rund einen Kilometer) gerundet, die genaue Heimadresse geht nicht nach aussen.
 func (o *Overpass) Firmen(ctx context.Context, mitte model.Punkt, radiusKm int) ([]Firma, error) {
-	radiusKm = min(max(radiusKm, 1), maxRadiusKm)
+	radiusKm = max(radiusKm, 1) // die Obergrenze setzen die Einstellungen
 	rund := func(v float64) float64 { return math.Round(v*100) / 100 }
 	umkreis := fmt.Sprintf("(around:%d,%.2f,%.2f)", radiusKm*1000, rund(mitte.Lat), rund(mitte.Lon))
 	const web = `["name"][~"^(contact:)?website$"~"."]`
 	var q strings.Builder
-	q.WriteString("[out:json][timeout:80];(")
+	q.WriteString("[out:json][timeout:180];(")
 	for _, f := range []string{
 		`["office"]`, `["craft"]`, `["industrial"]`, `["healthcare"]`, `["man_made"="works"]`,
 		`["amenity"~"^(hospital|clinic|school|university|college|research_institute|townhall)$"]`,
@@ -74,7 +73,7 @@ func (o *Overpass) Firmen(ctx context.Context, mitte model.Punkt, radiusKm int) 
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	c := o.Client
 	if c == nil {
-		c = &http.Client{Timeout: 90 * time.Second}
+		c = &http.Client{Timeout: 200 * time.Second}
 	}
 	resp, err := c.Do(req)
 	if err != nil {
