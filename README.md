@@ -105,7 +105,7 @@ go run ./cmd/stellwerk
 
 Danach antwortet `http://localhost:8080/health`. Einstellungen stehen in `.env.example` und `config.example.yaml`. Den Ordner `data/` legt das Programm nicht selbst an. Das Dashboard muss vorher gebaut werden, siehe unten.
 
-Stellenliste einlesen (Markdown-Tabelle, persönlich, nicht im Repo): `go run ./cmd/stellwerk import pfad/zur/liste.md`. Ein zweiter Lauf erzeugt keine Doppelten.
+Stellenliste einlesen (Markdown-Tabelle, persönlich, nicht im Repo): `go run ./cmd/stellwerk import pfad/zur/liste.md`. Ein zweiter Lauf erzeugt keine Doppelten. Die optionale Spalte «Beworben am» (TT.MM.JJJJ) setzt das Bewerbungsdatum; fehlt sie, gilt bei «beworben» der Importzeitpunkt.
 
 Dossier-Tests: `pip install -r dossier/requirements.txt pytest && pytest dossier`.
 
