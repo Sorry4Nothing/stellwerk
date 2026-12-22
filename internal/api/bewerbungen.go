@@ -1,0 +1,43 @@
+package api
+
+import (
+	"net/http"
+
+	"github.com/Sorry4Nothing/stellwerk/internal/model"
+	"github.com/Sorry4Nothing/stellwerk/internal/store"
+)
+
+// NachfassenNachTagen: so lange nach «beworben» ohne Antwort kommt der Hinweis.
+const NachfassenNachTagen = 10
+
+// bewerbungsStatus sind die Stufen nach «gefunden», ohne «passt nicht».
+var bewerbungsStatus = []model.Status{
+	model.StatusDossierBereit, model.StatusBeworben, model.StatusAntwort,
+	model.StatusGespraech, model.StatusZusage, model.StatusAbsage,
+}
+
+// bewerbung ist eine Stelle im Bewerbungsablauf, dazu der Nachfass-Hinweis.
+type bewerbung struct {
+	model.Job
+	Nachfassen        bool `json:"nachfassen"`
+	TageSeitBewerbung int  `json:"tage_seit_bewerbung"` // 0, solange nicht beworben
+}
+
+func (a *API) bewerbungen(w http.ResponseWriter, r *http.Request) {
+	jobs, err := a.Store.Jobs(r.Context(), store.JobFilter{Status: bewerbungsStatus})
+	if err != nil {
+		a.intern(w, r, err)
+		return
+	}
+	jetzt := a.Jetzt()
+	out := make([]bewerbung, 0, len(jobs))
+	for _, j := range jobs {
+		b := bewerbung{Job: j}
+		if j.BeworbenAm != nil {
+			b.TageSeitBewerbung = int(jetzt.Sub(*j.BeworbenAm).Hours() / 24)
+			b.Nachfassen = j.Status == model.StatusBeworben && j.AntwortAm == nil && b.TageSeitBewerbung >= NachfassenNachTagen
+		}
+		out = append(out, b)
+	}
+	json200(w, http.StatusOK, out)
+}

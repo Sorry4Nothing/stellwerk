@@ -1,0 +1,224 @@
+// Paket api stellt die REST-Schnittstelle unter /api/v1 bereit. Der Vertrag
+// steht in openapi.yaml im Hauptordner und muss mit diesem Paket übereinstimmen.
+package api
+
+import (
+	"context"
+	"crypto/subtle"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/Sorry4Nothing/stellwerk/internal/model"
+	"github.com/Sorry4Nothing/stellwerk/internal/store"
+)
+
+// Laufstarter startet Suchläufe («Jetzt suchen»). Umgesetzt im Scheduler.
+type Laufstarter interface {
+	// Starten sucht in einer Quelle (quelleID > 0) oder in allen aktiven (0).
+	// Es kehrt zurück, sobald der Lauf angestossen ist, nicht erst, wenn er fertig ist.
+	Starten(ctx context.Context, quelleID int64) error
+}
+
+// DossierDienst legt Dossiers ab und erzeugt Word und PDF. Umgesetzt in Paket dossier.
+type DossierDienst interface {
+	// TextAblegen speichert den JSON-Text als neue Version.
+	TextAblegen(ctx context.Context, jobID int64, jsonText string) (model.Dossier, error)
+	// Erzeugen macht aus einer Version Word und PDF.
+	Erzeugen(ctx context.Context, jobID int64, version int) (model.Dossier, error)
+	// Datei liefert den Pfad der Datei einer Version. format ist "docx" oder "pdf".
+	Datei(ctx context.Context, jobID int64, version int, format string) (string, error)
+}
+
+// Deps sind die Teile, die die API braucht. Fehlende optionale Teile (nil)
+// führen zu «501 nicht eingerichtet» statt zu einem Absturz.
+type Deps struct {
+	Store           *store.Store
+	Log             *slog.Logger
+	Token           string // Pflicht
+	Vorfilter       func(model.Job) (ergebnis, grund string)
+	Laeufe          Laufstarter
+	Dossier         DossierDienst
+	ProfilPfad      string // Datei mit dem Suchprofil (Markdown), optional
+	StammdatenPfad  string // Datei mit den Stammdaten (Markdown), optional
+	Jetzt           func() time.Time
+	MaxFehlversuche int // je IP und Minute, bevor 429 kommt; 0 = 10
+}
+
+// API hängt alle Routen an einen Handler.
+type API struct {
+	Deps
+	limit *anmeldeLimit
+}
+
+// Handler baut den Handler für alles unter /api/v1/.
+func Handler(d Deps) (http.Handler, error) {
+	if d.Store == nil {
+		return nil, errors.New("api: Store fehlt")
+	}
+	if len(d.Token) < 16 {
+		// Ohne langes Token startet nichts (fail secure, SR-54).
+		return nil, errors.New("api: Token fehlt oder ist kürzer als 16 Zeichen")
+	}
+	if d.Log == nil {
+		d.Log = slog.Default()
+	}
+	if d.Jetzt == nil {
+		d.Jetzt = time.Now
+	}
+	if d.MaxFehlversuche == 0 {
+		d.MaxFehlversuche = 10
+	}
+	a := &API{Deps: d, limit: neuerLimit(d.MaxFehlversuche, time.Minute)}
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v1/jobs", a.jobsListe)
+	mux.HandleFunc("POST /api/v1/jobs", a.jobAnlegen)
+	mux.HandleFunc("GET /api/v1/jobs/{id}", a.jobLesen)
+	mux.HandleFunc("PATCH /api/v1/jobs/{id}", a.jobAendern)
+	mux.HandleFunc("PUT /api/v1/jobs/{id}/match", a.matchSetzen)
+	mux.HandleFunc("PUT /api/v1/jobs/{id}/dossier-text", a.dossierText)
+	mux.HandleFunc("POST /api/v1/jobs/{id}/dossier", a.dossierErzeugen)
+	mux.HandleFunc("GET /api/v1/jobs/{id}/dossier/{version}/{format}", a.dossierDatei)
+	mux.HandleFunc("GET /api/v1/applications", a.bewerbungen)
+	mux.HandleFunc("GET /api/v1/sources", a.quellenListe)
+	mux.HandleFunc("POST /api/v1/sources", a.quelleAnlegen)
+	mux.HandleFunc("PATCH /api/v1/sources/{id}", a.quelleAendern)
+	mux.HandleFunc("POST /api/v1/sources/{id}/resume", a.quelleFortsetzen)
+	mux.HandleFunc("GET /api/v1/sources/{id}/runs", a.quelleLaeufe)
+	mux.HandleFunc("POST /api/v1/runs", a.laufStarten)
+	mux.HandleFunc("GET /api/v1/profile", a.profil)
+	mux.HandleFunc("GET /api/v1/stammdaten", a.stammdaten)
+	// Alles andere unter /api/ ist ein sauberes 404 im selben JSON-Format.
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { fehler(w, http.StatusNotFound, "Route unbekannt") })
+
+	return sicherheitsKopfzeilen(a.anmelden(mux)), nil
+}
+
+// anmelden verlangt bei jeder Route ein gültiges Bearer-Token (deny by default, SR-12).
+func (a *API) anmelden(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ip := clientIP(r)
+		if !a.limit.erlaubt(ip) {
+			fehler(w, http.StatusTooManyRequests, "Zu viele Versuche")
+			return
+		}
+		auth := r.Header.Get("Authorization")
+		tok, ok := strings.CutPrefix(auth, "Bearer ")
+		// ConstantTimeCompare braucht gleich lange Eingaben nicht, vergleicht aber in fester Zeit.
+		if !ok || subtle.ConstantTimeCompare([]byte(tok), []byte(a.Token)) != 1 {
+			a.limit.fehlschlag(ip)
+			a.Log.Warn("Anmeldung abgelehnt", "ip", ip, "pfad", r.URL.Path)
+			w.Header().Set("WWW-Authenticate", `Bearer`)
+			fehler(w, http.StatusUnauthorized, "Nicht angemeldet")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func sicherheitsKopfzeilen(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Cache-Control", "no-store")
+		next.ServeHTTP(w, r)
+	})
+}
+
+func clientIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
+// anmeldeLimit bremst falsche Tokens: höchstens max Fehlversuche je Zeitfenster und IP.
+type anmeldeLimit struct {
+	mu      sync.Mutex
+	max     int
+	fenster time.Duration
+	stand   map[string]*versuche
+}
+
+type versuche struct {
+	anzahl int
+	start  time.Time
+}
+
+func neuerLimit(max int, fenster time.Duration) *anmeldeLimit {
+	return &anmeldeLimit{max: max, fenster: fenster, stand: map[string]*versuche{}}
+}
+
+func (l *anmeldeLimit) erlaubt(ip string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	v := l.stand[ip]
+	if v == nil {
+		return true
+	}
+	if time.Since(v.start) > l.fenster {
+		delete(l.stand, ip)
+		return true
+	}
+	return v.anzahl < l.max
+}
+
+func (l *anmeldeLimit) fehlschlag(ip string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	v := l.stand[ip]
+	if v == nil || time.Since(v.start) > l.fenster {
+		l.stand[ip] = &versuche{anzahl: 1, start: time.Now()}
+		return
+	}
+	v.anzahl++
+}
+
+// --- Hilfen für Handler ---
+
+const maxBody = 1 << 20 // 1 MiB
+
+func json200(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+// fehler antwortet immer gleich aufgebaut und ohne interne Details (SR-51).
+func fehler(w http.ResponseWriter, status int, text string) {
+	json200(w, status, map[string]string{"fehler": text})
+}
+
+// lesen liest den JSON-Body streng: zu gross, unbekannte Felder oder
+// mehrere Werte sind Fehler (verhindert Mass Assignment, SR-72).
+func lesen(w http.ResponseWriter, r *http.Request, ziel any) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, maxBody)
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(ziel); err != nil {
+		fehler(w, http.StatusBadRequest, "Ungültige Eingabe")
+		return false
+	}
+	if dec.More() {
+		fehler(w, http.StatusBadRequest, "Ungültige Eingabe")
+		return false
+	}
+	return true
+}
+
+// intern meldet einen Serverfehler: Details ins Log, nichts davon zum Client.
+func (a *API) intern(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, store.ErrNichtGefunden) {
+		fehler(w, http.StatusNotFound, "Nicht gefunden")
+		return
+	}
+	a.Log.Error("Anfrage fehlgeschlagen", "pfad", r.URL.Path, "fehler", err)
+	fehler(w, http.StatusInternalServerError, "Interner Fehler")
+}

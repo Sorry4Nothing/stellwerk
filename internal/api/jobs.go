@@ -1,0 +1,246 @@
+package api
+
+import (
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/Sorry4Nothing/stellwerk/internal/model"
+	"github.com/Sorry4Nothing/stellwerk/internal/store"
+)
+
+// jobDetail ist die Stelle samt Verlauf und Dossier-Versionen.
+type jobDetail struct {
+	model.Job
+	Verlauf  []model.Verlauf `json:"verlauf"`
+	Dossiers []model.Dossier `json:"dossiers"`
+}
+
+func idAusPfad(r *http.Request) (int64, bool) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	return id, err == nil && id > 0
+}
+
+func (a *API) jobsListe(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	f := store.JobFilter{
+		Suche:      q.Get("suche"),
+		Vorfilter:  q.Get("vorfilter"),
+		NurOffen:   q.Get("offen") == "1",
+		Sortierung: q.Get("sortierung"),
+	}
+	if f.Vorfilter != "" && f.Vorfilter != model.VorfilterOK && f.Vorfilter != model.VorfilterAus {
+		fehler(w, http.StatusBadRequest, "Ungültiger Vorfilter")
+		return
+	}
+	for _, s := range strings.Split(q.Get("status"), ",") {
+		if s == "" {
+			continue
+		}
+		if !model.Status(s).Gueltig() {
+			fehler(w, http.StatusBadRequest, "Ungültiger Status")
+			return
+		}
+		f.Status = append(f.Status, model.Status(s))
+	}
+	if v := q.Get("min_match"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 || n > 100 {
+			fehler(w, http.StatusBadRequest, "Ungültiger min_match")
+			return
+		}
+		f.MinMatch = &n
+	}
+	f.Limit, _ = strconv.Atoi(q.Get("limit"))
+	f.Offset, _ = strconv.Atoi(q.Get("offset"))
+
+	jobs, err := a.Store.Jobs(r.Context(), f)
+	if err != nil {
+		a.intern(w, r, err)
+		return
+	}
+	json200(w, http.StatusOK, jobs)
+}
+
+// stelleEingabe ist der Body von POST /jobs. Nur diese Felder sind erlaubt.
+type stelleEingabe struct {
+	Titel         string `json:"titel"`
+	Firma         string `json:"firma"`
+	IstVermittler bool   `json:"ist_vermittler"`
+	Ort           string `json:"ort"`
+	PensumMin     int    `json:"pensum_min"`
+	PensumMax     int    `json:"pensum_max"`
+	Text          string `json:"text"`
+	Kontakt       string `json:"kontakt"`
+	Bewerbungsweg string `json:"bewerbungsweg"`
+	URL           string `json:"url"`
+}
+
+func (e stelleEingabe) pruefen() string {
+	switch {
+	case strings.TrimSpace(e.Titel) == "":
+		return "Titel fehlt"
+	case utf8.RuneCountInString(e.Titel) > 300, utf8.RuneCountInString(e.Firma) > 200, utf8.RuneCountInString(e.Ort) > 200,
+		utf8.RuneCountInString(e.Kontakt) > 500, utf8.RuneCountInString(e.Bewerbungsweg) > 500:
+		return "Eingabe zu lang"
+	case utf8.RuneCountInString(e.Text) > 100_000:
+		return "Text zu lang"
+	case e.PensumMin < 0 || e.PensumMax < 0 || e.PensumMin > 100 || e.PensumMax > 100 || (e.PensumMax != 0 && e.PensumMin > e.PensumMax):
+		return "Pensum ungültig"
+	case e.URL != "" && !httpURL(e.URL):
+		return "Adresse muss mit http:// oder https:// beginnen"
+	}
+	return ""
+}
+
+func httpURL(s string) bool {
+	u, err := url.Parse(s)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
+}
+
+func (a *API) jobAnlegen(w http.ResponseWriter, r *http.Request) {
+	var e stelleEingabe
+	if !lesen(w, r, &e) {
+		return
+	}
+	if msg := e.pruefen(); msg != "" {
+		fehler(w, http.StatusUnprocessableEntity, msg)
+		return
+	}
+	job, neu, err := a.Store.StelleSpeichern(r.Context(), model.NeueStelle{
+		Titel: strings.TrimSpace(e.Titel), Firma: strings.TrimSpace(e.Firma), IstVermittler: e.IstVermittler,
+		Ort: strings.TrimSpace(e.Ort), PensumMin: e.PensumMin, PensumMax: e.PensumMax, Text: e.Text,
+		Kontakt: e.Kontakt, Bewerbungsweg: e.Bewerbungsweg, URL: e.URL,
+	})
+	if err != nil {
+		a.intern(w, r, err)
+		return
+	}
+	if neu && a.Vorfilter != nil {
+		ergebnis, grund := a.Vorfilter(job)
+		if err := a.Store.VorfilterSetzen(r.Context(), job.ID, ergebnis, grund); err != nil {
+			a.intern(w, r, err)
+			return
+		}
+		job.Vorfilter, job.VorfilterGrund = ergebnis, grund
+	}
+	status := http.StatusOK // bekannte Stelle: ein Fundort kam dazu
+	if neu {
+		status = http.StatusCreated
+	}
+	json200(w, status, job)
+}
+
+func (a *API) jobLesen(w http.ResponseWriter, r *http.Request) {
+	id, ok := idAusPfad(r)
+	if !ok {
+		fehler(w, http.StatusNotFound, "Nicht gefunden")
+		return
+	}
+	job, err := a.Store.Job(r.Context(), id)
+	if err != nil {
+		a.intern(w, r, err)
+		return
+	}
+	verlauf, err := a.Store.Verlauf(r.Context(), id)
+	if err != nil {
+		a.intern(w, r, err)
+		return
+	}
+	dossiers, err := a.Store.Dossiers(r.Context(), id)
+	if err != nil {
+		a.intern(w, r, err)
+		return
+	}
+	json200(w, http.StatusOK, jobDetail{Job: job, Verlauf: verlauf, Dossiers: dossiers})
+}
+
+// jobPatch sind die Felder, die ein Mensch (oder Claude) ändern darf.
+type jobPatch struct {
+	Status        *model.Status `json:"status"`
+	StatusNotiz   string        `json:"status_notiz"`
+	Notizen       *string       `json:"notizen"`
+	Kontakt       *string       `json:"kontakt"`
+	Bewerbungsweg *string       `json:"bewerbungsweg"`
+	BeworbenAm    *time.Time    `json:"beworben_am"`
+	AntwortAm     *time.Time    `json:"antwort_am"`
+	GespraechAm   *time.Time    `json:"gespraech_am"`
+	GespraechOrt  *string       `json:"gespraech_ort"`
+	Abgelaufen    *bool         `json:"abgelaufen"`
+}
+
+func (a *API) jobAendern(w http.ResponseWriter, r *http.Request) {
+	id, ok := idAusPfad(r)
+	if !ok {
+		fehler(w, http.StatusNotFound, "Nicht gefunden")
+		return
+	}
+	var p jobPatch
+	if !lesen(w, r, &p) {
+		return
+	}
+	if p.Status != nil && !p.Status.Gueltig() {
+		fehler(w, http.StatusUnprocessableEntity, "Ungültiger Status")
+		return
+	}
+	for _, s := range []*string{p.Notizen, p.Kontakt, p.Bewerbungsweg, p.GespraechOrt} {
+		if s != nil && utf8.RuneCountInString(*s) > 20_000 {
+			fehler(w, http.StatusUnprocessableEntity, "Eingabe zu lang")
+			return
+		}
+	}
+	// Ein Bewerbungsdatum in der Zukunft ist ein Tippfehler (die Oberfläche zeigt «Datum liegt in der Zukunft»).
+	if p.BeworbenAm != nil && p.BeworbenAm.After(a.Jetzt().Add(24*time.Hour)) {
+		fehler(w, http.StatusUnprocessableEntity, "Bewerbungsdatum liegt in der Zukunft")
+		return
+	}
+	if _, err := a.Store.Job(r.Context(), id); err != nil {
+		a.intern(w, r, err)
+		return
+	}
+	err := a.Store.JobAendern(r.Context(), id, store.JobAenderung{
+		Notizen: p.Notizen, Kontakt: p.Kontakt, Bewerbungsweg: p.Bewerbungsweg,
+		BeworbenAm: p.BeworbenAm, AntwortAm: p.AntwortAm, GespraechAm: p.GespraechAm, GespraechOrt: p.GespraechOrt,
+	})
+	if err == nil && p.Abgelaufen != nil {
+		err = a.Store.AbgelaufenSetzen(r.Context(), id, *p.Abgelaufen)
+	}
+	if err == nil && p.Status != nil {
+		err = a.Store.StatusSetzen(r.Context(), id, *p.Status, p.StatusNotiz)
+	}
+	if err != nil {
+		a.intern(w, r, err)
+		return
+	}
+	a.jobLesen(w, r)
+}
+
+type matchEingabe struct {
+	Match int    `json:"match"`
+	Passt string `json:"passt"`
+	Fehlt string `json:"fehlt"`
+}
+
+func (a *API) matchSetzen(w http.ResponseWriter, r *http.Request) {
+	id, ok := idAusPfad(r)
+	if !ok {
+		fehler(w, http.StatusNotFound, "Nicht gefunden")
+		return
+	}
+	var m matchEingabe
+	if !lesen(w, r, &m) {
+		return
+	}
+	if m.Match < 0 || m.Match > 100 || utf8.RuneCountInString(m.Passt) > 5000 || utf8.RuneCountInString(m.Fehlt) > 5000 {
+		fehler(w, http.StatusUnprocessableEntity, "Eingabe ungültig")
+		return
+	}
+	if err := a.Store.MatchSetzen(r.Context(), id, m.Match, m.Passt, m.Fehlt); err != nil {
+		a.intern(w, r, err)
+		return
+	}
+	a.jobLesen(w, r)
+}

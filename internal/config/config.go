@@ -11,11 +11,13 @@ import (
 
 // Config ist die ganze Konfiguration des Programms.
 type Config struct {
-	Adresse     string // z. B. ":8080"
-	DBPfad      string // Pfad zur SQLite-Datei
-	Token       string // Zugangstoken der API, nur aus der Umgebung
-	DatenOrdner string // Ordner für Dossiers (Word, PDF)
-	Datei       Datei  // Inhalt der config.yaml
+	Adresse        string // z. B. ":8080"
+	DBPfad         string // Pfad zur SQLite-Datei
+	Token          string // Zugangstoken der API, nur aus der Umgebung
+	DatenOrdner    string // Ordner für Dossiers (Word, PDF)
+	ProfilPfad     string // Suchprofil (Markdown, persönlich, ausserhalb von Git), optional
+	StammdatenPfad string // Stammdaten (Markdown, persönlich), optional
+	Datei          Datei  // Inhalt der config.yaml
 }
 
 // Datei ist der Inhalt von config.yaml: nichts Geheimes, darf ins Repo (als Beispiel).
@@ -42,10 +44,12 @@ type Vorfilter struct {
 // Fehlt STELLWERK_CONFIG, bleibt die Dateikonfiguration leer.
 func Laden(env func(string) string) (Config, error) {
 	c := Config{
-		Adresse:     vorgabe(env("STELLWERK_ADDR"), ":8080"),
-		DBPfad:      vorgabe(env("STELLWERK_DB"), "data/stellwerk.db"),
-		Token:       env("STELLWERK_TOKEN"),
-		DatenOrdner: vorgabe(env("STELLWERK_DATEN"), "data/dossiers"),
+		Adresse:        vorgabe(env("STELLWERK_ADDR"), ":8080"),
+		DBPfad:         vorgabe(env("STELLWERK_DB"), "data/stellwerk.db"),
+		Token:          env("STELLWERK_TOKEN"),
+		DatenOrdner:    vorgabe(env("STELLWERK_DATEN"), "data/dossiers"),
+		ProfilPfad:     env("STELLWERK_PROFIL"),
+		StammdatenPfad: env("STELLWERK_STAMMDATEN"),
 	}
 	if pfad := env("STELLWERK_CONFIG"); pfad != "" {
 		roh, err := os.ReadFile(pfad)
