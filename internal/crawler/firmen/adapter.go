@@ -29,6 +29,41 @@ type holer interface {
 	Holen(ctx context.Context, adresse string) (*crawler.Antwort, error)
 }
 
+// Holer ist das, was HatStellen vom Client braucht.
+type Holer = holer
+
+// pruefDetailseiten: so viele Links einer Übersicht schauen wir an, wenn nur
+// gefragt wird, ob die Seite Stellen kennzeichnet.
+const pruefDetailseiten = 3
+
+// HatStellen sagt, ob die Seite (oder eine der ersten Detailseiten) Stellen als
+// JSON-LD JobPosting kennzeichnet. Sperren und Verbote kommen als Fehler zurück.
+func HatStellen(ctx context.Context, h Holer, adresse string) (bool, error) {
+	seite, err := h.Holen(ctx, adresse)
+	if err != nil {
+		return false, err
+	}
+	if seite.Status != 200 {
+		return false, nil
+	}
+	if len(jobPostings(seite.Body)) > 0 {
+		return true, nil
+	}
+	for i, link := range detailLinks(seite) {
+		if i == pruefDetailseiten {
+			break
+		}
+		d, err := h.Holen(ctx, link)
+		if errors.Is(err, crawler.ErrGesperrt) || errors.Is(err, crawler.ErrNichtErlaubt) {
+			return false, err
+		}
+		if err == nil && d.Status == 200 && len(jobPostings(d.Body)) > 0 {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 type adapter struct {
 	jetzt func() time.Time
 }

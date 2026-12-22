@@ -87,6 +87,8 @@ Geheimnisse und Pfade stehen in Umgebungsvariablen, Vorlage in [.env.example](.e
 
 `config.yaml` enthält nichts Geheimes: Suchbegriffe und Orte (`suche`), die Suchzeiten (`lauf.zeiten`, Standard 06:00, 10:00, 14:00 und 18:00) und die Regeln des Vorfilters (`vorfilter`). Die Regeln des Vorfilters gelten in dieser Reihenfolge, die erste Quelle mit einer Angabe gewinnt: Einstellungen im Dashboard, dann das Suchprofil, dann `config.yaml`. Aus dem Profil liest er nur Eindeutiges (Wörter im Abschnitt «K.o.», «Pensum unter N %»; sonst nichts, Stichwörter kommen nie aus dem Profil); die Datei wird bei Änderung neu gelesen, ohne Neustart. Die Firmenliste ist eine YAML-Datei mit Name, Ort und Karriereseite je Firma. Beide Dateien werden beim Start gelesen.
 
+**Firmen im Umkreis.** Stellwerk sucht selbst nach Arbeitgebern: Sobald Heimadresse und Umkreis in den Einstellungen stehen, holt es vor dem Suchlauf die Firmen mit Webseite aus OpenStreetMap (Overpass; Büros, Handwerk, Industrie, Gesundheit, Schulen, Gemeinden). Es schickt dafür nur den auf einen Kilometer gerundeten Mittelpunkt und den Umkreis, höchstens 50 km. Pro Durchgang prüft es bis zu 100 Firmen: Startseite lesen, einem Link auf Karriere, Jobs oder Stellen folgen und nachsehen, ob die Seite Stellen als JSON-LD `JobPosting` kennzeichnet. Nur dann wird die Firma als Quelle angelegt; die Stellen laufen durch den Vorfilter wie alle anderen. Dabei gelten dieselben Regeln wie überall (`robots.txt`, eine Anfrage pro 5 Sekunden und Host, Stopp bei 403, 429 oder Captcha). Firmen ohne Treffer, mit Verbot oder Sperre werden nach 30 Tagen neu geprüft, die Firmenliste ebenso. Google Maps liest Stellwerk nicht aus, das verbieten dessen Nutzungsbedingungen.
+
 ## Ordner
 
 | Ordner | Inhalt |

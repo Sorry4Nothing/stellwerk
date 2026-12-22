@@ -22,6 +22,7 @@ import (
 	"github.com/Sorry4Nothing/stellwerk/internal/db"
 	"github.com/Sorry4Nothing/stellwerk/internal/dossier"
 	"github.com/Sorry4Nothing/stellwerk/internal/einstellungen"
+	"github.com/Sorry4Nothing/stellwerk/internal/entdecken"
 	"github.com/Sorry4Nothing/stellwerk/internal/geo"
 	"github.com/Sorry4Nothing/stellwerk/internal/importer"
 	"github.com/Sorry4Nothing/stellwerk/internal/model"
@@ -80,6 +81,17 @@ func run(log *slog.Logger) error {
 		SucheLesen: einst.Suche,
 		Vorfilter:  pruefen,
 		Log:        log,
+	}
+	client := lauf.Client
+	entdecker := &entdecken.Dienst{Speicher: st, Firmen: &entdecken.Overpass{}, Client: client, Log: log}
+	lauf.Entdecken = func(ctx context.Context) {
+		e, err := einst.Lesen(ctx)
+		if err != nil || e.Zuhause == nil || e.UmkreisKm <= 0 {
+			return // ohne Adresse und Umkreis gibt es nichts zu entdecken
+		}
+		if _, err := entdecker.Lauf(ctx, *e.Zuhause, e.UmkreisKm); err != nil && ctx.Err() == nil {
+			log.Warn("Firmen entdecken fehlgeschlagen", "fehler", err)
+		}
 	}
 	if _, err := runner.UhrzeitenLesen(cfg.Datei.Lauf.Zeiten); err != nil {
 		return err
