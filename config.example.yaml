@@ -1,0 +1,9 @@
+# Beispiel-Konfiguration mit erfundenen Werten. Kopie als config.yaml anpassen.
+suche:
+  begriffe: [ICT Support, Applikationsentwickler, Softwareentwickler]
+  orte: [Musterstadt, Beispieldorf]
+vorfilter:
+  ko_titel: [Chauffeur, Lehrstelle, Praktikum, Senior, Leiter]
+  min_pensum: 80
+  regionen: [Musterstadt, Beispieldorf, Seeblick]
+  stichworte: [Support, Entwickler, Software, ICT, Applikation]
