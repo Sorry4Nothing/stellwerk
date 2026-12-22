@@ -71,6 +71,7 @@
   transition: transform 0.12s;
 }
 .toggle[aria-checked='true']::after { transform: translateX(1.5rem); }
+.toggle:hover:not(:disabled)::before { border-color: var(--text); }
 .toggle:disabled { opacity: 0.5; cursor: not-allowed; }
 
 /* Dialog */
@@ -135,6 +136,7 @@
   text-underline-offset: 0.2em;
   border-radius: var(--radius-s);
 }
+.toast button:hover, .neu-hinweis button:hover { text-decoration-thickness: 2px; background: rgb(0 0 0 / 0.08); }
 .toast :focus-visible { outline-color: var(--toast-text); }
 
 /* Neue Stellen: wie der Toast, bleibt aber in der Seite stehen, bis du «Neue zeigen» drückst */
@@ -315,7 +317,7 @@
   font-size: var(--schrift-s);
   cursor: pointer;
 }
-.auswahl-option[data-aktiv] { background: var(--aktiv); }
+.auswahl-option:hover, .auswahl-option[data-aktiv] { background: var(--aktiv); }
 .auswahl-option[aria-selected='true'] { font-weight: 650; }
 
 @media (forced-colors: active) {

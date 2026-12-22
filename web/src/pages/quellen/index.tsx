@@ -62,7 +62,7 @@ export default function QuellenSeite({ uhr = echteUhr }: { uhr?: () => Date }) {
         )}
       </div>
 
-      {stand.zustand === 'laden' && <Skeleton art="zeile" anzahl={5} />}
+      {stand.zustand === 'laden' && <Skeleton art="zeile" anzahl={6} />}
       {stand.zustand === 'fehler' && (
         <FehlerZustand titel="Quellen nicht geladen" fehler={stand.fehler} onNochmals={stand.neuLaden} ganzeSeite />
       )}

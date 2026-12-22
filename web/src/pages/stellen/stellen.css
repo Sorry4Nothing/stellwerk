@@ -149,3 +149,5 @@
 .stellen-roh { margin: 0; white-space: pre-wrap; font-size: var(--schrift-xs); }
 .stellen-cv-zeit { font-weight: 650; }
 .stellen-cv-eintrag { display: grid; gap: 2px; }
+
+.stellen-seite .skeleton-zeile { height: 4.5rem; }

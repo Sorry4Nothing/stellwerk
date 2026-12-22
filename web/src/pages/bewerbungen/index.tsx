@@ -78,7 +78,11 @@ export default function BewerbungenSeite({ uhr = echteUhr }: { uhr?: () => Date 
         </div>
       </div>
 
-      {stand.zustand === 'laden' && <Skeleton art="karte" anzahl={6} />}
+      {stand.zustand === 'laden' && (
+        <div className="bw-laden">
+          <Skeleton art="karte" anzahl={6} />
+        </div>
+      )}
       {stand.zustand === 'fehler' && (
         <FehlerZustand titel="Bewerbungen nicht geladen" fehler={stand.fehler} onNochmals={stand.neuLaden} ganzeSeite />
       )}

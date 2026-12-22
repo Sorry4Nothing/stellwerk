@@ -212,6 +212,7 @@
   border-radius: var(--radius-m);
   background: var(--aktiv);
 }
+.bw-zu:hover { background: var(--rahmen); }
 .bw-box { display: grid; justify-items: start; gap: var(--abstand-2); padding: var(--abstand-4); border-radius: var(--radius-l); }
 .bw-box-akzent { background: var(--akzent); color: var(--auf-akzent); }
 .bw-box-blau { background: var(--blau); color: var(--bg); }
@@ -255,3 +256,6 @@
 }
 
 .bw-notizen { white-space: pre-wrap; overflow-wrap: break-word; font-size: var(--schrift-s); }
+
+/* Lädt: drei mal zwei Blöcke wie im Design */
+.bw-laden .skeleton-liste { grid-template-columns: repeat(3, minmax(0, 1fr)); }
