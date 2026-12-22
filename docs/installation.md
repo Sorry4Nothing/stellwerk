@@ -114,16 +114,15 @@ Optional als Typ «HTTP(s) - Keyword» mit dem Stichwort `"status":"ok"`. Der Mo
 
 ## Quellen mit Schlüssel (optional)
 
-Zwei Quellen brauchen einen Schlüssel aus der Umgebung. Trage ihn nur in `.env` ein, nie in Git:
+Adzuna braucht einen Schlüssel aus der Umgebung. Trage ihn nur in `.env` ein, nie in Git:
 
 | Quelle | Variablen | Ohne Schlüssel |
 |---|---|---|
 | Adzuna (Schweiz) | `ADZUNA_APP_ID`, `ADZUNA_APP_KEY` | keine Quelle, keine Anfrage |
-| Websuche (Brave Search API) | `BRAVE_API_KEY` | keine Quelle, keine Anfrage |
 
 **Adzuna:** Den Schlüssel gibt es kostenlos bei `developer.adzuna.com`. Stellwerk nutzt die API nur für die eigene Stellensuche (laut Bedingungen «Personal job search» erlaubt) und zeigt die Treffer nicht öffentlich. Wer die Treffer öffentlich oder hinter einer Anmeldung zeigt, braucht eine kommerzielle Lizenz und muss jede Anzeige mit «Adzuna» beschriften, verlinkt auf die Adzuna-Seite. Gespeichert wird nur, was die API liefert (ein Ausschnitt der Beschreibung), als Link dient die Adresse von Adzuna. Die Grenzen deines Kontos stehen bei Adzuna und können sich ändern. Stellwerk bleibt darunter: 3 Sekunden Abstand, höchstens 15 Anfragen pro Lauf (je Suchbegriff und Ort bis zu 3 Seiten). Bei 401, 403 und 429 hält die Quelle an und wird nicht erneut versucht.
 
-Nach dem Eintragen: `docker compose up -d`. Die Quelle erscheint unter «Quellen». Entfernst du einen Schlüssel wieder, bleibt die Quelle stehen und zeigt «Kein Schlüssel eingerichtet».
+Nach dem Eintragen: `docker compose up -d`. Die Quelle erscheint unter «Quellen». Entfernst du den Schlüssel wieder, bleibt die Quelle stehen und zeigt «Kein Schlüssel eingerichtet».
 
 ## 8. Weitere Einträge
 
