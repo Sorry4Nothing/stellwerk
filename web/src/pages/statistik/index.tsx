@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { statistik, useApi, type StatistikZeitraum } from '../../api';
+import { statistik, useApi, type Statistik, type StatistikZeitraum } from '../../api';
 import { ButtonLink, Button, FehlerZustand, LeerZustand, Segment, Skeleton, useSeitentitel } from '../../ui';
 import { Gespraeche, Quoten } from './Quoten';
 import { Gruppen } from './Gruppen';
@@ -17,6 +17,12 @@ export default function StatistikSeite({ uhr = echteUhr }: { uhr?: () => Date })
   const [offen, setOffen] = useState(false);
   const stand = useApi((signal) => statistik(zeitraum, { signal }), [zeitraum], { intervallMs: 300_000 });
   const gespraecheId = useId();
+
+  // Bewegung nur für die ersten Daten je Zeitraum (Öffnen, Wechsel). Stilles Nachladen liefert neue Daten
+  // für denselben Zeitraum und bewegt nichts.
+  const [erste, setErste] = useState<{ zeitraum: StatistikZeitraum; daten: Statistik }>();
+  if (stand.zustand === 'fertig' && erste?.zeitraum !== zeitraum) setErste({ zeitraum, daten: stand.daten });
+  const animiert = stand.zustand === 'fertig' && erste?.daten === stand.daten;
 
   return (
     <>
@@ -53,18 +59,18 @@ export default function StatistikSeite({ uhr = echteUhr }: { uhr?: () => Date })
       )}
       {stand.zustand === 'fertig' && stand.daten.beworben > 0 && (
         <div className="st-raster">
-          <Quoten st={stand.daten} offen={offen} onUmschalten={() => setOffen((o) => !o)} gespraecheId={gespraecheId} />
+          <Quoten st={stand.daten} offen={offen} onUmschalten={() => setOffen((o) => !o)} gespraecheId={gespraecheId} animiert={animiert} />
           <div className="st-rechts">
             <div hidden={offen}>
-              <Stand st={stand.daten} />
+              <Stand st={stand.daten} animiert={animiert} />
             </div>
             <div hidden={!offen}>
               <Gespraeche st={stand.daten} id={gespraecheId} />
             </div>
           </div>
-          <Gruppen titel="Bringt ein hoher Match mehr?" gruppen={stand.daten.nach_match} />
-          <Gruppen titel="Welche Quelle bringt Gespräche?" gruppen={stand.daten.nach_quelle} />
-          <Zeitreihe st={stand.daten} />
+          <Gruppen titel="Bringt ein hoher Match mehr?" gruppen={stand.daten.nach_match} animiert={animiert} />
+          <Gruppen titel="Welche Quelle bringt Gespräche?" gruppen={stand.daten.nach_quelle} animiert={animiert} />
+          <Zeitreihe st={stand.daten} animiert={animiert} />
         </div>
       )}
     </>

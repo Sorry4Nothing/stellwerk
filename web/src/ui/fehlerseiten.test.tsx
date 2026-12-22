@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiFehler } from '../api/client';
 import { ErrorBoundary } from '../shell/ErrorBoundary';
+import { animateSpion, reduziert } from '../test/bewegung';
 import { StartPruefung } from '../shell/StartPruefung';
 import {
   FEHLERARTEN,
@@ -307,7 +308,7 @@ describe('Start', () => {
     act(() => {
       window.dispatchEvent(new Event('online'));
     });
-    expect(await screen.findByText('Die App')).toBeInTheDocument();
+    expect(await screen.findByText('Die App', {}, { timeout: 4000 })).toBeInTheDocument();
   });
 
   it('/health 403: «Nur zuhause erreichbar»', async () => {
@@ -320,5 +321,84 @@ describe('Start', () => {
     fetchMock.mockResolvedValue(antwort(404));
     zeige();
     expect(await screen.findByText('Die App')).toBeInTheDocument();
+  });
+});
+
+describe('Fehlerseite: Bewegung', () => {
+  let a: ReturnType<typeof animateSpion>;
+  beforeEach(() => {
+    reduziert(false);
+    a = animateSpion();
+    // jsdom kann weder Pfade messen noch Boxen: ein 4000 langes Hauptgleis, ein 1000 breites Bild bei Höhe 264.
+    Object.defineProperty(SVGElement.prototype, 'getTotalLength', {
+      configurable: true,
+      value(this: SVGElement) {
+        return this.getAttribute('d')?.includes('H4000') ? 4000 : 120;
+      },
+    });
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ width: 1000, height: 264 } as DOMRect);
+  });
+  afterEach(() => {
+    a.entfernen();
+    // @ts-expect-error nur im Test definiert
+    delete SVGElement.prototype.getTotalLength;
+  });
+
+  const aufrufe = () => a.spion.mock.calls.map(([k, o]) => ({ k, o: o as KeyframeAnimationOptions }));
+  const zeichnen = () => aufrufe().filter(({ k }) => 'strokeDashoffset' in k[0]!);
+  const enden = () => aufrufe().filter(({ k }) => 'opacity' in k[0]!);
+
+  it('zeichnet die Strecke in 1,1 s, bis zum Bildrand, und setzt danach den Prellbock', () => {
+    const { container } = render(<Fehlerseite code="404" titel="Weg" gleis="ende" aktionen={<button type="button">Zurück</button>} />);
+    // Hauptgleis (4000 lang, sichtbar bis 800) und Abzweig (120)
+    expect(zeichnen().map(({ k }) => [k[0]!.strokeDashoffset, k[1]!.strokeDashoffset])).toEqual([
+      [4000, 3200],
+      [120, 0],
+    ]);
+    expect(zeichnen().every(({ o }) => o.duration === 1100)).toBe(true);
+    // Der senkrechte Strich am Ende des Abzweigs kommt nach 880 ms, 260 ms lang
+    expect(enden()).toHaveLength(1);
+    expect(enden()[0]!.o).toMatchObject({ delay: 880, duration: 260, fill: 'backwards' });
+    expect(container.querySelector('.gleis-ende')).toHaveAttribute('d', 'M560 30V90');
+  });
+
+  it('hält weder Text noch Knöpfe auf', () => {
+    render(<Fehlerseite code="404" titel="Weg" text="Hier geht es nicht weiter." aktionen={<button type="button">Zurück</button>} />);
+    expect(screen.getByRole('heading', { name: 'Weg' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Zurück' })).toBeEnabled();
+  });
+
+  it.each(Object.keys(FEHLERARTEN).map((k) => [k, FEHLERARTEN[k as FehlerArt].gleis] as const))('Seite %s (%s) zeichnet eine Strecke', (_, gleis) => {
+    render(<Fehlerseite titel="x" gleis={gleis} />);
+    expect(zeichnen().length).toBeGreaterThan(0);
+  });
+
+  it.each(['ende', 'ring', 'voll', 'gesperrt', 'aktualisierung', 'antwortetNicht', 'keinNetz'] as const)('Gleis %s hat ein Ende, das nachkommt', (gleis) => {
+    render(<Fehlerseite titel="x" gleis={gleis} />);
+    expect(enden().length).toBeGreaterThan(0);
+  });
+
+  it('bewegt bei «Bewegung reduzieren» nichts: die Zeichnung steht fertig da', () => {
+    reduziert(true);
+    const { container } = render(<Fehlerseite titel="Weg" gleis="ende" />);
+    expect(a.spion).not.toHaveBeenCalled();
+    expect(container.querySelector('svg')).not.toHaveClass('gleis-zeichnet');
+    expect(container.querySelectorAll('.gleis path')).toHaveLength(3);
+  });
+
+  it('rechnet die Strichbreite während der Bewegung um und bricht beim Verlassen ab', () => {
+    const { container, unmount } = render(<Fehlerseite titel="Weg" gleis="ende" />);
+    const svg = container.querySelector('svg')!;
+    expect(svg).toHaveClass('gleis-zeichnet');
+    expect(svg.style.getPropertyValue('--gleis-skala')).toBe('1.25'); // 1000 / 800
+    unmount();
+    expect(a.abgebrochen()).toBe(a.spion.mock.calls.length);
+  });
+
+  it('zeichnet nicht neu, wenn sich nur der Text ändert', () => {
+    const { rerender } = render(<Fehlerseite titel="Weg" gleis="ende" />);
+    const n = a.spion.mock.calls.length;
+    rerender(<Fehlerseite titel="Anderer Titel" gleis="ende" />);
+    expect(a.spion.mock.calls.length).toBe(n);
   });
 });

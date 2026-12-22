@@ -128,3 +128,6 @@
 .st-text { fill: var(--gedaempft); font-size: 12px; font-family: inherit; }
 .st-text-zahl { fill: var(--text); font-weight: 500; }
 .st-text-laufend { fill: var(--text); }
+
+/* Balken der Zeitreihe wachsen von der Achse nach oben */
+.st-balken-alt, .st-balken-laufend { transform-box: fill-box; transform-origin: 50% 100%; }

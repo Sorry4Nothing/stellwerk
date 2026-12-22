@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { istReduziert } from '../../bewegung';
 import { dossierErzeugen, type JobDetail } from '../../api';
 import { Button, ButtonLink, datumCH, fehlerMeldung, zeitCH } from '../../ui';
 import { AussenLink } from './Bausteine';
 import type { Dokument } from './DossierLesen';
+import { DossierSchrift } from './DossierSchrift';
 import { sichereAdresse } from './filter';
 
 interface Props {
@@ -27,6 +29,14 @@ export function DossierKarte({ job, onLesen, onBeworben, onGeaendert }: Props) {
   const neuestes = job.dossiers[0];
   const [laeuft, setLaeuft] = useState(false);
   const [fehler, setFehler] = useState('');
+  // Meldung für Screenreader und die kleine Schreib-Bewegung: beides nur nach einer Erzeugung, die diese Person
+  // hier gestartet hat und die gelungen ist. Nicht beim Laden der Stelle, nicht bei Fehlern, nicht wenn
+  // das Dossier anderswo fertig wurde.
+  const [meldung, setMeldung] = useState('');
+  const [schreibt, setSchreibt] = useState(false);
+  const schreibFertig = useCallback(() => setSchreibt(false), []);
+  const knopf = useRef<HTMLButtonElement>(null);
+  const fokusZurueck = useRef(false);
 
   const beworben = (BEWORBEN as readonly string[]).includes(job.status);
   const bewerbbar = job.status === 'gefunden' || job.status === 'dossier_bereit';
@@ -36,17 +46,30 @@ export function DossierKarte({ job, onLesen, onBeworben, onGeaendert }: Props) {
 
   async function erzeugen() {
     if (!neuestes) return;
+    fokusZurueck.current = document.activeElement === knopf.current;
     setLaeuft(true);
     setFehler('');
+    setMeldung('');
+    setSchreibt(false);
     try {
       await dossierErzeugen(job.id, neuestes.version);
       await onGeaendert();
+      setMeldung('Dossier bereit. Word und PDF sind erzeugt.');
+      setSchreibt(!istReduziert());
     } catch (e) {
       setFehler(fehlerText(e, 'Der Server hat nicht geantwortet.'));
     } finally {
       setLaeuft(false);
     }
   }
+
+  // Der Knopf war gesperrt, solange es lief: der Fokus kommt zurück, damit Tastatur und Screenreader nicht ins Leere fallen.
+  useEffect(() => {
+    if (!laeuft && fokusZurueck.current) {
+      fokusZurueck.current = false;
+      knopf.current?.focus();
+    }
+  }, [laeuft]);
 
   if (job.abgelaufen && bewerbbar && !neuestes) return null;
 
@@ -84,6 +107,10 @@ export function DossierKarte({ job, onLesen, onBeworben, onGeaendert }: Props) {
         {laeuft && <span className="stellen-dreher" aria-hidden="true" />}
         {titel}
       </h2>
+      <p className="nur-screenreader" role="status">
+        {meldung}
+      </p>
+      {schreibt && <DossierSchrift onFertig={schreibFertig} />}
       {text && (
         <p className="stellen-gedaempft" role={laeuft || fehler ? 'status' : undefined}>
           {text}
@@ -112,7 +139,7 @@ export function DossierKarte({ job, onLesen, onBeworben, onGeaendert }: Props) {
         {beworben && <ButtonLink to="/bewerbungen">Im Tracker ansehen</ButtonLink>}
         {seite && !(job.abgelaufen && bewerbbar) && <AussenLink href={seite} className="btn">Bewerbungsseite öffnen</AussenLink>}
         {neuestes && (
-          <Button onClick={() => void erzeugen()} disabled={laeuft}>
+          <Button ref={knopf} onClick={() => void erzeugen()} disabled={laeuft}>
             {fehler ? 'Nochmals erstellen' : 'Word und PDF neu erzeugen'}
           </Button>
         )}
