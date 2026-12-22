@@ -31,23 +31,13 @@
 .einst-wert .segment legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 .einst-adresse, .einst-start { display: grid; gap: var(--abstand-1); }
-.einst-adresse input, .einst-start input, .einst-uhrzeit input {
-  width: 100%;
-  min-height: var(--ziel);
-  padding: var(--abstand-2) var(--abstand-3);
-  background: var(--bg);
-  border: 1px solid var(--rahmen);
-  border-radius: var(--radius-m);
-}
-.einst-start input { max-width: 12rem; }
-.einst-adresse input[aria-invalid='true'], .einst-start input[aria-invalid='true'] { border-color: var(--akzent-text); border-width: 2px; }
+.einst-start .feld { max-width: 12rem; }
 .einst-adresse p, .einst-start p { margin: 0; }
 
 .einst-suche { display: grid; gap: var(--abstand-3); }
 .einst-suche-kopf { display: flex; align-items: center; justify-content: space-between; gap: var(--abstand-3); }
-.einst-uhrzeit { display: flex; flex-wrap: wrap; align-items: center; gap: var(--abstand-2); }
-.einst-uhrzeit label { font-size: var(--schrift-s); }
-.einst-uhrzeit input { width: auto; }
+.einst-uhrzeit { display: flex; flex-wrap: wrap; align-items: end; gap: var(--abstand-2); }
+.einst-uhrzeit .feld { width: 9rem; }
 
 .einst-claude { display: flex; align-items: center; justify-content: space-between; gap: var(--abstand-4); }
 .einst-claude p { margin: 0; }

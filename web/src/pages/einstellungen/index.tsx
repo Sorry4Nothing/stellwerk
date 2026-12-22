@@ -1,6 +1,6 @@
 // Einstellungen: alles auf einer Seite, jederzeit offen, speichert automatisch. Rechts die Karte, die sofort reagiert.
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
-import { Button, FehlerZustand, Segment, Skeleton, Toggle, datumZeitCH, parseDatumCH, useSeitentitel } from '../../ui';
+import { Button, FehlerZustand, Segment, Skeleton, TextFeld, Toggle, UhrzeitFeld, datumZeitCH, istUhrzeit, parseDatumCH, useSeitentitel } from '../../ui';
 import { KartenFlaeche } from '../karte/KartenFlaeche';
 import { SpeicherAnzeige, SpeicherFehler } from '../karte/SpeicherAnzeige';
 import { Stichwoerter } from '../karte/Stichwoerter';
@@ -63,7 +63,7 @@ export default function EinstellungenSeite() {
         </div>
         <SpeicherFehler fehler={einst.speicherFehler} onNochmals={() => void einst.nochmals()} />
 
-        <Zeile titel="Zuhause" fuer="einst-adresse">
+        <Zeile titel="Zuhause" mitFeld>
           <AdressZeile
             key={e.adresse}
             start={e.adresse}
@@ -91,7 +91,7 @@ export default function EinstellungenSeite() {
           />
         </Zeile>
 
-        <Zeile titel="Start frühestens" fuer="einst-start">
+        <Zeile titel="Start frühestens" mitFeld>
           <StartDatum start={e.start_datum} onChange={(iso) => einst.aendern({ start_datum: iso })} />
         </Zeile>
 
@@ -111,19 +111,15 @@ export default function EinstellungenSeite() {
   );
 }
 
-/** Eine Zeile: links der Name, rechts die Eingabe. `fuer` verknüpft den Namen mit einem Feld, `gruppe` benennt mehrere Bedienelemente. */
-function Zeile({ titel, fuer, gruppe, hinweis, children }: { titel: string; fuer?: string; gruppe?: boolean; hinweis?: string; children: ReactNode }) {
+/** Eine Zeile: links der Name, rechts die Eingabe. `mitFeld`: das Textfeld trägt den Namen selbst (verstecktes Label), `gruppe` benennt mehrere Bedienelemente. */
+function Zeile({ titel, mitFeld, gruppe, hinweis, children }: { titel: string; mitFeld?: boolean; gruppe?: boolean; hinweis?: string; children: ReactNode }) {
   const id = useId();
   return (
     <div className="einst-zeile" role={gruppe ? 'group' : undefined} aria-labelledby={gruppe ? id : undefined}>
       <div className="einst-name">
-        {fuer ? (
-          <label id={id} htmlFor={fuer}>
-            {titel}
-          </label>
-        ) : (
-          <span id={id}>{titel}</span>
-        )}
+        <span id={id} aria-hidden={mitFeld ? true : undefined}>
+          {titel}
+        </span>
         {hinweis && <span className="einst-hinweis">{hinweis}</span>}
       </div>
       <div className="einst-wert">{children}</div>
@@ -156,8 +152,9 @@ function AdressZeile({
 
   return (
     <form onSubmit={bestaetigen} className="einst-adresse">
-      <input
-        id="einst-adresse"
+      <TextFeld
+        label="Zuhause"
+        labelVersteckt
         type="text"
         value={text}
         maxLength={200}
@@ -188,8 +185,9 @@ function StartDatum({ start, onChange }: { start: string; onChange: (iso: string
   const fehlerId = useId();
   return (
     <div className="einst-start">
-      <input
-        id="einst-start"
+      <TextFeld
+        label="Start frühestens"
+        labelVersteckt
         type="text"
         inputMode="numeric"
         placeholder="TT.MM.JJJJ"
@@ -222,11 +220,10 @@ function StartDatum({ start, onChange }: { start: string; onChange: (iso: string
 
 function TaeglicheSuche({ suche, onChange }: { suche: { aktiv: boolean; zeiten: string[] }; onChange: (s: { aktiv?: boolean; zeiten?: string[] }) => void }) {
   const [neu, setNeu] = useState('');
-  const zeitId = useId();
   const beschreibung = suche.aktiv ? (suche.zeiten.length === 0 ? 'Keine Uhrzeit gewählt' : `Jeden Tag um ${aufzaehlen(suche.zeiten)}`) : 'Ausgeschaltet';
   const hinzufuegen = (e: FormEvent) => {
     e.preventDefault();
-    if (/^\d{2}:\d{2}$/.test(neu) && !suche.zeiten.includes(neu)) {
+    if (istUhrzeit(neu) && !suche.zeiten.includes(neu)) {
       onChange({ zeiten: [...suche.zeiten, neu].sort() });
     }
     setNeu('');
@@ -261,9 +258,8 @@ function TaeglicheSuche({ suche, onChange }: { suche: { aktiv: boolean; zeiten: 
             ))}
           </ul>
           <form className="einst-uhrzeit" onSubmit={hinzufuegen}>
-            <label htmlFor={zeitId}>Uhrzeit hinzufügen</label>
-            <input id={zeitId} type="time" value={neu} onChange={(e) => setNeu(e.target.value)} />
-            <Button type="submit" disabled={neu === ''}>
+            <UhrzeitFeld label="Uhrzeit hinzufügen" value={neu} onChange={setNeu} />
+            <Button type="submit" disabled={!istUhrzeit(neu)}>
               Hinzufügen
             </Button>
           </form>

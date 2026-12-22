@@ -2,9 +2,9 @@ import { useEffect, useId, useRef } from 'react';
 import { jobLesen, useApi, type Bewerbung, type Status, type Verlauf } from '../../api';
 import {
   Button,
+  Auswahl,
   ButtonLink,
   FehlerZustand,
-  Feld,
   Skeleton,
   STATUS_NAMEN,
   datumCH,
@@ -157,17 +157,12 @@ export function Detail({ b, jetzt, version, onSchliessen, onVerschieben }: Props
           ))}
         </div>
 
-        <Feld label="Status ändern">
-          {(p) => (
-            <select {...p} value={b.status} onChange={(e) => onVerschieben(b, e.target.value as Status)}>
-              {SPALTEN.map((s) => (
-                <option key={s} value={s}>
-                  {SPALTEN_NAMEN[s]}
-                </option>
-              ))}
-            </select>
-          )}
-        </Feld>
+        <Auswahl
+          label="Status ändern"
+          wert={b.status}
+          optionen={SPALTEN.map((s) => ({ wert: s, label: SPALTEN_NAMEN[s] }))}
+          onChange={(s) => onVerschieben(b, s)}
+        />
       </aside>
     </>
   );

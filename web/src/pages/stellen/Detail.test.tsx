@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { JobDetail } from '../../api';
+import { waehle } from '../../test/auswahl';
 import StelleDetail from './Detail';
 import { apiErsatz, detail, dossier, json, zeige, type Aufruf } from './testdaten';
 
@@ -170,7 +171,8 @@ describe('Stelle: Status, Notizen, abgelaufen', () => {
     const { aufrufe } = server(detail());
     const nutzer = userEvent.setup();
     zeige(routen, '/stellen/1');
-    await nutzer.selectOptions(await screen.findByLabelText('Status ändern'), 'Gespräch');
+    await screen.findByRole('combobox', { name: 'Status ändern' });
+    await waehle(nutzer, 'Status ändern', 'Gespräch');
     expect(patches(aufrufe)[0]!.body).toEqual({ status: 'gespraech' });
     expect(await screen.findByText('Status: Gespräch.')).toBeInTheDocument();
     expect(within(screen.getByRole('region', { name: 'Verlauf' })).getAllByText('Gespräch')).toHaveLength(1);

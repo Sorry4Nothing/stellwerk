@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import StellenSeite from './index';
+import { waehle } from '../../test/auswahl';
 import { SAMMLUNG, apiErsatz, json, stelle, zeige } from './testdaten';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -64,21 +65,21 @@ describe('Stellenliste', () => {
     zeige(routen, '/stellen');
     await screen.findByText('3 von 6 Stellen');
 
-    await nutzer.selectOptions(screen.getByLabelText('Match'), 'ab 80 %');
+    await waehle(nutzer, 'Match', 'ab 80 %');
     expect(zeilen()).toEqual(['Junior Softwareentwickler/-in']);
-    await nutzer.selectOptions(screen.getByLabelText('Match'), 'noch nicht bewertet');
+    await waehle(nutzer, 'Match', 'noch nicht bewertet');
     expect(zeilen()).toEqual(['1st-Level-Support']);
-    await nutzer.selectOptions(screen.getByLabelText('Match'), 'Alle');
+    await waehle(nutzer, 'Match', 'Alle');
 
-    await nutzer.selectOptions(screen.getByLabelText('Vermittler'), 'Von Vermittlern');
+    await waehle(nutzer, 'Vermittler', 'Von Vermittlern');
     expect(zeilen()).toEqual(['Software Engineer .NET']);
-    await nutzer.selectOptions(screen.getByLabelText('Vermittler'), 'Alle');
+    await waehle(nutzer, 'Vermittler', 'Alle');
 
-    await nutzer.selectOptions(screen.getByLabelText('Firma'), 'Seewarte Energie AG');
+    await waehle(nutzer, 'Firma', 'Seewarte Energie AG');
     expect(zeilen()).toEqual(['1st-Level-Support']);
-    await nutzer.selectOptions(screen.getByLabelText('Firma'), 'Alle');
+    await waehle(nutzer, 'Firma', 'Alle');
 
-    await nutzer.selectOptions(screen.getByLabelText('Status'), 'Beworben');
+    await waehle(nutzer, 'Status', 'Beworben');
     expect(zeilen()).toEqual(['ICT-Techniker/-in']);
   });
 
@@ -87,7 +88,7 @@ describe('Stellenliste', () => {
     const nutzer = userEvent.setup();
     zeige(routen, '/stellen');
     await screen.findByText('3 von 6 Stellen');
-    await nutzer.selectOptions(screen.getByLabelText('Sortieren nach'), 'Titel A bis Z');
+    await waehle(nutzer, 'Sortieren nach', 'Titel A bis Z');
     expect(zeilen()).toEqual(['1st-Level-Support', 'Junior Softwareentwickler/-in', 'Software Engineer .NET']);
   });
 

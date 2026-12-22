@@ -1,5 +1,5 @@
 import { useId, useState, type FormEvent } from 'react';
-import { Button } from '../../ui';
+import { Button, TextFeld } from '../../ui';
 
 /** Ein Minus vorne (auch das typografische) heisst: ausschliessen. Unnötigen Leerraum entfernen. */
 export function stichwortAus(eingabe: string): string {
@@ -46,11 +46,9 @@ export function Stichwoerter({ stichwoerter, onChange, fuerKartenleiste = false 
             <Chips stichwoerter={stichwoerter} onChange={onChange} />
           </ul>
         )}
-        <label htmlFor={id} className="nur-screenreader">
-          Stichwort hinzufügen
-        </label>
-        <input
-          id={id}
+        <TextFeld
+          label="Stichwort hinzufügen"
+          labelVersteckt
           className="stichwoerter-feld"
           type="text"
           value={text}

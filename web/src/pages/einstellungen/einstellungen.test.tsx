@@ -132,6 +132,16 @@ describe('Einstellungen', () => {
     expect(screen.getByRole('button', { name: '18:30 entfernen' })).toBeDisabled();
   });
 
+  it('Tägliche Suche: eine unmögliche Uhrzeit lässt sich nicht hinzufügen', async () => {
+    const user = userEvent.setup();
+    start();
+    const zeit = await screen.findByLabelText('Uhrzeit hinzufügen');
+    await user.type(zeit, '2561');
+    expect(zeit).toHaveValue('25:61');
+    expect(zeit).toBeInvalid();
+    expect(screen.getByRole('button', { name: 'Hinzufügen' })).toBeDisabled();
+  });
+
   it('Verbindung zu Claude: Zugang nicht aktiv', async () => {
     start({ einst: einstellungen({ claude: { port_aktiv: false, zuletzt: null } }) });
     expect(await screen.findByText('Zugang nicht aktiv')).toBeInTheDocument();

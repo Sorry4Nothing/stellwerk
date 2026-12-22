@@ -188,22 +188,156 @@
 .match { font-size: var(--schrift-xxl); font-weight: 400; line-height: 1; font-variant-numeric: tabular-nums; }
 .match-leer { font-size: var(--schrift-s); font-weight: 400; color: var(--gedaempft); }
 
-/* Formularfelder */
+/* Formularfelder: Eingabe, Textbereich, Auswahl und Suche teilen sich eine Optik (Design: dunkle Fläche, Rahmen, Radius 12 px) */
 .feld { display: grid; gap: var(--abstand-1); }
 .feld label, .feld legend { font-size: var(--schrift-s); font-weight: 650; }
-.feld input, .feld textarea {
+.feld input:not([type='hidden']), .feld textarea, .auswahl-knopf {
   width: 100%;
   min-height: var(--ziel);
   padding: var(--abstand-2) var(--abstand-3);
   background: var(--bg);
+  color: var(--text);
   border: 1px solid var(--rahmen);
   border-radius: var(--radius-m);
+  appearance: none;
+  caret-color: var(--akzent-text);
+  transition: border-color 0.12s, box-shadow 0.12s;
 }
-.feld textarea { min-height: 6rem; resize: vertical; }
-.feld input::placeholder, .feld textarea::placeholder { color: var(--gedaempft); }
-.feld[data-fehler] input, .feld[data-fehler] textarea { border-color: var(--akzent-text); border-width: 2px; }
+.feld textarea { min-height: 6rem; resize: vertical; line-height: 1.5; }
+.feld input::placeholder, .feld textarea::placeholder { color: var(--gedaempft); opacity: 1; }
+.feld input:not([type='hidden']):hover:not(:disabled), .feld textarea:hover:not(:disabled), .auswahl-knopf:hover:not(:disabled) { border-color: var(--gedaempft); }
+.feld input:not([type='hidden']):focus-visible, .feld textarea:focus-visible, .auswahl-knopf:focus-visible, .auswahl-knopf[aria-expanded='true'] { border-color: var(--fokus); }
+.feld input:disabled, .feld textarea:disabled, .auswahl-knopf:disabled { opacity: 0.5; cursor: not-allowed; }
+.feld input:read-only:not([type='hidden']) { color: var(--gedaempft); }
+/* Fehler: Rahmen und Schein in der Fehlerfarbe, die Meldung steht darunter (Farbe nie allein) */
+.feld input:not([type='hidden'])[aria-invalid='true'], .feld textarea[aria-invalid='true'], .feld .auswahl-knopf[aria-invalid='true'] {
+  border-color: var(--akzent-text);
+  box-shadow: 0 0 0 1px var(--akzent-text);
+}
 .feld-hinweis { font-size: var(--schrift-s); color: var(--gedaempft); }
 .feld-fehler { font-size: var(--schrift-s); color: var(--akzent-text); font-weight: 600; }
+
+/* Browser-Eigenheiten: Autofill-Farben, Such-Kreuz, Zahlenpfeile */
+.feld input:-webkit-autofill, .feld textarea:-webkit-autofill {
+  -webkit-text-fill-color: var(--text);
+  box-shadow: 0 0 0 100rem var(--bg) inset;
+  caret-color: var(--text);
+}
+.feld input[type='search']::-webkit-search-cancel-button,
+.feld input[type='search']::-webkit-search-decoration { appearance: none; display: none; }
+.feld input[type='number'] { -moz-appearance: textfield; }
+.feld input[type='number']::-webkit-outer-spin-button,
+.feld input[type='number']::-webkit-inner-spin-button { appearance: none; margin: 0; }
+
+/* Suchfeld: Lupe links, Löschen-Knopf rechts */
+.suchfeld { position: relative; display: flex; align-items: center; }
+.feld .suchfeld input { padding-left: 2.75rem; padding-right: 2.75rem; }
+.suchfeld-lupe { position: absolute; left: var(--abstand-3); color: var(--gedaempft); pointer-events: none; }
+.suchfeld-loeschen {
+  position: absolute;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: var(--ziel);
+  height: var(--ziel);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--gedaempft);
+  border-radius: var(--radius-m);
+}
+.suchfeld-loeschen:hover { color: var(--text); }
+
+/* Auswahl (eigene Liste statt select) */
+.auswahl { position: relative; }
+.auswahl-knopf {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--abstand-2);
+  text-align: left;
+  cursor: pointer;
+}
+.auswahl-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.auswahl-platzhalter { color: var(--gedaempft); }
+.auswahl-pfeil { flex: none; color: var(--gedaempft); transition: transform 0.12s; }
+.auswahl-knopf[aria-expanded='true'] .auswahl-pfeil { transform: rotate(180deg); }
+.auswahl-liste {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + var(--abstand-1));
+  left: 0;
+  right: 0;
+  min-width: max-content;
+  max-height: 18rem;
+  overflow-y: auto;
+  padding: var(--abstand-1);
+  background: var(--flaeche-2);
+  border: 1px solid var(--rahmen);
+  border-radius: var(--radius-m);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.45);
+}
+.auswahl-liste-oben { top: auto; bottom: calc(100% + var(--abstand-1)); }
+.auswahl-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--abstand-3);
+  min-height: 2.5rem;
+  padding: 0 var(--abstand-3);
+  border-radius: var(--radius-s);
+  font-size: var(--schrift-s);
+  cursor: pointer;
+}
+.auswahl-option[data-aktiv] { background: var(--aktiv); }
+.auswahl-option[aria-selected='true'] { font-weight: 650; }
+
+@media (forced-colors: active) {
+  .auswahl-option[data-aktiv] { outline: 2px solid Highlight; }
+}
+
+/* Kontrollkästchen: echtes input, gezeichnet nach dem Design (weisse Fläche, dunkler Haken) */
+.haken {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--abstand-3);
+  min-height: var(--ziel);
+  font-size: var(--schrift-s);
+  font-weight: 600;
+  cursor: pointer;
+}
+.haken input {
+  appearance: none;
+  flex: none;
+  display: grid;
+  place-content: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  background: var(--bg);
+  border: 2px solid var(--rahmen);
+  border-radius: 0.3125rem;
+  cursor: inherit;
+  transition: background 0.12s, border-color 0.12s;
+}
+.haken input::after {
+  content: '';
+  width: 0.3rem;
+  height: 0.6rem;
+  margin-top: -0.1rem;
+  border: solid var(--bg);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  opacity: 0;
+}
+.haken input:checked { background: var(--text); border-color: var(--text); }
+.haken input:checked::after { opacity: 1; }
+.haken:hover input:not(:checked):not(:disabled) { border-color: var(--text); }
+.haken:has(input:disabled) { opacity: 0.5; cursor: not-allowed; }
+@media (forced-colors: active) {
+  .haken input:checked { background: Highlight; border-color: Highlight; }
+  .haken input:checked::after { border-color: HighlightText; }
+}
 
 /* Segment (Auswahl aus wenigen Werten, echte Radiobuttons) */
 .segment { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: var(--abstand-1); }
@@ -221,6 +355,7 @@
   cursor: pointer;
 }
 .segment input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.segment label:hover:not(:has(input:checked)) { background: color-mix(in srgb, var(--aktiv), var(--text) 12%); }
 .segment label:has(input:checked) { background: var(--text); color: var(--bg); }
 .segment label:has(input:focus-visible) { outline: 3px solid var(--fokus); outline-offset: 2px; }
 
@@ -236,3 +371,55 @@
 .fehlerseite-text { display: grid; gap: var(--abstand-2); justify-items: start; }
 .fehlerseite-text p { color: var(--gedaempft); max-width: 28rem; }
 .fehlerseite-aktionen { display: flex; flex-wrap: wrap; gap: var(--abstand-2); margin-top: var(--abstand-2); }
+
+/* Regler: echtes input type="range", gezeichnet nach dem Design (Akzent-Füllung, runder Griff). --anteil (0 bis 1) setzt Regler.tsx per CSSOM. */
+.regler { --daumen: 1.25rem; display: flex; align-items: center; gap: var(--abstand-3); min-width: 0; }
+.regler-wert { font-size: var(--schrift-l); font-weight: 500; min-width: 4.5rem; font-variant-numeric: tabular-nums; }
+.regler-feld {
+  appearance: none;
+  flex: 1;
+  min-width: 7rem;
+  height: var(--ziel);
+  margin: 0;
+  background: none;
+  cursor: pointer;
+}
+.regler-feld::-webkit-slider-runnable-track {
+  height: 0.25rem;
+  border-radius: var(--radius-voll);
+  background: linear-gradient(to right, var(--akzent) calc(var(--daumen) / 2 + (100% - var(--daumen)) * var(--anteil, 0)), var(--aktiv) 0);
+}
+.regler-feld::-moz-range-track {
+  height: 0.25rem;
+  border-radius: var(--radius-voll);
+  background: linear-gradient(to right, var(--akzent) calc(var(--daumen) / 2 + (100% - var(--daumen)) * var(--anteil, 0)), var(--aktiv) 0);
+}
+.regler-feld::-webkit-slider-thumb {
+  appearance: none;
+  width: var(--daumen);
+  height: var(--daumen);
+  margin-top: calc((0.25rem - var(--daumen)) / 2);
+  border: 0;
+  border-radius: 50%;
+  background: var(--akzent);
+  transition: box-shadow 0.12s;
+}
+.regler-feld::-moz-range-thumb {
+  width: var(--daumen);
+  height: var(--daumen);
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 50%;
+  background: var(--akzent);
+  transition: box-shadow 0.12s;
+}
+.regler-feld:hover::-webkit-slider-thumb { box-shadow: 0 0 0 0.375rem color-mix(in srgb, var(--akzent), transparent 80%); }
+.regler-feld:hover::-moz-range-thumb { box-shadow: 0 0 0 0.375rem color-mix(in srgb, var(--akzent), transparent 80%); }
+.regler-feld:focus-visible { outline: none; }
+.regler-feld:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--fokus); }
+.regler-feld:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--fokus); }
+.regler-feld:disabled { opacity: 0.5; cursor: not-allowed; }
+@media (forced-colors: active) {
+  .regler-feld::-webkit-slider-thumb { background: Highlight; }
+  .regler-feld::-moz-range-thumb { background: Highlight; }
+}

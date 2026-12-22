@@ -65,33 +65,6 @@
 /* Kenntnis hinzufügen */
 .pr-neu { width: 100%; display: flex; flex-wrap: wrap; gap: var(--abstand-2); align-items: center; }
 .pr-neu-feld { flex: 1 1 14rem; min-width: 12rem; }
-.pr-neu-feld input {
-  width: 100%;
-  min-height: var(--ziel);
-  padding: 0 var(--abstand-3);
-  background: var(--bg);
-  color: var(--text);
-  border: 1px solid var(--rahmen);
-  border-radius: var(--radius-s);
-  font: inherit;
-}
-.pr-neu-feld input::placeholder { color: var(--gedaempft); }
-.pr-neu-feld input[aria-invalid='true'] { border-color: var(--akzent-text); border-width: 2px; }
-.pr-wahl { display: flex; gap: var(--abstand-1); border: 0; margin: 0; padding: 0; min-width: 0; }
-.pr-wahl label {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--ziel);
-  padding: 0 var(--abstand-3);
-  border-radius: var(--radius-s);
-  background: var(--flaeche-2);
-  font-weight: 650;
-  font-size: var(--schrift-s);
-  cursor: pointer;
-}
-.pr-wahl input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-.pr-wahl label:has(input:checked) { background: var(--text); color: var(--bg); }
-.pr-wahl label:has(input:focus-visible) { outline: 3px solid var(--fokus); outline-offset: 2px; }
 .pr-fehler { flex-basis: 100%; color: var(--akzent-text); font-size: var(--schrift-s); font-weight: 600; }
 
 /* Erfahrung */
@@ -170,16 +143,11 @@
 .pr-unterschiede h2 { font-size: var(--schrift-l); }
 .pr-unterschiede ul { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--leiste-rand); }
 .pr-unterschiede li { border-bottom: 1px solid var(--leiste-rand); }
-.pr-unterschiede label {
+.pr-unterschiede .pr-u-zeile {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--abstand-3);
-  min-height: var(--ziel);
   padding: var(--abstand-1) 0;
-  cursor: pointer;
 }
-.pr-unterschiede input[type='checkbox'] { width: 1.5rem; height: 1.5rem; accent-color: var(--akzent); }
 .pr-u-text { overflow-wrap: anywhere; font-weight: 600; }
 .pr-u-art { color: var(--gedaempft); font-size: var(--schrift-s); }
 .pr-u-aktionen { display: flex; flex-wrap: wrap; align-items: center; gap: var(--abstand-4); }

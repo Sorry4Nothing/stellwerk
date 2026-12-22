@@ -122,8 +122,7 @@
 
 /* Umkreis-Regler */
 .umkreis { display: flex; align-items: center; gap: var(--abstand-3); }
-.umkreis-wert { font-size: var(--schrift-l); font-weight: 500; min-width: 4.5rem; font-variant-numeric: tabular-nums; }
-.umkreis-regler { flex: 1; min-width: 7rem; max-width: 18rem; height: var(--ziel); accent-color: var(--akzent); margin: 0; }
+.umkreis .regler { flex: 1; max-width: 24rem; }
 .umkreis-knopf {
   width: var(--ziel);
   height: var(--ziel);
@@ -139,23 +138,13 @@
 /* Stichwörter */
 .stichwoerter { display: grid; gap: var(--abstand-2); min-width: 0; }
 .stichwoerter-form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--abstand-2); min-width: 0; }
-.stichwoerter-feld {
-  flex: 1 1 10rem;
-  min-width: 0;
-  min-height: var(--ziel);
-  padding: var(--abstand-2) var(--abstand-3);
-  background: var(--bg);
-  border: 1px solid var(--rahmen);
-  border-radius: var(--radius-m);
-}
-.stichwoerter-feld::placeholder { color: var(--gedaempft); }
-.stichwoerter-feld[aria-invalid='true'] { border-color: var(--akzent-text); border-width: 2px; }
+.stichwoerter-form .feld { flex: 1 1 10rem; min-width: 0; }
 .stichwoerter-leiste .stichwoerter-form {
   padding: var(--abstand-1) var(--abstand-2);
   background: var(--flaeche);
   border-radius: var(--radius-m);
 }
-.stichwoerter-leiste .stichwoerter-feld { border: 0; background: none; }
+.stichwoerter-leiste .feld input:not([type='hidden']) { border: 0; background: none; }
 .stichwoerter-liste { display: flex; flex-wrap: wrap; gap: var(--abstand-2); list-style: none; margin: 0; padding: 0; }
 .stichwoerter-leiste .stichwoerter-liste { display: contents; }
 .stichwort {
@@ -190,6 +179,6 @@
 .speicher-anzeige[data-stand='gespeichert'] { color: var(--gruen); }
 
 @media (forced-colors: active) {
-  .stichwort, .stichwoerter-feld, .umkreis-knopf { border: 1px solid ButtonText; }
+  .stichwort, .umkreis-knopf { border: 1px solid ButtonText; }
   .kf-ring, .kf-weg { stroke: Highlight; }
 }

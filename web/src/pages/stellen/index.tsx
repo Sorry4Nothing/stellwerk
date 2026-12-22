@@ -2,19 +2,20 @@ import { useMemo, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { jobsListe, laufStarten, useApi, type Job } from '../../api';
 import {
+  Auswahl,
   Button,
   FehlerZustand,
+  Haken,
   LeerZustand,
   MatchAnzeige,
   Skeleton,
   StatusChip,
-  TextFeld,
+  SuchFeld,
   datumCH,
   fehlerMeldung,
   useSeitentitel,
   useToast,
 } from '../../ui';
-import { Auswahl, Haken } from './Bausteine';
 import {
   filterAusAdresse,
   filterInAdresse,
@@ -131,12 +132,11 @@ export default function StellenSeite() {
       {alle && alle.length > 0 && (
         <>
           <form className="stellen-filter karte" role="search" aria-label="Stellen filtern" onSubmit={(e) => e.preventDefault()}>
-            <TextFeld
+            <SuchFeld
               label="Suche"
-              type="search"
               placeholder="Titel, Firma, Ort oder Inserat"
               value={filter.suche}
-              onChange={(e) => aendern({ suche: e.target.value })}
+              onChange={(suche) => aendern({ suche })}
               autoComplete="off"
             />
             <Auswahl label="Status" wert={filter.status} optionen={STATUS_OPTIONEN} onChange={(status) => aendern({ status })} />
