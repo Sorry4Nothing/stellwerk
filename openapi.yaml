@@ -161,6 +161,11 @@ paths:
       responses:
         "200": {description: Läufe, content: {application/json: {schema: {type: array, items: {$ref: "#/components/schemas/Lauf"}}}}}
   /runs:
+    get:
+      summary: Läuft gerade eine Suche? (das Dashboard dreht damit den Strahl der Karte)
+      operationId: laufStatus
+      responses:
+        "200": {description: Stand, content: {application/json: {schema: {type: object, properties: {laeuft: {type: boolean}}}}}}
     post:
       summary: «Jetzt suchen»
       operationId: laufStarten

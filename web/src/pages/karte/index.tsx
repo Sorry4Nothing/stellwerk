@@ -1,6 +1,7 @@
 // Karte: Zuhause in der Mitte, Umkreis per Regler oder Ziehen, Treffer als Punkte, links die Liste.
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ApiFehler, KEINE_ANTWORT, jobAendern, laufStarten, useNeueStellen, type KarteTreffer } from '../../api';
+import { DAUER, Zaehler, useReduziert } from '../../bewegung';
 import { Button, FehlerZustand, LeerZustand, NeueStellenHinweis, Skeleton, useSeitentitel, useToast } from '../../ui';
 import { AdresseEingeben } from './AdresseEingeben';
 import { KartenFlaeche } from './KartenFlaeche';
@@ -11,19 +12,52 @@ import { UmkreisRegler } from './UmkreisRegler';
 import { imUmkreis, naechsteAusserhalb, sortieren, type Sortierung } from './logik';
 import { useEinstellungen } from './useEinstellungen';
 import { useKarte } from './useKarte';
+import { useSuchlauf } from './useSuchlauf';
 import './karte.css';
+
+/** Während der Suche lädt die Karte öfter nach, damit der Strahl neue Stellen zeigen kann. */
+const NACHLADEN_SUCHE_MS = 3000;
+/** So lange wartet die Karte nach dem Lauf auf die letzte Antwort, bevor sie alles zeigt. */
+const ABSCHLUSS_MS = 1200;
 
 const fehlerText = (e: unknown) => (e instanceof ApiFehler && !e.keineAntwort ? e.message : KEINE_ANTWORT);
 
 export default function KartenSeite() {
   useSeitentitel('Karte');
   const toast = useToast();
-  const karte = useKarte();
-  const { bekannte: alle, neu, zeigen: neueZeigen } = useNeueStellen(karte.daten?.treffer);
+  const suchlauf = useSuchlauf();
+  const laeuft = suchlauf.laeuft;
+  const reduziert = useReduziert();
+  const karte = useKarte(laeuft ? NACHLADEN_SUCHE_MS : undefined);
+  const { bekannte, neu, zeigen: neueZeigen } = useNeueStellen(karte.daten?.treffer);
   const einst = useEinstellungen(karte.neuLaden);
   const [gewaehlt, setGewaehlt] = useState<number | null>(null);
   const [sortierung, setSortierung] = useState<Sortierung>('match');
-  const nachlader = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  // Während der Suche warten neue Stellen auf den Strahl: er zeigt sie, sobald er sie überstreicht.
+  // Ohne Bewegung (oder nach dem Lauf) gibt es kein Warten: alles Neue steht sofort da.
+  const [ueberstrichen, setUeberstrichen] = useState<ReadonlySet<number>>(new Set());
+  const neuFrei = laeuft ? neu.filter((t) => reduziert || ueberstrichen.has(t.id)) : [];
+  const alle = [...bekannte, ...neuFrei];
+  const zeigenRef = useRef(neueZeigen);
+  const liefLauf = useRef(false);
+  useEffect(() => {
+    zeigenRef.current = neueZeigen;
+  });
+  // Am Ende des Laufs: ein letztes Mal laden und dann sofort alles Übrige zeigen, nichts zurückhalten.
+  const { neuLaden: karteNeuLaden } = karte;
+  useEffect(() => {
+    if (liefLauf.current && !laeuft) {
+      karteNeuLaden();
+      const t = setTimeout(() => {
+        zeigenRef.current();
+        setUeberstrichen(new Set());
+      }, ABSCHLUSS_MS);
+      liefLauf.current = laeuft;
+      return () => clearTimeout(t);
+    }
+    liefLauf.current = laeuft;
+  }, [laeuft, karteNeuLaden]);
 
   if (einst.zustand === 'fehler') {
     return <FehlerZustand titel="Einstellungen nicht geladen" fehler={einst.fehler} onNochmals={einst.neuLaden} />;
@@ -61,15 +95,15 @@ export default function KartenSeite() {
   const sichtbar = sortieren(passend, sortierung);
   const ohneOrt = alle.filter((t) => t.distanz_km === null && t.stichwort);
   const nurStichwoerter = imKreis.length - passend.length;
-  const neuAnzahl = neu.filter((t) => t.stichwort && imUmkreis(t, e.umkreis_km)).length;
+  const wartend = laeuft ? neu.filter((t) => t.stichwort && imUmkreis(t, e.umkreis_km) && !ueberstrichen.has(t.id)) : [];
+  const neuAnzahl = laeuft ? 0 : neu.filter((t) => t.stichwort && imUmkreis(t, e.umkreis_km)).length;
   const orteOffen = karte.daten?.ortungen_offen ?? 0;
 
   async function suchen() {
     try {
       await laufStarten();
       toast.zeige({ text: 'Die Suche läuft. Neue Stellen erscheinen hier.' });
-      clearTimeout(nachlader.current);
-      nachlader.current = setTimeout(karte.neuLaden, 5000);
+      suchlauf.angestossen();
     } catch (err) {
       toast.zeige({ text: `Die Suche konnte nicht starten. ${fehlerText(err)}` });
     }
@@ -140,7 +174,9 @@ export default function KartenSeite() {
         ) : (
           <>
             <h1 className="karte-kopf">
-              <span className="karte-anzahl">{passend.length}</span>
+              <span className="karte-anzahl">
+                <Zaehler wert={passend.length} dauer={DAUER.einblenden} />
+              </span>
               {passend.length === 1 ? 'Stelle' : 'Stellen'} in {e.umkreis_km} km
             </h1>
             {orteOffen > 0 && (
@@ -160,6 +196,7 @@ export default function KartenSeite() {
                 gewaehlt={gewaehlt}
                 onWaehlen={setGewaehlt}
                 onPasstNicht={(t) => void passtNicht(t)}
+                ueberstrichen={ueberstrichen}
               />
             )}
           </>
@@ -181,6 +218,12 @@ export default function KartenSeite() {
           gewaehlt={gewaehlt}
           onWaehlen={(id) => setGewaehlt((alt) => (alt === id ? null : id))}
           onUmkreis={(km) => einst.aendern({ umkreis_km: km })}
+          ueberstrichen={ueberstrichen}
+          suche={{
+            laeuft,
+            wartend,
+            onUeberstrichen: (ids) => setUeberstrichen((alt) => new Set([...alt, ...ids])),
+          }}
         />
         <div className="karte-regler">
           <UmkreisRegler km={e.umkreis_km} onChange={(km) => einst.aendern({ umkreis_km: km })} mitKnoepfen />

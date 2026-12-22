@@ -257,3 +257,53 @@ describe('Karte: leere und fehlerhafte Zustände', () => {
 beforeEach(() => {
   document.title = '';
 });
+
+describe('Karte: Suchlauf', () => {
+  const NEU = treffer(9, { titel: 'IT-Techniker/-in', match: 71, distanz_km: 6, ort: 'Beispieldorf' });
+
+  function stillstehen(reduziert: boolean) {
+    // Ohne laufende Bilder kommt der Strahl nie an einer Stelle vorbei: übrig bleibt das Verhalten der Seite.
+    vi.stubGlobal('requestAnimationFrame', () => 0);
+    vi.stubGlobal('cancelAnimationFrame', () => undefined);
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: reduziert && q.includes('reduce'), addEventListener: () => undefined, removeEventListener: () => undefined }));
+  }
+
+  it('neue Stellen warten auf den Strahl; am Ende des Laufs stehen alle sofort da', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    stillstehen(false);
+    start({ karte: karte(BEISPIEL), laeuft: true });
+    await screen.findByRole('heading', { level: 1, name: /Stellen in 18 km/ });
+    server.karte = karte([...BEISPIEL, NEU]);
+    await act(() => vi.advanceTimersByTimeAsync(3500));
+    expect(screen.queryByText('IT-Techniker/-in')).toBeNull(); // der Strahl war noch nicht da
+    expect(screen.queryByText(/neue Stelle/)).toBeNull(); // und die Meldung stört währenddessen nicht
+
+    server.laeuft = false;
+    await act(() => vi.advanceTimersByTimeAsync(7000)); // nächste Statusabfrage, dann der Abschluss
+    await act(() => vi.advanceTimersByTimeAsync(1500)); // der Abschluss wartet kurz auf die letzte Antwort
+    expect(await screen.findByText('IT-Techniker/-in')).toBeInTheDocument();
+    expect(screen.queryByText(/neue Stelle/)).toBeNull();
+  });
+
+  it('«Bewegung reduzieren»: neue Stellen erscheinen sofort, ohne Strahl', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    stillstehen(true);
+    start({ karte: karte(BEISPIEL), laeuft: true });
+    await screen.findByRole('heading', { level: 1, name: /Stellen in 18 km/ });
+    server.karte = karte([...BEISPIEL, NEU]);
+    await act(() => vi.advanceTimersByTimeAsync(3500));
+    expect(await screen.findByText('IT-Techniker/-in')).toBeInTheDocument();
+  });
+
+  it('Suche ohne Treffer: nichts erscheint, die Liste bleibt wie sie ist', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    stillstehen(false);
+    start({ karte: karte(BEISPIEL), laeuft: true });
+    await screen.findByRole('heading', { level: 1, name: /Stellen in 18 km/ });
+    await act(() => vi.advanceTimersByTimeAsync(3500));
+    server.laeuft = false;
+    await act(() => vi.advanceTimersByTimeAsync(7000));
+    expect(screen.getAllByRole('listitem').filter((li) => li.id.startsWith('liste-'))).toHaveLength(3);
+    expect(screen.queryByText(/neue Stelle/)).toBeNull();
+  });
+});

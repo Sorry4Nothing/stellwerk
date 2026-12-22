@@ -81,11 +81,27 @@
 .liste-text { display: grid; gap: 1px; min-width: 0; }
 .liste-titel { font-weight: 650; overflow-wrap: anywhere; }
 .liste-firma, .liste-ort { font-size: var(--schrift-s); color: var(--gedaempft); }
-.liste-detail { display: grid; gap: var(--abstand-3); padding: 0 var(--abstand-3) var(--abstand-3) calc(3rem + var(--abstand-3) * 2); }
+.liste-detail { display: grid; grid-template-rows: 1fr; animation: liste-auf var(--dauer-aufklappen) var(--kurve) backwards; }
+/* Der Rand von 4 px lässt den Fokusring der Knöpfe sichtbar, obwohl das Aufklappen den Inhalt beschneidet. */
+.liste-detail-innen {
+  display: grid;
+  gap: var(--abstand-3);
+  min-height: 0;
+  margin: -4px;
+  padding: 4px calc(var(--abstand-3) + 4px) calc(var(--abstand-3) + 4px) calc(3rem + var(--abstand-3) * 2 + 4px);
+  overflow: hidden;
+}
+@keyframes liste-auf { from { grid-template-rows: 0fr; opacity: 0; } }
 .liste-detail p, .liste-detail dd { font-size: var(--schrift-s); margin: 0; overflow-wrap: anywhere; }
 .liste-detail dl { display: grid; gap: var(--abstand-1); margin: 0; }
 .liste-detail dt { font-size: var(--schrift-s); font-weight: 650; margin-top: var(--abstand-2); }
 .liste-passt { color: var(--gruen); }
+/* Zeilen kommen und gehen mit den Stellen auf der Karte (Umkreis, Suche, «Passt nicht») */
+.liste-eintrag-ein { animation: liste-ein var(--dauer-erscheinen) var(--kurve) backwards; }
+.liste-eintrag-neu { animation: liste-gleiten var(--dauer-einblenden) var(--kurve) backwards; }
+.liste-eintrag-geht { opacity: 0; transform: translateX(-0.75rem); transition: opacity var(--dauer-erscheinen) var(--kurve-aus), transform var(--dauer-erscheinen) var(--kurve-aus); pointer-events: none; }
+@keyframes liste-ein { from { opacity: 0; transform: translateY(10px); } }
+@keyframes liste-gleiten { from { opacity: 0; transform: translateX(-24px); } }
 .liste-aktionen { display: flex; flex-wrap: wrap; gap: var(--abstand-2); }
 
 /* Zeichnung */
@@ -106,11 +122,14 @@
 }
 .kf-bild-fehlt { left: var(--abstand-3); right: auto; top: 5rem; bottom: auto; max-width: 24rem; }
 .kf-grund { fill: var(--bg); }
-.kf-raster { stroke: var(--leiste-rand); stroke-width: 1; fill: none; }
+.kf-raster { stroke: var(--leiste-rand); stroke-width: 1; fill: none; vector-effect: non-scaling-stroke; }
 .kf-ring, .kf-ring-halb { fill: none; stroke: var(--akzent); }
 .kf-ring { stroke-width: 2; }
 .kf-ring-halb { stroke-width: 1; stroke-dasharray: 3 7; opacity: 0.6; }
-.kf-weg { stroke: var(--akzent); stroke-width: 2; }
+.kf-weg { stroke: var(--akzent); stroke-width: 2; fill: none; transition: opacity var(--dauer-schliessen) var(--kurve-aus); }
+/* Wer eine Stelle wählt, blendet den Umkreis zurück, bis die Auswahl endet. */
+.kf-ring { transition: opacity 0.7s var(--kurve); }
+.kf-auswahl .kf-ring { opacity: 0.25; }
 .kf-ort { font-size: 13px; fill: var(--gedaempft); paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
 .kf-massstab path { stroke: var(--gedaempft); stroke-width: 1.5; fill: none; }
 .kf-massstab text { font-size: 12px; fill: var(--gedaempft); dominant-baseline: middle; }
@@ -127,6 +146,24 @@
 .kf-punkt-offen .kf-punkt-kreis { fill: var(--bg); stroke: var(--gedaempft); stroke-dasharray: 3 3; }
 .kf-punkt-offen text { fill: var(--gedaempft); }
 .kf-punkt-gewaehlt .kf-punkt-kreis { fill: var(--akzent); stroke: var(--bg); }
+/* Auswahl: der Punkt wächst auf 1,25 und wird orange */
+.kf-pk { transition: transform var(--dauer-aufklappen) var(--kurve); }
+.kf-punkt-kreis { transition: fill var(--dauer-erscheinen) var(--kurve); }
+.kf-punkt-gewaehlt .kf-pk { transform: scale(1.25); }
+/* Neue Stelle: blendet ein (Umkreis) oder ploppt auf und läuft mit einem Ring aus (Strahl) */
+.kf-punkt-ein .kf-pk { animation: kf-ein var(--dauer-erscheinen) var(--kurve) backwards; }
+.kf-punkt-neu .kf-pk { animation: kf-pop var(--dauer-pop) var(--kurve) backwards; }
+.kf-welle { fill: none; stroke: var(--akzent); stroke-width: 2; pointer-events: none; animation: kf-welle var(--dauer-ring) var(--kurve) both; }
+.kf-punkt-geht { opacity: 0; pointer-events: none; transition: opacity var(--dauer-erscheinen) var(--kurve-aus); }
+@keyframes kf-ein { from { opacity: 0; transform: scale(0.4); } }
+@keyframes kf-pop { from { opacity: 0; transform: scale(0.3); } 60% { opacity: 1; transform: scale(1.15); } }
+@keyframes kf-welle { from { opacity: 0.9; transform: scale(1); } to { opacity: 0; transform: scale(2.6); } }
+
+/* Strahl der Suche: dreht sich nur, solange gesucht wird, und blendet danach aus */
+.kf-strahl { opacity: 0; pointer-events: none; transition: opacity var(--dauer-einblenden) var(--kurve); }
+.kf-strahl-an { opacity: 1; }
+.kf-strahl-flaeche { fill: var(--akzent); fill-opacity: 0.15; }
+.kf-strahl-kante { stroke: var(--akzent); stroke-width: 2; vector-effect: non-scaling-stroke; }
 .kf-punkt-gewaehlt text { fill: var(--auf-akzent); }
 .kf-fokus { fill: none; stroke: none; }
 .kf-punkt:focus-visible .kf-fokus, .kf-griff:focus-visible .kf-fokus { stroke: var(--fokus); stroke-width: 3; }
