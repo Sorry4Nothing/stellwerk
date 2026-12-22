@@ -155,7 +155,7 @@ describe('Statistik', () => {
     zeige();
     expect(await screen.findByText('Wird geladen')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Statistik' })).toBeInTheDocument();
-    los(json(503, { fehler: 'Datenbank nicht erreichbar' }));
+    los(json(500, { fehler: 'Datenbank nicht erreichbar' }));
     const alarm = await screen.findByRole('alert');
     expect(within(alarm).getByText('Statistik nicht geladen')).toBeInTheDocument();
     expect(within(alarm).getByText('Datenbank nicht erreichbar')).toBeInTheDocument();
