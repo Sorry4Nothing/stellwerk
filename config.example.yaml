@@ -14,3 +14,5 @@ vorfilter:
   regionen: [Musterstadt, Beispieldorf, Seeblick]
   # Mindestens eines muss in Titel oder Text vorkommen (auch als Wortteil). Leer = aus.
   stichworte: [Support, Entwickler, Software, ICT, Applikation]
+lauf:
+  zeiten: ["06:00", "10:00", "14:00", "18:00"]

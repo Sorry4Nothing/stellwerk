@@ -71,3 +71,15 @@ func TestAPIPortBrauchtToken(t *testing.T) {
 		t.Fatalf("gültig: %+v %v", c, err)
 	}
 }
+
+func TestLadenFirmenUndZeitzone(t *testing.T) {
+	c, err := Laden(func(k string) string {
+		if k == "STELLWERK_FIRMEN" {
+			return "firmen.yaml"
+		}
+		return ""
+	})
+	if err != nil || c.FirmenPfad != "firmen.yaml" || c.Zeitzone != "Europe/Zurich" {
+		t.Fatalf("%+v %v", c, err)
+	}
+}

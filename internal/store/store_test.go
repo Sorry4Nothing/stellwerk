@@ -202,3 +202,42 @@ func TestDossierVersionen(t *testing.T) {
 		t.Fatalf("unbekannte Stelle: %v", err)
 	}
 }
+
+func TestAbgelaufenMarkieren(t *testing.T) {
+	ctx := context.Background()
+	s := neuerStore(t)
+	t0 := time.Date(2027, 1, 1, 6, 0, 0, 0, time.UTC)
+	s.jetzt = func() time.Time { return t0 }
+	q, _ := s.QuelleAnlegen(ctx, "Muster AG", model.ArtFirma, "https://muster.example/jobs")
+
+	alt := beispiel()
+	alt.QuelleID = q.ID
+	jAlt, _, _ := s.StelleSpeichern(ctx, alt)
+	bleibt := beispiel()
+	bleibt.Titel, bleibt.URL, bleibt.QuelleID = "Entwickler", "https://muster.example/jobs/2", q.ID
+	jBleibt, _, _ := s.StelleSpeichern(ctx, bleibt)
+	handeingabe := beispiel()
+	handeingabe.Titel, handeingabe.URL, handeingabe.QuelleID = "Von Hand", "https://irgendwo.example/3", 0
+	jHand, _, _ := s.StelleSpeichern(ctx, handeingabe)
+
+	// Zweiter Lauf eine Stunde später sieht nur «Entwickler» wieder.
+	t1 := t0.Add(time.Hour)
+	s.jetzt = func() time.Time { return t1 }
+	_, _, _ = s.StelleSpeichern(ctx, bleibt)
+
+	n, err := s.AbgelaufenMarkieren(ctx, q.ID, t1)
+	if err != nil || n != 1 {
+		t.Fatalf("erwartet 1 abgelaufene Stelle, bekam %d (%v)", n, err)
+	}
+	for id, erwartet := range map[int64]bool{jAlt.ID: true, jBleibt.ID: false, jHand.ID: false} {
+		j, _ := s.Job(ctx, id)
+		if j.Abgelaufen != erwartet {
+			t.Errorf("Stelle %d: abgelaufen=%v, erwartet %v", id, j.Abgelaufen, erwartet)
+		}
+	}
+	// Taucht die Stelle wieder auf, ist sie wieder offen.
+	_, _, _ = s.StelleSpeichern(ctx, alt)
+	if j, _ := s.Job(ctx, jAlt.ID); j.Abgelaufen {
+		t.Error("wieder gefundene Stelle muss offen sein")
+	}
+}

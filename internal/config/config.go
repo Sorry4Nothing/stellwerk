@@ -20,6 +20,8 @@ type Config struct {
 	DBPfad         string // Pfad zur SQLite-Datei
 	Token          string // Zugangstoken des API-Ports, nur aus der Umgebung; Pflicht, wenn APIAdresse gesetzt ist
 	DatenOrdner    string // Ordner für Dossiers (Word, PDF)
+	FirmenPfad     string // Liste der Firmen mit Karriereseiten (firmen.yaml, persönlich), optional
+	Zeitzone       string // Zeitzone der Suchzeiten
 	ProfilPfad     string // Suchprofil (Markdown, persönlich, ausserhalb von Git), optional
 	StammdatenPfad string // Stammdaten (Markdown, persönlich), optional
 	Datei          Datei  // Inhalt der config.yaml
@@ -28,7 +30,13 @@ type Config struct {
 // Datei ist der Inhalt von config.yaml: nichts Geheimes, darf ins Repo (als Beispiel).
 type Datei struct {
 	Suche     Suche     `yaml:"suche"`
+	Lauf      Lauf      `yaml:"lauf"`
 	Vorfilter Vorfilter `yaml:"vorfilter"`
+}
+
+// Lauf bestimmt, wann gesucht wird.
+type Lauf struct {
+	Zeiten []string `yaml:"zeiten"` // Uhrzeiten HH:MM; leer = 06:00, 10:00, 14:00 und 18:00
 }
 
 // Suche steuert, wonach die Adapter suchen.
@@ -54,6 +62,8 @@ func Laden(env func(string) string) (Config, error) {
 		DBPfad:         vorgabe(env("STELLWERK_DB"), "data/stellwerk.db"),
 		Token:          env("STELLWERK_TOKEN"),
 		DatenOrdner:    vorgabe(env("STELLWERK_DATEN"), "data/dossiers"),
+		FirmenPfad:     env("STELLWERK_FIRMEN"),
+		Zeitzone:       vorgabe(env("STELLWERK_TZ"), "Europe/Zurich"),
 		ProfilPfad:     env("STELLWERK_PROFIL"),
 		StammdatenPfad: env("STELLWERK_STAMMDATEN"),
 	}

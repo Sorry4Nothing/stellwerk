@@ -1,0 +1,206 @@
+package runner
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"path/filepath"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/Sorry4Nothing/stellwerk/internal/config"
+	"github.com/Sorry4Nothing/stellwerk/internal/crawler"
+	"github.com/Sorry4Nothing/stellwerk/internal/db"
+	"github.com/Sorry4Nothing/stellwerk/internal/model"
+	"github.com/Sorry4Nothing/stellwerk/internal/store"
+)
+
+// fakeAdapter liefert vorgegebene Stellen und einen vorgegebenen Fehler.
+type fakeAdapter struct {
+	stellen []model.NeueStelle
+	err     error
+	aufrufe atomic.Int32
+}
+
+func (f *fakeAdapter) Art() string { return model.ArtFirma }
+func (f *fakeAdapter) Suchen(context.Context, model.Quelle, *crawler.Client, config.Suche) ([]model.NeueStelle, error) {
+	f.aufrufe.Add(1)
+	return f.stellen, f.err
+}
+
+func neuerRunner(t *testing.T, a *fakeAdapter) (*Runner, model.Quelle) {
+	t.Helper()
+	d, err := db.Oeffnen(context.Background(), filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { d.Close() })
+	st := store.New(d)
+	q, err := st.QuelleAnlegen(context.Background(), "Muster AG", model.ArtFirma, "https://muster.example/jobs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &Runner{
+		Store:   st,
+		Adapter: map[string]crawler.Adapter{model.ArtFirma: a},
+		Vorfilter: func(j model.Job) (string, string) {
+			if j.Titel == "Praktikum" {
+				return model.VorfilterAus, "Titel enthält «Praktikum»"
+			}
+			return model.VorfilterOK, ""
+		},
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+	}
+	return r, q
+}
+
+func stelle(titel string) model.NeueStelle {
+	return model.NeueStelle{Titel: titel, Firma: "Muster AG", Ort: "Musterstadt", URL: "https://muster.example/jobs/" + titel}
+}
+
+func TestLaufSpeichertUndFiltert(t *testing.T) {
+	a := &fakeAdapter{stellen: []model.NeueStelle{stelle("Support"), stelle("Praktikum")}}
+	r, q := neuerRunner(t, a)
+	r.durchgang(context.Background(), 0)
+
+	jobs, _ := r.Store.Jobs(context.Background(), store.JobFilter{})
+	if len(jobs) != 2 {
+		t.Fatalf("erwartet 2 Stellen, bekam %d", len(jobs))
+	}
+	aus, _ := r.Store.Jobs(context.Background(), store.JobFilter{Vorfilter: model.VorfilterAus})
+	if len(aus) != 1 || aus[0].Titel != "Praktikum" {
+		t.Fatalf("Vorfilter: %+v", aus)
+	}
+	got, _ := r.Store.Quelle(context.Background(), q.ID)
+	if got.Zustand != model.ZustandOK || got.LetzteAnzahl != 2 || got.LetzterLauf == nil {
+		t.Fatalf("Quelle nicht nachgeführt: %+v", got)
+	}
+	laeufe, _ := r.Store.Laeufe(context.Background(), q.ID, 5)
+	if len(laeufe) != 1 || laeufe[0].Neu != 2 || laeufe[0].Fehler != "" {
+		t.Fatalf("Lauf: %+v", laeufe)
+	}
+	// Zweiter Lauf: nichts Neues.
+	r.durchgang(context.Background(), 0)
+	laeufe, _ = r.Store.Laeufe(context.Background(), q.ID, 5)
+	if len(laeufe) != 2 || laeufe[0].Neu != 0 || laeufe[0].Gefunden != 2 {
+		t.Fatalf("zweiter Lauf: %+v", laeufe)
+	}
+}
+
+func TestSperreHaeltQuelleAnUndWirdNichtUmgangen(t *testing.T) {
+	a := &fakeAdapter{
+		stellen: []model.NeueStelle{stelle("Support")},
+		err:     fmt.Errorf("%w: HTTP 429", crawler.ErrGesperrt),
+	}
+	r, q := neuerRunner(t, a)
+	r.durchgang(context.Background(), 0)
+
+	got, _ := r.Store.Quelle(context.Background(), q.ID)
+	if got.Zustand != model.ZustandAngehalten || got.ZustandGrund == "" {
+		t.Fatalf("Quelle müsste angehalten sein: %+v", got)
+	}
+	if jobs, _ := r.Store.Jobs(context.Background(), store.JobFilter{}); len(jobs) != 1 {
+		t.Fatalf("Teilergebnis muss gespeichert bleiben, bekam %d", len(jobs))
+	}
+	// Zweiter Durchgang: der Adapter wird nicht mehr aufgerufen.
+	r.durchgang(context.Background(), 0)
+	if a.aufrufe.Load() != 1 {
+		t.Fatalf("angehaltene Quelle wurde erneut abgefragt (%d Aufrufe)", a.aufrufe.Load())
+	}
+	// Erst nach dem Fortsetzen durch Robin läuft sie wieder.
+	_ = r.Store.QuelleZustandSetzen(context.Background(), q.ID, model.ZustandOK, "")
+	a.err = nil
+	r.durchgang(context.Background(), 0)
+	if a.aufrufe.Load() != 2 {
+		t.Fatalf("nach dem Fortsetzen erwartet 2 Aufrufe, bekam %d", a.aufrufe.Load())
+	}
+}
+
+func TestAndererFehlerWirdWiederVersucht(t *testing.T) {
+	a := &fakeAdapter{err: errors.New("Netz weg")}
+	r, q := neuerRunner(t, a)
+	r.durchgang(context.Background(), 0)
+	got, _ := r.Store.Quelle(context.Background(), q.ID)
+	if got.Zustand != model.ZustandFehler {
+		t.Fatalf("Zustand %q", got.Zustand)
+	}
+	r.durchgang(context.Background(), 0)
+	if a.aufrufe.Load() != 2 {
+		t.Fatal("Fehlerzustand darf den nächsten Lauf nicht verhindern")
+	}
+}
+
+func TestFehlerLaesstStellenNichtAblaufen(t *testing.T) {
+	a := &fakeAdapter{stellen: []model.NeueStelle{stelle("Support")}}
+	r, _ := neuerRunner(t, a)
+	r.durchgang(context.Background(), 0)
+	// Zweiter Lauf scheitert und sieht die Stelle nicht: sie darf nicht «abgelaufen» werden.
+	time.Sleep(1100 * time.Millisecond) // Zeitstempel haben Sekundenauflösung
+	a.stellen, a.err = nil, errors.New("Netz weg")
+	r.durchgang(context.Background(), 0)
+	jobs, _ := r.Store.Jobs(context.Background(), store.JobFilter{})
+	if len(jobs) != 1 || jobs[0].Abgelaufen {
+		t.Fatalf("Fehlerlauf hat die Stelle ablaufen lassen: %+v", jobs)
+	}
+	// Ein gelungener Lauf ohne die Stelle markiert sie als abgelaufen.
+	time.Sleep(1100 * time.Millisecond)
+	a.err = nil
+	r.durchgang(context.Background(), 0)
+	jobs, _ = r.Store.Jobs(context.Background(), store.JobFilter{})
+	if !jobs[0].Abgelaufen {
+		t.Fatal("Stelle müsste abgelaufen sein")
+	}
+}
+
+func TestStartenIstNichtParallel(t *testing.T) {
+	a := &fakeAdapter{stellen: []model.NeueStelle{stelle("Support")}}
+	r, _ := neuerRunner(t, a)
+	r.SetzeBasis(context.Background())
+	for i := 0; i < 5; i++ {
+		if err := r.Starten(context.Background(), 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.Warten()
+	if n := a.aufrufe.Load(); n < 1 || n > 5 {
+		t.Fatalf("Aufrufe: %d", n)
+	}
+}
+
+func TestNaechster(t *testing.T) {
+	zrh, err := time.LoadLocation("Europe/Zurich")
+	if err != nil {
+		t.Skip("keine Zeitzonen-Daten")
+	}
+	zeiten := []Uhrzeit{{6, 0}, {18, 0}}
+	faelle := []struct {
+		jetzt, erwartet string
+	}{
+		{"2027-01-10T05:00:00+01:00", "2027-01-10T06:00:00+01:00"},
+		{"2027-01-10T06:00:00+01:00", "2027-01-10T18:00:00+01:00"}, // genau jetzt zählt nicht
+		{"2027-01-10T19:00:00+01:00", "2027-01-11T06:00:00+01:00"},
+		{"2027-03-27T19:00:00+01:00", "2027-03-28T06:00:00+02:00"}, // Sommerzeit beginnt in der Nacht
+	}
+	for _, f := range faelle {
+		jetzt, _ := time.Parse(time.RFC3339, f.jetzt)
+		erw, _ := time.Parse(time.RFC3339, f.erwartet)
+		if got := Naechster(jetzt, zeiten, zrh); !got.Equal(erw) {
+			t.Errorf("%s: erwartet %s, bekam %s", f.jetzt, f.erwartet, got.Format(time.RFC3339))
+		}
+	}
+}
+
+func TestUhrzeitenLesen(t *testing.T) {
+	if z, err := UhrzeitenLesen(nil); err != nil || len(z) != 4 {
+		t.Fatalf("Vorgabe: %v %v", z, err)
+	}
+	if _, err := UhrzeitenLesen([]string{"25:00"}); err == nil {
+		t.Fatal("25:00 muss scheitern")
+	}
+	if _, err := UhrzeitenLesen([]string{"abc"}); err == nil {
+		t.Fatal("abc muss scheitern")
+	}
+}

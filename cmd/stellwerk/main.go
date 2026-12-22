@@ -4,17 +4,23 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
+	_ "time/tzdata" // Zeitzonen-Daten einbetten, damit Europe/Zurich auch im schlanken Container gefunden wird
 
 	"github.com/Sorry4Nothing/stellwerk/internal/api"
 	"github.com/Sorry4Nothing/stellwerk/internal/config"
+	"github.com/Sorry4Nothing/stellwerk/internal/crawler"
+	"github.com/Sorry4Nothing/stellwerk/internal/crawler/firmen"
 	"github.com/Sorry4Nothing/stellwerk/internal/db"
 	"github.com/Sorry4Nothing/stellwerk/internal/dossier"
+	"github.com/Sorry4Nothing/stellwerk/internal/model"
+	"github.com/Sorry4Nothing/stellwerk/internal/runner"
 	"github.com/Sorry4Nothing/stellwerk/internal/server"
 	"github.com/Sorry4Nothing/stellwerk/internal/store"
 	"github.com/Sorry4Nothing/stellwerk/internal/vorfilter"
@@ -46,11 +52,34 @@ func run(log *slog.Logger) error {
 	defer d.Close()
 	st := store.New(d)
 
+	if err := quellenAusFirmenliste(ctx, st, cfg.FirmenPfad, log); err != nil {
+		return err
+	}
+	pruefen := vorfilter.Neu(cfg.Datei.Vorfilter)
+	lauf := &runner.Runner{
+		Store:     st,
+		Client:    crawler.NewClient(),
+		Adapter:   map[string]crawler.Adapter{model.ArtFirma: firmen.Neu()},
+		Suche:     cfg.Datei.Suche,
+		Vorfilter: pruefen,
+		Log:       log,
+	}
+	zeiten, err := runner.UhrzeitenLesen(cfg.Datei.Lauf.Zeiten)
+	if err != nil {
+		return err
+	}
+	zone, err := time.LoadLocation(cfg.Zeitzone)
+	if err != nil {
+		return fmt.Errorf("Zeitzone %q: %w", cfg.Zeitzone, err)
+	}
+	go lauf.Planen(ctx, zeiten, zone)
+
 	deps := api.Deps{
 		Store:          st,
 		Log:            log,
 		Token:          cfg.Token,
-		Vorfilter:      vorfilter.Neu(cfg.Datei.Vorfilter),
+		Vorfilter:      pruefen,
+		Laeufe:         lauf,
 		Dossier:        dossier.Neu(st, cfg.DatenOrdner),
 		ProfilPfad:     cfg.ProfilPfad,
 		StammdatenPfad: cfg.StammdatenPfad,
@@ -102,5 +131,25 @@ func run(log *slog.Logger) error {
 			return err
 		}
 	}
+	return nil
+}
+
+// quellenAusFirmenliste legt für jede Firma der Liste eine Quelle an (falls ein Pfad
+// gesetzt ist). Bestehende Quellen bleiben unverändert.
+func quellenAusFirmenliste(ctx context.Context, st *store.Store, pfad string, log *slog.Logger) error {
+	if pfad == "" {
+		return nil
+	}
+	liste, err := firmen.Laden(pfad)
+	if err != nil {
+		return fmt.Errorf("Firmenliste: %w", err)
+	}
+	for _, f := range liste {
+		name, adresse := f.Quelle()
+		if _, err := st.QuelleAnlegen(ctx, name, model.ArtFirma, adresse); err != nil {
+			return fmt.Errorf("Quelle %q: %w", name, err)
+		}
+	}
+	log.Info("Firmenliste gelesen", "firmen", len(liste))
 	return nil
 }
