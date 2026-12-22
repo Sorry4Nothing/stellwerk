@@ -1,0 +1,109 @@
+package model
+
+import "testing"
+
+func TestFirmaKey(t *testing.T) {
+	gleich := [][2]string{
+		{"Muster AG", "Muster AG Schweiz"},
+		{"Muster AG", "muster ag (CH)"},
+		{"Beispiel GmbH", "Beispiel Switzerland Ltd"},
+		{"Muster Holding AG", "Muster Group"},
+		{"Muster Sàrl", "Muster SA"},
+	}
+	for _, p := range gleich {
+		if a, b := FirmaKey(p[0], ""), FirmaKey(p[1], ""); a != b || a == "" {
+			t.Errorf("%q und %q: %q != %q", p[0], p[1], a, b)
+		}
+	}
+	if FirmaKey("Muster AG Zürich", "8000 Zürich") != FirmaKey("Muster AG", "Zürich") {
+		t.Error("Ortszusatz am Ende müsste wegfallen")
+	}
+	if FirmaKey("Muster AG", "") == FirmaKey("Muster Bau AG", "") {
+		t.Error("verschiedene Firmen")
+	}
+	if FirmaKey("Schweiz AG", "") != "" || FirmaKey("", "") != "" {
+		t.Error("ohne Rest muss der Schlüssel leer sein")
+	}
+	// Die Firma besteht nur aus dem Ort: der Name bleibt stehen.
+	if FirmaKey("Zürich", "Zürich") != "zürich" {
+		t.Error("Firma darf nicht ganz wegfallen")
+	}
+}
+
+func TestAdresseKey(t *testing.T) {
+	gleich := []string{
+		"https://muster.example/jobs/42",
+		"https://MUSTER.example/jobs/42/",
+		"http://muster.example/jobs/42?utm_source=x&utm_medium=y",
+		"https://muster.example/jobs/42?gclid=abc&fbclid=def#bewerben",
+	}
+	for _, u := range gleich {
+		if AdresseKey(u) != AdresseKey(gleich[0]) || AdresseKey(u) == "" {
+			t.Errorf("%q: %q", u, AdresseKey(u))
+		}
+	}
+	if AdresseKey("https://muster.example/jobs?id=1") == AdresseKey("https://muster.example/jobs?id=2") {
+		t.Error("andere Parameter sind andere Stellen")
+	}
+	if AdresseKey("https://muster.example/Jobs/42") == AdresseKey("https://muster.example/jobs/42") {
+		t.Error("der Pfad unterscheidet Gross/Klein")
+	}
+	for _, u := range []string{"", "ftp://x.example/a", "https://muster.example", "https://muster.example/", "kein link"} {
+		if AdresseKey(u) != "" {
+			t.Errorf("%q sollte keine Adresse sein: %q", u, AdresseKey(u))
+		}
+	}
+}
+
+func TestGleicheStelle(t *testing.T) {
+	m := NeueMerkmale
+	faelle := []struct {
+		name       string
+		a, b       Merkmale
+		gleich     bool
+		gleicheAdr bool
+	}{
+		{"Firma mit Zusatz, Ort mit PLZ",
+			m("Muster AG", "ICT Supporter (m/w/d) 80-100%", "Zürich"), m("Muster AG Schweiz", "ICT-Supporter", "8000 Zürich"), true, true},
+		{"Ort mit Kanton und leerer Ort",
+			m("Muster AG", "Sachbearbeiter Buchhaltung", "Zürich, ZH"), m("Muster", "Sachbearbeiter Buchhaltung 100%", ""), true, true},
+		{"Füllwörter und Reihenfolge",
+			m("Muster AG", "Leiter der Buchhaltung", "Bern"), m("Muster AG", "Buchhaltung Leiter", "Bern"), true, true},
+		{"Backend gegen Frontend",
+			m("Muster AG", "Software Engineer Backend", "Zürich"), m("Muster AG", "Software Engineer Frontend", "Zürich"), false, false},
+		{"Senior gegen Junior",
+			m("Muster AG", "Senior Entwickler", "Zürich"), m("Muster AG", "Junior Entwickler", "Zürich"), false, false},
+		{"Senior gegen unbestimmt",
+			m("Muster AG", "Entwickler Java Backend Zürich Team", "Zürich"), m("Muster AG", "Senior Entwickler Java Backend Zürich Team", "Zürich"), false, false},
+		{"Stufenzahl",
+			m("Muster AG", "Support Level 1 Helpdesk Mitarbeiter", "Zürich"), m("Muster AG", "Support Level 2 Helpdesk Mitarbeiter", "Zürich"), false, false},
+		{"anderer Ort",
+			m("Muster AG", "ICT Supporter", "Zürich"), m("Muster AG", "ICT Supporter", "Bern"), false, true},
+		{"gleicher Ortsname, anderer Kanton",
+			m("Muster AG", "ICT Supporter", "Muri BE"), m("Muster AG", "ICT Supporter", "Muri AG"), false, true},
+		{"andere Firma",
+			m("Muster AG", "ICT Supporter", "Zürich"), m("Beispiel AG", "ICT Supporter", "Zürich"), false, false},
+		{"leere Firma gegen leere Firma",
+			m("", "Sachbearbeiter Buchhaltung", "Zürich"), m("", "Buchhaltung Sachbearbeiter 80%", "Zürich"), false, true},
+		{"leerer Titel",
+			m("Muster AG", "(m/w/d)", "Zürich"), m("Muster AG", "100%", "Zürich"), false, false},
+	}
+	for _, f := range faelle {
+		if got := f.a.GleicheStelle(f.b); got != f.gleich {
+			t.Errorf("%s: GleicheStelle = %v, erwartet %v", f.name, got, f.gleich)
+		}
+		if got := f.b.GleicheStelle(f.a); got != f.gleich {
+			t.Errorf("%s: nicht symmetrisch", f.name)
+		}
+		if got := f.a.GleicheStelleAnGleicherAdresse(f.b); got != f.gleicheAdr {
+			t.Errorf("%s: GleicheStelleAnGleicherAdresse = %v, erwartet %v", f.name, got, f.gleicheAdr)
+		}
+	}
+}
+
+func TestTitelWoerter(t *testing.T) {
+	got := NeueMerkmale("Muster AG", "Leiter der Buchhaltung (m/w/d) 80-100%", "").TitelWoerter()
+	if len(got) != 2 || got[0] != "buchhaltung" || got[1] != "leiter" {
+		t.Fatalf("%v", got)
+	}
+}
