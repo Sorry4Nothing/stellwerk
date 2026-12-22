@@ -37,6 +37,7 @@ type Firma struct {
 	Name    string
 	Ort     string
 	Website string
+	IT      bool // nach OSM-Tags oder Namen eine IT-Firma (istITFirma)
 }
 
 // sperrliste: Adressen, die keine Firmenseite sind.
@@ -105,7 +106,8 @@ func (o *Overpass) Firmen(ctx context.Context, mitte model.Punkt, radiusKm int) 
 		if ort == "" {
 			ort = e.Tags["addr:place"]
 		}
-		out = append(out, Firma{Name: strings.TrimSpace(e.Tags["name"]), Ort: ort, Website: wurzel})
+		name := strings.TrimSpace(e.Tags["name"])
+		out = append(out, Firma{Name: name, Ort: ort, Website: wurzel, IT: istITFirma(e.Tags, name)})
 	}
 	return out, nil
 }

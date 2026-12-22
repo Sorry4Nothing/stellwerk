@@ -28,12 +28,16 @@ type attrappe struct {
 	seiten    map[string]string
 	fehler    map[string]error
 	abgerufen []string
+	bei       func() // optional: wird bei jedem Abruf aufgerufen
 }
 
 func (a *attrappe) Holen(_ context.Context, adresse string) (*crawler.Antwort, error) {
 	a.mu.Lock()
 	a.abgerufen = append(a.abgerufen, adresse)
 	a.mu.Unlock()
+	if a.bei != nil {
+		a.bei()
+	}
 	if err := a.fehler[adresse]; err != nil {
 		return nil, err
 	}
@@ -46,12 +50,13 @@ func (a *attrappe) Holen(_ context.Context, adresse string) (*crawler.Antwort, e
 
 type festeFirmen struct {
 	liste  []Firma
+	fehler error
 	aufruf int
 }
 
 func (f *festeFirmen) Firmen(context.Context, model.Punkt, int) ([]Firma, error) {
 	f.aufruf++
-	return f.liste, nil
+	return f.liste, f.fehler
 }
 
 func neuerDienst(t *testing.T, a *attrappe, f *festeFirmen) (*Dienst, *store.Store) {
@@ -65,7 +70,7 @@ func neuerDienst(t *testing.T, a *attrappe, f *festeFirmen) (*Dienst, *store.Sto
 	return &Dienst{Speicher: st, Firmen: f, Client: a, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Parallel: 1}, st
 }
 
-func TestLaufLegtQuelleNurMitStellenAn(t *testing.T) {
+func TestRundeLegtQuelleNurMitStellenAn(t *testing.T) {
 	ctx := context.Background()
 	a := &attrappe{
 		seiten: map[string]string{
@@ -89,47 +94,158 @@ func TestLaufLegtQuelleNurMitStellenAn(t *testing.T) {
 		{Name: "Doppelt AG", Website: "https://www.mit-stellen.example/"},
 	}}
 	d, st := neuerDienst(t, a, f)
+	d.Parallel = 2 // 8 Firmen pro Runde
 	mitte := model.Punkt{Lat: 47.2, Lon: 8.8}
+	if err := d.Aktualisieren(ctx, mitte, 20); err != nil {
+		t.Fatal(err)
+	}
 
-	neu, err := d.Lauf(ctx, mitte, 20)
-	if err != nil || neu != 1 {
-		t.Fatalf("Lauf = %d, %v; erwartet 1 neue Quelle", neu, err)
+	n, err := d.Runde(ctx)
+	if err != nil || n != 5 {
+		t.Fatalf("Runde = %d, %v; erwartet 5 geprüfte Firmen", n, err)
 	}
 	qs, _ := st.Quellen(ctx)
 	if len(qs) != 1 || qs[0].Name != "Mit Stellen AG" || qs[0].Art != model.ArtFirma || qs[0].Adresse != "https://mit-stellen.example/de/karriere" {
 		t.Fatalf("Quellen = %+v", qs)
 	}
-
-	// Zweiter Lauf: nichts mehr offen, die Liste wird nicht neu geholt, nichts wird erneut abgerufen.
-	n := len(a.abgerufen)
-	if neu, err := d.Lauf(ctx, mitte, 20); err != nil || neu != 0 {
-		t.Fatalf("zweiter Lauf = %d, %v", neu, err)
+	z, _ := st.FirmenZaehlen(ctx)
+	if z.Gefunden != 1 || z.Keine != 2 || z.Verboten != 1 || z.Gesperrt != 1 || z.Offen != 0 {
+		t.Errorf("Zahlen = %+v", z)
 	}
-	if f.aufruf != 1 || len(a.abgerufen) != n {
-		t.Errorf("zweiter Lauf hat Overpass %d-mal gefragt und %d Seiten geholt", f.aufruf, len(a.abgerufen)-n)
+
+	// Zweite Runde: nichts fällig, nichts wird erneut abgerufen, die Liste nicht neu geholt.
+	n0 := len(a.abgerufen)
+	if n, err := d.Runde(ctx); err != nil || n != 0 {
+		t.Fatalf("zweite Runde = %d, %v", n, err)
+	}
+	if err := d.Aktualisieren(ctx, mitte, 20); err != nil {
+		t.Fatal(err)
+	}
+	if f.aufruf != 1 || len(a.abgerufen) != n0 {
+		t.Errorf("zweite Runde hat Overpass %d-mal gefragt und %d Seiten geholt", f.aufruf, len(a.abgerufen)-n0)
 	}
 }
 
-func TestLaufBegrenztDieAnzahl(t *testing.T) {
+func TestITZuerstUndStabileReihenfolge(t *testing.T) {
+	ctx := context.Background()
+	a := &attrappe{seiten: map[string]string{}}
+	f := &festeFirmen{liste: []Firma{
+		{Name: "Zebra AG", Website: "https://zebra.example/"},
+		{Name: "Bäckerei Anna", Website: "https://anna.example/"},
+		{Name: "Zett Informatik", Website: "https://zett.example/", IT: true},
+		{Name: "Alfa Software", Website: "https://alfa.example/", IT: true},
+	}}
+	d, _ := neuerDienst(t, a, f) // Parallel 1: die Abrufe folgen der Reihenfolge
+	if err := d.Aktualisieren(ctx, model.Punkt{}, 10); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Runde(ctx); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"https://alfa.example/", "https://zett.example/", "https://anna.example/", "https://zebra.example/"}
+	if !slices.Equal(a.abgerufen, want) {
+		t.Errorf("Reihenfolge = %v, erwartet %v", a.abgerufen, want)
+	}
+}
+
+func TestRundeBegrenztDieAnzahl(t *testing.T) {
 	ctx := context.Background()
 	a := &attrappe{seiten: map[string]string{}}
 	f := &festeFirmen{}
-	for _, h := range []string{"a", "b", "c"} {
-		f.liste = append(f.liste, Firma{Name: h + " AG", Website: "https://" + h + ".example/"})
+	for i := range 6 {
+		f.liste = append(f.liste, Firma{Name: string(rune('a'+i)) + " AG", Website: "https://" + string(rune('a'+i)) + ".example/"})
 	}
 	d, _ := neuerDienst(t, a, f)
-	d.ProDurchgang = 2
-	if _, err := d.Lauf(ctx, model.Punkt{}, 10); err != nil {
+	if err := d.Aktualisieren(ctx, model.Punkt{}, 10); err != nil {
 		t.Fatal(err)
 	}
-	if got := len(a.abgerufen); got != 2 {
-		t.Errorf("erster Lauf holte %d Startseiten, erwartet 2", got)
+	for _, want := range []int{4, 6, 6} { // 4 pro Arbeiter, hier ein Arbeiter
+		if _, err := d.Runde(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if got := len(a.abgerufen); got != want {
+			t.Fatalf("nach der Runde %d Startseiten geholt, erwartet %d", got, want)
+		}
 	}
-	if _, err := d.Lauf(ctx, model.Punkt{}, 10); err != nil {
+}
+
+func TestAbbruchHaeltNichtsFest(t *testing.T) {
+	ctx, abbruch := context.WithCancel(context.Background())
+	a := &attrappe{seiten: map[string]string{}, bei: func() { abbruch() }}
+	f := &festeFirmen{liste: []Firma{{Name: "A AG", Website: "https://a.example/"}, {Name: "B AG", Website: "https://b.example/"}}}
+	d, st := neuerDienst(t, a, f)
+	if err := d.Aktualisieren(ctx, model.Punkt{}, 10); err != nil {
 		t.Fatal(err)
 	}
-	if got := len(a.abgerufen); got != 3 {
-		t.Errorf("nach dem zweiten Lauf sind %d Startseiten geholt, erwartet 3", got)
+	if n, _ := d.Runde(ctx); n != 0 {
+		t.Errorf("abgebrochene Runde hat %d Ergebnisse gespeichert", n)
+	}
+	if z, _ := st.FirmenZaehlen(context.Background()); z.Offen != 2 {
+		t.Errorf("nach dem Abbruch müssen beide offen bleiben: %+v", z)
+	}
+}
+
+func TestLaufendSetztNachNeustartFortUndPausiert(t *testing.T) {
+	ctx, ende := context.WithCancel(context.Background())
+	defer ende()
+	a := &attrappe{seiten: map[string]string{}}
+	f := &festeFirmen{liste: []Firma{
+		{Name: "A AG", Website: "https://a.example/"}, {Name: "B AG", Website: "https://b.example/"}, {Name: "C AG", Website: "https://c.example/"},
+	}}
+	d, st := neuerDienst(t, a, f)
+	d.Pause = 10 * time.Millisecond
+	ort := func(context.Context) (model.Punkt, int, bool) { return model.Punkt{Lat: 47, Lon: 8}, 10, true }
+
+	// Vor dem «Neustart» ist eine Firma schon geprüft.
+	if err := d.Aktualisieren(ctx, model.Punkt{Lat: 47, Lon: 8}, 10); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.FirmaErgebnis(ctx, "a.example", store.PruefKeine, ""); err != nil {
+		t.Fatal(err)
+	}
+
+	fertig := make(chan struct{})
+	go func() { d.Laufend(ctx, ort); close(fertig) }()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		z, _ := st.FirmenZaehlen(context.Background())
+		if z.Offen == 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("Prüfung kommt nicht voran: %+v", z)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	time.Sleep(60 * time.Millisecond) // einige Pausen: es darf nichts mehr abgerufen werden
+	a.mu.Lock()
+	abgerufen := slices.Clone(a.abgerufen)
+	a.mu.Unlock()
+	slices.Sort(abgerufen)
+	if want := []string{"https://b.example/", "https://c.example/"}; !slices.Equal(abgerufen, want) {
+		t.Errorf("abgerufen = %v, erwartet %v (A war schon geprüft, nichts doppelt)", abgerufen, want)
+	}
+	if f.aufruf != 1 {
+		t.Errorf("Firmenliste %d-mal geholt, erwartet 1", f.aufruf)
+	}
+	ende()
+	select {
+	case <-fertig:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Laufend endet nicht mit dem Kontext")
+	}
+}
+
+func TestLaufendOhneOrtTutNichts(t *testing.T) {
+	ctx, ende := context.WithTimeout(context.Background(), 80*time.Millisecond)
+	defer ende()
+	a := &attrappe{seiten: map[string]string{}}
+	f := &festeFirmen{liste: []Firma{{Name: "A AG", Website: "https://a.example/"}}}
+	d, _ := neuerDienst(t, a, f)
+	d.Pause = 10 * time.Millisecond
+	d.Laufend(ctx, func(context.Context) (model.Punkt, int, bool) { return model.Punkt{}, 0, false })
+	if f.aufruf != 0 || len(a.abgerufen) != 0 {
+		t.Errorf("ohne Adresse: %d Listenabfragen, %d Abrufe", f.aufruf, len(a.abgerufen))
 	}
 }
 
@@ -156,12 +272,32 @@ func TestListeNeuBeiAndererMitteOderNachDreissigTagen(t *testing.T) {
 		{"nach 31 Tagen", model.Punkt{Lat: 47.5, Lon: 8.8}, 30, 31 * 24 * time.Hour, 4},
 	} {
 		jetzt = jetzt.Add(c.spaeter)
-		if _, err := d.Lauf(ctx, c.mitte, c.km); err != nil {
+		if err := d.Aktualisieren(ctx, c.mitte, c.km); err != nil {
 			t.Fatal(c.was, err)
 		}
 		if f.aufruf != c.aufruf {
 			t.Errorf("%s: Overpass %d-mal gefragt, erwartet %d", c.was, f.aufruf, c.aufruf)
 		}
+	}
+}
+
+func TestListeFehlerSperrtEineStundeLang(t *testing.T) {
+	ctx := context.Background()
+	f := &festeFirmen{fehler: errors.New("Overpass: HTTP 429")}
+	d, _ := neuerDienst(t, &attrappe{}, f)
+	jetzt := time.Date(2027, 1, 5, 12, 0, 0, 0, time.UTC)
+	d.Jetzt = func() time.Time { return jetzt }
+	if err := d.Aktualisieren(ctx, model.Punkt{}, 10); err == nil {
+		t.Fatal("Fehler erwartet")
+	}
+	jetzt = jetzt.Add(30 * time.Minute)
+	if err := d.Aktualisieren(ctx, model.Punkt{}, 10); err != nil || f.aufruf != 1 {
+		t.Errorf("nach einer halben Stunde erneut gefragt: %v, %d Aufrufe", err, f.aufruf)
+	}
+	jetzt = jetzt.Add(time.Hour)
+	_ = d.Aktualisieren(ctx, model.Punkt{}, 10)
+	if f.aufruf != 2 {
+		t.Errorf("nach 90 Minuten %d Aufrufe, erwartet 2", f.aufruf)
 	}
 }
 
@@ -193,7 +329,7 @@ func TestOverpassAbfrageUndAntwort(t *testing.T) {
 		abfrage, agent = r.PostForm.Get("data"), r.UserAgent()
 		_, _ = w.Write([]byte(`{"elements":[
 			{"tags":{"name":"Muster AG","website":"www.muster.example/de/","addr:city":"Musterstadt"}},
-			{"tags":{"name":"Zweite AG","contact:website":"http://zweite.example/start"}},
+			{"tags":{"name":"Zweite AG","contact:website":"http://zweite.example/start","office":"it"}},
 			{"tags":{"name":"Im Netz","website":"https://www.facebook.com/imnetz"}},
 			{"tags":{"name":"Ohne Punkt","website":"localhost"}}
 		]}`))
@@ -204,7 +340,7 @@ func TestOverpassAbfrageUndAntwort(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 2 || got[0] != (Firma{"Muster AG", "Musterstadt", "https://www.muster.example/"}) || got[1].Website != "https://zweite.example/" {
+	if len(got) != 2 || got[0] != (Firma{Name: "Muster AG", Ort: "Musterstadt", Website: "https://www.muster.example/"}) || got[1].Website != "https://zweite.example/" || got[0].IT || !got[1].IT {
 		t.Errorf("Firmen = %+v", got)
 	}
 	if !strings.Contains(abfrage, "(around:80000,47.12,8.99)") {
