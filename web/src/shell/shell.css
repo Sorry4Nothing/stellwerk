@@ -21,49 +21,43 @@
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  padding: var(--abstand-4) var(--abstand-1);
+  padding: var(--abstand-4) 0.3rem;
   background: var(--leiste);
   border-right: 1px solid var(--leiste-rand);
   overflow-x: hidden;
   overflow-y: auto;
 }
-.leiste nav { display: flex; flex-direction: column; gap: var(--abstand-1); }
+.leiste nav { display: flex; flex-direction: column; gap: 0.3rem; }
 
 .logo { display: flex; justify-content: center; padding: var(--abstand-2) 0 var(--abstand-4); }
 .logo svg { width: 2rem; height: 2rem; }
 
+/* Der Eintrag ist die Pille: gleich hoch, gleich breit, die aktive hebt sich nur durch die Fläche ab. */
 .leiste-eintrag {
-  min-height: 3.5rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--abstand-1) 0;
-  border: 0;
-  background: none;
-  color: var(--gedaempft);
-  font-size: var(--schrift-xs);
-  font-weight: 600;
-  text-decoration: none;
-  text-align: center;
-}
-.leiste-eintrag:hover, .leiste-eintrag[aria-current='page'] { color: var(--text); }
-.leiste-eintrag[aria-current='page'] > .leiste-marke { background: var(--aktiv); }
-.leiste-marke {
+  height: 3.375rem;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
-  padding: var(--abstand-1);
+  justify-content: center;
+  gap: 0.25rem;
+  padding: 0 0.125rem;
   border-radius: var(--radius-m);
+  color: var(--gedaempft);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
+  text-align: center;
+  transition: background 0.12s;
 }
-.leiste-eintrag svg { width: 1.5rem; height: 1.5rem; flex: none; }
+.leiste-eintrag:hover { color: var(--text); background: color-mix(in srgb, var(--aktiv), transparent 55%); }
+.leiste-eintrag[aria-current='page'] { color: var(--text); background: var(--aktiv); }
+.leiste-eintrag svg { width: 1.375rem; height: 1.375rem; flex: none; }
 
+/* Auf breiten Fenstern steht der Inhalt in der Mitte des Platzes neben der Leiste. */
 .seite {
   margin-left: var(--leiste-breite);
-  padding: var(--abstand-6) var(--abstand-6) var(--abstand-7);
-  max-width: 80rem;
+  padding: 1.75rem max(var(--seite-rand), calc((100% - var(--leiste-breite) - var(--seite-max)) / 2)) var(--abstand-7);
 }
 .seite:focus { outline: none; }
 
-.zu-schmal { padding: var(--abstand-6) var(--abstand-4); }
-.vollseite { padding: var(--abstand-7) var(--abstand-6); }

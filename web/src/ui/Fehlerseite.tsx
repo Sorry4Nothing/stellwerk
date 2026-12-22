@@ -21,7 +21,9 @@ interface Props {
   eingebettet?: boolean;
 }
 
-const HAUPT = 'M0 170H800';
+// Was «geht weiter» heisst, läuft bis weit über den Rand; die Zeichnung schneidet am Rand ab.
+const WEIT = 4000;
+const HAUPT = `M0 170H${WEIT}`;
 const ABZWEIG = 'M210 170L290 60';
 
 /** Gleis je Zustand. Das Hauptgleis ist weiss, der Abzweig orange, Gepunktetes heisst «geht nicht weiter». */
@@ -48,7 +50,7 @@ const GLEISE: Record<Gleis, ReactNode> = {
   // 500: Gleis und Abzweig sind gebrochen, die Fortsetzung liegt versetzt.
   bruch: (
     <>
-      <path className="gleis-hauptgleis" d="M0 170H390M470 188H800" />
+      <path className="gleis-hauptgleis" d={`M0 170H390M470 188H${WEIT}`} />
       <path className="gleis-abzweig" d={`${ABZWEIG}H400M470 78H620`} />
     </>
   ),
@@ -64,14 +66,14 @@ const GLEISE: Record<Gleis, ReactNode> = {
     <>
       <path className="gleis-hauptgleis" d="M0 170H360" />
       <path className="gleis-abzweig" d="M400 90V190" />
-      <path className="gleis-punkte" d="M440 170H800" />
+      <path className="gleis-punkte" d={`M440 170H${WEIT}`} />
     </>
   ),
   aktualisierung: (
     <>
       <path className="gleis-hauptgleis" d={HAUPT} />
       <path className="gleis-abzweig" d={`${ABZWEIG}H440`} />
-      <path className="gleis-punkte" d="M476 60H800" />
+      <path className="gleis-punkte" d={`M476 60H${WEIT}`} />
     </>
   ),
   antwortetNicht: (
@@ -79,12 +81,12 @@ const GLEISE: Record<Gleis, ReactNode> = {
       <path className="gleis-hauptgleis" d={HAUPT} />
       <path className="gleis-abzweig" d={`${ABZWEIG}H442`} />
       <circle className="gleis-abzweig" cx="456" cy="60" r="14" />
-      <path className="gleis-punkte" d="M492 60H800" />
+      <path className="gleis-punkte" d={`M492 60H${WEIT}`} />
     </>
   ),
   keinNetz: (
     <>
-      <path className="gleis-hauptgleis" d="M0 170H286M514 170H800" />
+      <path className="gleis-hauptgleis" d={`M0 170H286M514 170H${WEIT}`} />
       <path className="gleis-abzweig" d="M286 143V197M514 143V197" />
       <path className="gleis-punkte" d="M314 170H486" />
     </>
@@ -92,12 +94,12 @@ const GLEISE: Record<Gleis, ReactNode> = {
   start: (
     <>
       <path className="gleis-hauptgleis" d={HAUPT} />
-      <path className="gleis-abzweig" d={`${ABZWEIG}H800`} />
+      <path className="gleis-abzweig" d={`${ABZWEIG}H${WEIT}`} />
     </>
   ),
 };
 
-/** Ganze Seite für 404 und Fehler, mit dem Gleis aus dem Design. */
+/** Ganze Seite für 404 und Fehler: Gleis über die volle Breite oben, Text unten links, wie im Design. */
 export function Fehlerseite({ code, titel, text, gleis = 'ende', aktionen, rolle, fokus, eingebettet }: Props) {
   const ueberschrift = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -107,7 +109,7 @@ export function Fehlerseite({ code, titel, text, gleis = 'ende', aktionen, rolle
   const Titel = eingebettet ? 'h2' : 'h1';
   return (
     <div className="fehlerseite" role={rolle}>
-      <svg className="gleis" viewBox="0 0 800 200" aria-hidden="true" fill="none" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round">
+      <svg className="gleis" viewBox="0 0 800 200" preserveAspectRatio="xMinYMin meet" aria-hidden="true" fill="none" strokeLinecap="round" strokeLinejoin="round">
         {GLEISE[gleis]}
       </svg>
       <div className="fehlerseite-inhalt">

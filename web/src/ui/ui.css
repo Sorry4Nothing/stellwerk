@@ -7,7 +7,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--abstand-3);
-  margin-bottom: var(--abstand-5);
+  margin-bottom: 1.25rem;
 }
 
 .karte {
@@ -342,35 +342,60 @@
 /* Segment (Auswahl aus wenigen Werten, echte Radiobuttons) */
 .segment { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: var(--abstand-1); }
 .segment legend { padding: 0; font-size: var(--schrift-s); font-weight: 650; margin-bottom: var(--abstand-1); }
-.segment-optionen { display: flex; flex-wrap: wrap; gap: var(--abstand-2); }
+.segment-optionen {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-self: start;
+  gap: 0.125rem;
+  padding: 0.125rem;
+  background: var(--flaeche);
+  border-radius: calc(var(--radius-m) + 0.125rem);
+}
 .segment label {
   display: inline-flex;
   align-items: center;
   min-height: var(--ziel);
   padding: 0 var(--abstand-4);
-  border-radius: var(--radius-voll);
-  background: var(--aktiv);
+  border-radius: var(--radius-m);
+  background: var(--flaeche-2);
   font-size: var(--schrift-s);
   font-weight: 600;
   cursor: pointer;
+  transition: background 0.12s;
 }
 .segment input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-.segment label:hover:not(:has(input:checked)) { background: color-mix(in srgb, var(--aktiv), var(--text) 12%); }
+.segment label:hover:not(:has(input:checked)) { background: color-mix(in srgb, var(--flaeche-2), var(--text) 12%); }
 .segment label:has(input:checked) { background: var(--text); color: var(--bg); }
 .segment label:has(input:focus-visible) { outline: 3px solid var(--fokus); outline-offset: 2px; }
 
-/* Systemseiten (404, 500, ...) mit dem Gleis aus dem Design */
-.fehlerseite { display: grid; gap: var(--abstand-5); max-width: 48rem; }
-.gleis { width: 100%; height: auto; max-height: 12rem; }
+/* Systemseiten (404, 500, ...) mit dem Gleis aus dem Design: Gleis über die volle Breite, Text unten links */
+.fehlerseite {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--abstand-6);
+  padding: 4rem 0 5rem;
+}
+.gleis { display: block; width: 100%; height: 16.5rem; flex: none; }
+.gleis path, .gleis circle { stroke-width: 8px; vector-effect: non-scaling-stroke; }
 .gleis-hauptgleis { stroke: var(--text); }
 .gleis-abzweig { stroke: var(--akzent); }
-.gleis-punkte { stroke: var(--aktiv); stroke-dasharray: 0 14; }
+.gleis-punkte { stroke: var(--aktiv); stroke-dasharray: 0 18px; }
 .fehlerseite-text h1:focus, .fehlerseite-text h2:focus { outline: none; }
-.fehlerseite-inhalt { display: flex; flex-wrap: wrap; align-items: center; gap: var(--abstand-4) var(--abstand-6); }
-.fehlerseite-code { font-size: 5.5rem; line-height: 1; font-weight: 400; font-variant-numeric: tabular-nums; }
+.fehlerseite-inhalt { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--abstand-4) var(--abstand-6); padding-inline: 5rem; }
+.fehlerseite-code { font-size: clamp(6rem, 11vw, 11rem); line-height: 0.85; font-weight: 400; font-variant-numeric: tabular-nums; }
 .fehlerseite-text { display: grid; gap: var(--abstand-2); justify-items: start; }
+.fehlerseite-text h1, .fehlerseite-text h2 { font-size: var(--schrift-xl); font-weight: 600; }
 .fehlerseite-text p { color: var(--gedaempft); max-width: 28rem; }
 .fehlerseite-aktionen { display: flex; flex-wrap: wrap; gap: var(--abstand-2); margin-top: var(--abstand-2); }
+/* Eine Fehlerseite füllt die ganze Fläche neben der Leiste, ohne Seitenrand. */
+.seite:has(> .fehlerseite) { padding: 0; }
+.vollseite, .zu-schmal { padding: 0; }
+/* In einer Seite mit eigener Überschrift (eingebettet) bleibt es ein Block im Fluss. */
+.fehlerseite:has(h2) { min-height: 0; padding: var(--abstand-5) 0; }
+.fehlerseite:has(h2) .gleis { height: 10rem; }
+.fehlerseite:has(h2) .fehlerseite-inhalt { padding-inline: 0; }
 
 /* Regler: echtes input type="range", gezeichnet nach dem Design (Akzent-Füllung, runder Griff). --anteil (0 bis 1) setzt Regler.tsx per CSSOM. */
 .regler { --daumen: 1.25rem; display: flex; align-items: center; gap: var(--abstand-3); min-width: 0; }

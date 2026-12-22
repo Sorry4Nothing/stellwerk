@@ -61,9 +61,12 @@
   --schrift-m: 1rem;
   --schrift-l: 1.25rem;
   --schrift-xl: 1.75rem;
+  --schrift-h1: 2rem;
   --schrift-xxl: 2.75rem;
 
   /* Masse */
   --ziel: 2.75rem; /* 44 px Mindestgrösse für Bedienelemente */
-  --leiste-breite: 6rem;
+  --leiste-breite: 5.5rem;
+  --seite-rand: 2.25rem; /* Abstand des Inhalts zum Fensterrand */
+  --seite-max: 80rem; /* breiter wird der Inhalt nicht, er rückt in die Mitte */
 }

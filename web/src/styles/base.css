@@ -2,6 +2,8 @@
 
 html {
   -webkit-text-size-adjust: 100%;
+  /* Platz für den Scrollbalken bleibt immer frei, sonst springt die Seite um 16 px, sobald er erscheint */
+  scrollbar-gutter: stable;
   /* Schmale Scrollbalken im dunklen Stil statt der hellen Systemleisten */
   scrollbar-width: thin;
   scrollbar-color: var(--rahmen) transparent;
@@ -22,7 +24,7 @@ body {
 body.dialog-offen { overflow: hidden; }
 
 h1, h2, h3 { line-height: 1.2; margin: 0; font-weight: 650; text-wrap: balance; }
-h1 { font-size: var(--schrift-xl); }
+h1 { font-size: var(--schrift-h1); }
 h2 { font-size: var(--schrift-l); }
 h3 { font-size: var(--schrift-m); }
 p { margin: 0; }
