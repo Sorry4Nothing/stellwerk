@@ -1,6 +1,6 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
 import type { Kenntnis, Profil, Stufe } from '../../api';
-import { Button, useToast } from '../../ui';
+import { Button, Segment, TextFeld, useToast } from '../../ui';
 import { kenntnisFehler, STUFEN } from './logik';
 
 interface Props {
@@ -78,30 +78,23 @@ export function Kenntnisse({ profil, aendern }: Props) {
 
       <form className="pr-neu" onSubmit={(e) => void hinzufuegen(e)} noValidate>
         <div className="pr-neu-feld">
-          <input
+          <TextFeld
             ref={eingabe}
+            label="Kenntnis hinzufügen"
+            labelVersteckt
             value={name}
             onChange={(e) => {
               setName(e.target.value);
               setFehler(undefined);
             }}
             placeholder="Kenntnis hinzufügen, z. B. Go"
-            aria-label="Kenntnis hinzufügen"
             aria-invalid={fehler ? true : undefined}
             aria-describedby={fehler ? `${id}-fehler` : undefined}
             maxLength={80}
             autoComplete="off"
           />
         </div>
-        <fieldset className="pr-wahl">
-          <legend className="nur-screenreader">Stufe der Kenntnis</legend>
-          {STUFEN.map((s) => (
-            <label key={s.wert}>
-              <input type="radio" name={`${id}-stufe`} value={s.wert} checked={stufe === s.wert} onChange={() => setStufe(s.wert)} />
-              {s.label}
-            </label>
-          ))}
-        </fieldset>
+        <Segment legende="Stufe der Kenntnis" legendeVersteckt wert={stufe} optionen={STUFEN} onChange={setStufe} />
         <Button type="submit" variante="primaer">
           Hinzufügen
         </Button>

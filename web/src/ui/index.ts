@@ -7,6 +7,8 @@ export * from './Zustaende';
 export * from './StatusChip';
 export * from './MatchAnzeige';
 export * from './Felder';
+export * from './Auswahl';
+export * from './Haken';
 export * from './Fehlerseite';
 export * from './FehlerAnsicht';
 export { FEHLERARTEN, FEHLER_STANDARDTEXT, artAusStatus, fehlerArt, fehlerMeldung, type FehlerArt } from './fehlerarten';

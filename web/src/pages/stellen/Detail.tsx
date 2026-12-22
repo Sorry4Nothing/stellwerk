@@ -11,6 +11,7 @@ import {
   type Status,
 } from '../../api';
 import {
+  Auswahl,
   Button,
   ButtonLink,
   FehlerZustand,
@@ -27,7 +28,7 @@ import {
   useSeitentitel,
   useToast,
 } from '../../ui';
-import { Auswahl, AussenLink } from './Bausteine';
+import { AussenLink } from './Bausteine';
 import { DossierKarte } from './DossierKarte';
 import { DossierLesen, type Dokument } from './DossierLesen';
 import { pensumText, sichereAdresse } from './filter';
@@ -330,6 +331,7 @@ function Notizen({ job, aendern }: { job: JobDetail; aendern: (p: JobPatch) => P
             setText(e.target.value);
             setGespeichert(false);
           }}
+          placeholder="Gespräch, Eindruck, offene Fragen"
           rows={4}
           maxLength={20000}
         />

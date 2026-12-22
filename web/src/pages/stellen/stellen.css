@@ -4,28 +4,8 @@
 .stellen-klein-text { font-size: var(--schrift-s); }
 .stellen-aktionen { display: flex; flex-wrap: wrap; align-items: center; gap: var(--abstand-2); }
 
-/* Auswahlliste im Look der Eingabefelder */
-.feld select {
-  width: 100%;
-  min-height: var(--ziel);
-  padding: var(--abstand-2) var(--abstand-3);
-  background: var(--bg);
-  border: 1px solid var(--rahmen);
-  border-radius: var(--radius-m);
-}
-.stellen-filter .feld input[type='search'] { appearance: none; }
+/* Filterleiste */
 .stellen-filter > .feld:first-child { grid-column: span 2; }
-
-.stellen-haken {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--abstand-2);
-  min-height: var(--ziel);
-  font-size: var(--schrift-s);
-  font-weight: 600;
-  cursor: pointer;
-}
-.stellen-haken input { width: 1.25rem; height: 1.25rem; accent-color: var(--akzent); flex: none; }
 
 /* Liste */
 .stellen-filter {

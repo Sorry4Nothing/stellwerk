@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import type { Unterschied } from '../../api';
-import { Button } from '../../ui';
+import { Button, Haken } from '../../ui';
 import { ART_NAMEN } from './logik';
 
 interface Props {
@@ -39,11 +39,10 @@ export function Unterschiede({ unterschiede, onEntscheiden }: Props) {
       <ul>
         {unterschiede.map((u) => (
           <li key={u.id}>
-            <label>
-              <input type="checkbox" checked={!abgewaehlt.has(u.id)} onChange={() => umschalten(u.id)} />
+            <Haken className="pr-u-zeile" checked={!abgewaehlt.has(u.id)} onChange={() => umschalten(u.id)}>
               <span className="pr-u-text">{u.text}</span>
               <span className="pr-u-art">{ART_NAMEN[u.art]}</span>
-            </label>
+            </Haken>
           </li>
         ))}
       </ul>

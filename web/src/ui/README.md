@@ -15,8 +15,11 @@ Alle Seiten importieren aus `../../ui` (Barrel `index.ts`, lädt auch `ui.css`).
 | `FehlerAnsicht`, `fehlerArt(fehler)`, `fehlerMeldung(fehler)` | Fehlerseiten 403, 500, 503, 504, 507, «kein Netz», «Start» aus dem Design (`FEHLERARTEN`). `fehlerArt` ordnet `ApiFehler` zu: 403, 503, 502/504 (als 504), 507, 5xx (als 500); status 0 nur ohne Netz (`navigator.onLine`). 404 und andere 4xx kennt jede Seite selbst. `fehlerMeldung` ist der eine Satz für Toasts und Formulare. «Kein Netz» lädt beim Ereignis `online` neu, 503 und Start sobald `/health` ok ist. `StartPruefung` (Shell) zeigt beim Öffnen die Seite, wenn `/health` nicht ok ist. |
 | `StatusChip`, `STATUS_NAMEN`, `STATUS_ALLE` | Die 8 Status mit deutschen Namen. |
 | `MatchAnzeige` | «91 %»; bei `null` «noch nicht bewertet», nie eine erfundene Zahl. |
-| `Feld`, `TextFeld`, `TextBereich` | Label, Hinweis, Fehlertext, mit `aria-describedby` und `aria-invalid` verknüpft. |
-| `Segment` | Wenige Werte zur Auswahl (echte Radiobuttons). |
+| `Feld`, `TextFeld`, `TextBereich` | Label, Hinweis, Fehlertext, mit `aria-describedby` und `aria-invalid` verknüpft. `labelVersteckt` blendet das Label nur für Bildschirmleser aus. Eigene `aria-describedby` werden mit dem Fehler zusammengeführt. |
+| `SuchFeld` | `label`, `value`, `onChange(text)` (Text, nicht Ereignis). Lupe, Löschen-Knopf, Escape leert. `type="search"` mit abgeschaltetem Browser-Kreuz. |
+| `Auswahl` | Eigene Liste statt `select`: `label`, `wert`, `optionen` (`{ wert, label }`), `onChange(wert)`, dazu `name` (verstecktes Feld fürs Formular), `hinweis`, `fehler`, `disabled`, `platzhalter`. Combobox/Listbox nach WAI-ARIA, Fokus bleibt auf dem Knopf. Tasten: Pfeile, Pos1/Ende, Bild auf/ab, Enter, Leertaste, Escape, Tab übernimmt, Tippen springt. Öffnet nach oben, wenn unten kein Platz ist. In Tests: `nutzer.click(getByRole('combobox', { name }))`, dann `click(getByRole('option', { name }))` (Hilfe `waehle` in `test/auswahl.ts`). |
+| `Haken` | Kontrollkästchen mit Beschriftung, `checked`, `onChange(boolean)`, `className`. Echtes `input type="checkbox"`, gezeichnet nach dem Design. |
+| `Segment` | Wenige Werte zur Auswahl (echte Radiobuttons). `legendeVersteckt` für Bildschirmleser-Legende. |
 | `datumCH`, `zeitCH`, `datumZeitCH`, `parseDatumCH`, `prozent` | Schweizer Format, `22.12.2026`. |
 | `useSeitentitel('Stellen')` | Setzt den Tab-Titel. Jede Seite ruft es einmal auf. |
 | Klassen `seitenkopf`, `karte` | Kopfzeile mit Titel und Aktionen; Fläche mit Radius. |
@@ -35,4 +38,5 @@ const stand = useApi((signal) => quellenListe({ signal }));
 - Nie `dangerouslySetInnerHTML`: Inserat-Texte sind fremder Inhalt (ESLint verbietet es).
 - Keine Farben fest im CSS, nur `var(--...)`. Es gibt nur das dunkle Design; Kontraste prüft `styles/tokens.test.ts` (Text 4,5:1, Bedienelemente 3:1).
 - Bedienelemente mindestens 44 px hoch (`var(--ziel)`), Fokus nie wegnehmen.
-- Keine Inline-Styles und keine externen Dateien (CSP: `style-src 'self'`).
+- Keine Inline-Styles und keine externen Dateien (CSP: `style-src 'self'`). Das gilt auch für React `style={{ ... }}`: React schreibt das als `style`-Attribut, das die CSP blockiert. Zustände gehören in Klassen oder `data-`-Attribute.
+- Keine nativen Bedienelemente ausserhalb von `ui/`: ESLint verbietet `select`, `option`, `textarea` und `input` (ausser `type="file"` und `type="hidden"`). Browser-Standard sieht nicht nach Design aus. Fehlt ein Baustein (Regler, Datum, Zahl), zuerst hier einen bauen.

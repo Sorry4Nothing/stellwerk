@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Bewerbung } from '../../api';
+import { waehle } from '../../test/auswahl';
 import { ToastProvider } from '../../ui';
 import BewerbungenSeite from './index';
 import { JETZT, bewerbung } from './testdaten';
@@ -187,7 +188,7 @@ describe('Seitenpanel', () => {
     zeige();
     await user.click(await screen.findByRole('button', { name: 'ICT Supporter/-in' }));
     const panel = await screen.findByRole('complementary');
-    await user.selectOptions(within(panel).getByLabelText('Status ändern'), 'dossier_bereit');
+    await waehle(user, 'Status ändern', 'Dossier bereit', within(panel));
     await waitFor(() => expect(patches()).toEqual([['/api/v1/jobs/1', { status: 'dossier_bereit' }]]));
   });
 });

@@ -1,6 +1,14 @@
 *, *::before, *::after { box-sizing: border-box; }
 
-html { -webkit-text-size-adjust: 100%; }
+html {
+  -webkit-text-size-adjust: 100%;
+  /* Schmale Scrollbalken im dunklen Stil statt der hellen Systemleisten */
+  scrollbar-width: thin;
+  scrollbar-color: var(--rahmen) transparent;
+}
+* { scrollbar-width: thin; scrollbar-color: var(--rahmen) transparent; }
+
+::selection { background: var(--fokus); color: var(--bg); }
 
 body {
   margin: 0;
