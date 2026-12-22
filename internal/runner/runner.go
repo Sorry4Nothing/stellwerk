@@ -26,6 +26,7 @@ type Runner struct {
 	Suche      config.Suche                       // Vorgabe aus config.yaml
 	SucheLesen func(context.Context) config.Suche // optional: aktuelle Suchbegriffe aus den Einstellungen, bei jedem Lauf neu
 	Vorfilter  func(model.Job) (ergebnis, grund string)
+	Entdecken  func(context.Context) // optional: sucht Firmen im Umkreis und legt Quellen an; läuft vor jedem Durchgang über alle Quellen
 	Log        *slog.Logger
 
 	mu     sync.Mutex
@@ -70,6 +71,9 @@ func (r *Runner) Warten() { r.wg.Wait() }
 
 // durchgang sucht in einer Quelle (quelleID > 0) oder in allen aktiven.
 func (r *Runner) durchgang(ctx context.Context, quelleID int64) {
+	if quelleID == 0 && r.Entdecken != nil {
+		r.Entdecken(ctx)
+	}
 	quellen, err := r.Store.Quellen(ctx)
 	if err != nil {
 		r.Log.Error("Quellen lesen", "fehler", err)
