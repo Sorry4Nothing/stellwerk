@@ -8,6 +8,8 @@ export * from './StatusChip';
 export * from './MatchAnzeige';
 export * from './Felder';
 export * from './Fehlerseite';
+export * from './FehlerAnsicht';
+export { FEHLERARTEN, FEHLER_STANDARDTEXT, artAusStatus, fehlerArt, fehlerMeldung, type FehlerArt } from './fehlerarten';
 export { Toggle } from './Toggle';
 export { useSeitentitel } from './useSeitentitel';
 export { datumCH, zeitCH, datumZeitCH, parseDatumCH, prozent } from './format';

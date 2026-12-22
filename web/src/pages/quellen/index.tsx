@@ -1,13 +1,12 @@
 import { useEffect, useRef } from 'react';
-import { ApiFehler, laufStarten, quelleAendern, quelleFortsetzen, quellenListe, useApi, type Quelle } from '../../api';
-import { Button, FehlerZustand, LeerZustand, Skeleton, useSeitentitel, useToast } from '../../ui';
+import { laufStarten, quelleAendern, quelleFortsetzen, quellenListe, useApi, type Quelle } from '../../api';
+import { Button, FehlerZustand, LeerZustand, Skeleton, fehlerMeldung, useSeitentitel, useToast } from '../../ui';
 import { QuelleZeile } from './QuelleZeile';
 import './quellen.css';
 
 const echteUhr = () => new Date();
 
-const fehlerText = (e: unknown) =>
-  e instanceof ApiFehler && !e.keineAntwort ? e.message : 'Der Server hat nicht geantwortet. Es ist nichts verloren.';
+const fehlerText = (e: unknown) => fehlerMeldung(e);
 
 /** `uhr` ist nur für Tests. */
 export default function QuellenSeite({ uhr = echteUhr }: { uhr?: () => Date }) {
@@ -65,7 +64,7 @@ export default function QuellenSeite({ uhr = echteUhr }: { uhr?: () => Date }) {
 
       {stand.zustand === 'laden' && <Skeleton art="zeile" anzahl={5} />}
       {stand.zustand === 'fehler' && (
-        <FehlerZustand titel="Quellen nicht geladen" fehler={stand.fehler} onNochmals={stand.neuLaden} />
+        <FehlerZustand titel="Quellen nicht geladen" fehler={stand.fehler} onNochmals={stand.neuLaden} ganzeSeite />
       )}
       {stand.zustand === 'fertig' && (
         <>

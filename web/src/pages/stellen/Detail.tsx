@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { useLocation, useParams } from 'react-router';
 import {
-  ApiFehler,
   jobAendern,
   jobLesen,
   quellenListe,
@@ -24,6 +23,7 @@ import {
   TextBereich,
   datumCH,
   datumZeitCH,
+  fehlerMeldung,
   useSeitentitel,
   useToast,
 } from '../../ui';
@@ -75,15 +75,14 @@ export default function StelleDetail() {
         <div className="seitenkopf">
           <h1>Stelle</h1>
         </div>
-        <FehlerZustand titel="Stelle nicht geladen" fehler={stand.fehler} onNochmals={stand.neuLaden} />
+        <FehlerZustand titel="Stelle nicht geladen" fehler={stand.fehler} onNochmals={stand.neuLaden} ganzeSeite />
       </>
     );
   }
   return <Inhalt key={id} start={stand.daten} quellen={quellen.zustand === 'fertig' ? quellen.daten : []} />;
 }
 
-const fehlerText = (e: unknown, standard: string) =>
-  e instanceof ApiFehler && !e.keineAntwort ? e.message : standard;
+const fehlerText = fehlerMeldung;
 
 function Inhalt({ start, quellen }: { start: JobDetail; quellen: Quelle[] }) {
   const [job, setJob] = useState(start);

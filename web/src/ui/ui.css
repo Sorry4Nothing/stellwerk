@@ -229,6 +229,8 @@
 .gleis { width: 100%; height: auto; max-height: 12rem; }
 .gleis-hauptgleis { stroke: var(--text); }
 .gleis-abzweig { stroke: var(--akzent); }
+.gleis-punkte { stroke: var(--aktiv); stroke-dasharray: 0 14; }
+.fehlerseite-text h1:focus, .fehlerseite-text h2:focus { outline: none; }
 .fehlerseite-inhalt { display: flex; flex-wrap: wrap; align-items: center; gap: var(--abstand-4) var(--abstand-6); }
 .fehlerseite-code { font-size: 5.5rem; line-height: 1; font-weight: 400; font-variant-numeric: tabular-nums; }
 .fehlerseite-text { display: grid; gap: var(--abstand-2); justify-items: start; }

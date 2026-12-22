@@ -21,7 +21,7 @@ export default defineConfig({
   },
   server: {
     // Im Entwicklungsmodus geht die API an den lokalen Go-Server.
-    proxy: { '/api': 'http://localhost:8080' },
+    proxy: { '/api': 'http://localhost:8080', '/health': 'http://localhost:8080' },
   },
   test: {
     environment: 'jsdom',

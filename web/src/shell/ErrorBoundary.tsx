@@ -1,5 +1,5 @@
 import { Component, type ReactNode } from 'react';
-import { Button, Fehlerseite } from '../ui';
+import { FehlerAnsicht } from '../ui';
 
 /** Fängt Fehler beim Zeichnen (und beim Laden einer Seite) ab und zeigt die 500er-Seite. */
 export class ErrorBoundary extends Component<{ children: ReactNode }, { kaputt: boolean }> {
@@ -16,17 +16,6 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { kaputt: 
 
   render() {
     if (!this.state.kaputt) return this.props.children;
-    return (
-      <Fehlerseite
-        code="500"
-        titel="Da ist etwas kaputtgegangen"
-        text="Deine Daten sind gespeichert. Lade die Seite neu und versuche es nochmals."
-        aktionen={
-          <Button variante="primaer" onClick={() => window.location.reload()}>
-            Neu laden
-          </Button>
-        }
-      />
-    );
+    return <FehlerAnsicht art="500" />;
   }
 }

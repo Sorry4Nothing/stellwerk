@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { ApiFehler, dossierErzeugen, type JobDetail } from '../../api';
-import { Button, ButtonLink, datumCH } from '../../ui';
+import { dossierErzeugen, type JobDetail } from '../../api';
+import { Button, ButtonLink, datumCH, fehlerMeldung } from '../../ui';
 import { AussenLink } from './Bausteine';
 import type { Dokument } from './DossierLesen';
 import { sichereAdresse } from './filter';
@@ -21,8 +21,7 @@ function plusTage(iso: string, tage: number): Date {
   return d;
 }
 
-const fehlerText = (e: unknown, standard: string) =>
-  e instanceof ApiFehler && !e.keineAntwort ? e.message : standard;
+const fehlerText = fehlerMeldung;
 
 export function DossierKarte({ job, onLesen, onBeworben, onGeaendert }: Props) {
   const neuestes = job.dossiers[0];
