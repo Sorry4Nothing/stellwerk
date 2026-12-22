@@ -1,0 +1,371 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/Sorry4Nothing/stellwerk/internal/model"
+)
+
+const jobSpalten = `id, titel, firma, ist_vermittler, ort, pensum_min, pensum_max, text, kontakt,
+	bewerbungsweg, erstmals_gesehen, zuletzt_gesehen, abgelaufen, vorfilter, vorfilter_grund,
+	match, passt, fehlt, status, notizen, beworben_am, antwort_am, gespraech_am, gespraech_ort`
+
+func scanJob(s scanner) (model.Job, error) {
+	var (
+		j                            model.Job
+		vermittler, abgelaufen       int
+		erstmals, zuletzt            string
+		match                        sql.NullInt64
+		status                       string
+		beworben, antwort, gespraech sql.NullString
+	)
+	err := s.Scan(&j.ID, &j.Titel, &j.Firma, &vermittler, &j.Ort, &j.PensumMin, &j.PensumMax, &j.Text,
+		&j.Kontakt, &j.Bewerbungsweg, &erstmals, &zuletzt, &abgelaufen, &j.Vorfilter, &j.VorfilterGrund,
+		&match, &j.Passt, &j.Fehlt, &status, &j.Notizen, &beworben, &antwort, &gespraech, &j.GespraechOrt)
+	if err != nil {
+		return j, err
+	}
+	j.IstVermittler = vermittler == 1
+	j.Abgelaufen = abgelaufen == 1
+	j.ErstmalsGesehen = zeitLesen(erstmals)
+	j.ZuletztGesehen = zeitLesen(zuletzt)
+	j.Status = model.Status(status)
+	if match.Valid {
+		m := int(match.Int64)
+		j.Match = &m
+	}
+	j.BeworbenAm = zeitZeiger(beworben)
+	j.AntwortAm = zeitZeiger(antwort)
+	j.GespraechAm = zeitZeiger(gespraech)
+	return j, nil
+}
+
+// StelleSpeichern legt eine Stelle an oder ergänzt sie. Dieselbe Stelle aus
+// einer zweiten Quelle wird kein zweiter Eintrag, sondern ein weiterer Fundort.
+// neu ist true, wenn die Stelle bisher unbekannt war.
+func (s *Store) StelleSpeichern(ctx context.Context, n model.NeueStelle) (job model.Job, neu bool, err error) {
+	if strings.TrimSpace(n.Titel) == "" {
+		return job, false, errors.New("Titel fehlt")
+	}
+	key := model.DedupeKey(n.Firma, n.Titel, n.Ort)
+	jetzt := zeitText(s.jetzt())
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return job, false, err
+	}
+	defer tx.Rollback()
+
+	var id int64
+	err = tx.QueryRowContext(ctx, `SELECT id FROM job WHERE dedupe_key = ?`, key).Scan(&id)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		neu = true
+		res, err := tx.ExecContext(ctx, `INSERT INTO job (dedupe_key, titel, firma, ist_vermittler, ort,
+			pensum_min, pensum_max, text, kontakt, bewerbungsweg, erstmals_gesehen, zuletzt_gesehen)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			key, n.Titel, n.Firma, boolInt(n.IstVermittler), n.Ort, n.PensumMin, n.PensumMax,
+			n.Text, n.Kontakt, n.Bewerbungsweg, jetzt, jetzt)
+		if err != nil {
+			return job, false, err
+		}
+		id, _ = res.LastInsertId()
+		if _, err := tx.ExecContext(ctx, `INSERT INTO status_verlauf (job_id, von, nach, zeit, notiz)
+			VALUES (?, '', ?, ?, 'Stelle gefunden')`, id, model.StatusGefunden, jetzt); err != nil {
+			return job, false, err
+		}
+	case err != nil:
+		return job, false, err
+	default:
+		// Bekannte Stelle: zuletzt gesehen nachführen, wieder als offen markieren,
+		// leere Felder aus dem neuen Fund auffüllen.
+		if _, err := tx.ExecContext(ctx, `UPDATE job SET zuletzt_gesehen = ?, abgelaufen = 0,
+			text = CASE WHEN text = '' THEN ? ELSE text END,
+			kontakt = CASE WHEN kontakt = '' THEN ? ELSE kontakt END,
+			bewerbungsweg = CASE WHEN bewerbungsweg = '' THEN ? ELSE bewerbungsweg END
+			WHERE id = ?`, jetzt, n.Text, n.Kontakt, n.Bewerbungsweg, id); err != nil {
+			return job, false, err
+		}
+	}
+
+	if n.URL != "" {
+		var quelle any
+		if n.QuelleID != 0 {
+			quelle = n.QuelleID
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO fundort (job_id, quelle_id, url, erstmals_gesehen, zuletzt_gesehen)
+			VALUES (?, ?, ?, ?, ?)
+			ON CONFLICT (job_id, url) DO UPDATE SET zuletzt_gesehen = excluded.zuletzt_gesehen`,
+			id, quelle, n.URL, jetzt, jetzt); err != nil {
+			return job, false, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return job, false, err
+	}
+	job, err = s.Job(ctx, id)
+	return job, neu, err
+}
+
+// Job liest eine Stelle samt Fundorten.
+func (s *Store) Job(ctx context.Context, id int64) (model.Job, error) {
+	j, err := scanJob(s.db.QueryRowContext(ctx, `SELECT `+jobSpalten+` FROM job WHERE id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return j, ErrNichtGefunden
+	}
+	if err != nil {
+		return j, err
+	}
+	j.Fundorte, err = s.fundorte(ctx, id)
+	return j, err
+}
+
+func (s *Store) fundorte(ctx context.Context, jobID int64) ([]model.Fundort, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id, job_id, COALESCE(quelle_id, 0), url, erstmals_gesehen, zuletzt_gesehen
+		FROM fundort WHERE job_id = ? ORDER BY id`, jobID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []model.Fundort
+	for rows.Next() {
+		var f model.Fundort
+		var e, z string
+		if err := rows.Scan(&f.ID, &f.JobID, &f.QuelleID, &f.URL, &e, &z); err != nil {
+			return nil, err
+		}
+		f.ErstmalsGesehen, f.ZuletztGesehen = zeitLesen(e), zeitLesen(z)
+		out = append(out, f)
+	}
+	return out, rows.Err()
+}
+
+// JobFilter wählt Stellen für die Liste. Leere Felder filtern nicht.
+type JobFilter struct {
+	Status     []model.Status
+	Suche      string // Teilwort in Titel, Firma, Ort oder Text
+	MinMatch   *int
+	Vorfilter  string // "", "ok" oder "aus"
+	NurOffen   bool   // nicht abgelaufen
+	Sortierung string // "match", "neu" (Standard), "titel"
+	Limit      int    // 0 = 200
+	Offset     int
+}
+
+// Jobs liefert die Liste ohne Fundorte (die Detailansicht holt sie mit Job).
+func (s *Store) Jobs(ctx context.Context, f JobFilter) ([]model.Job, error) {
+	var (
+		wo   []string
+		args []any
+	)
+	if len(f.Status) > 0 {
+		platz := make([]string, len(f.Status))
+		for i, st := range f.Status {
+			platz[i] = "?"
+			args = append(args, string(st))
+		}
+		wo = append(wo, "status IN ("+strings.Join(platz, ",")+")")
+	}
+	if t := strings.TrimSpace(f.Suche); t != "" {
+		like := "%" + likeEscape(t) + "%"
+		wo = append(wo, `(titel LIKE ? ESCAPE '\' OR firma LIKE ? ESCAPE '\' OR ort LIKE ? ESCAPE '\' OR text LIKE ? ESCAPE '\')`)
+		args = append(args, like, like, like, like)
+	}
+	if f.MinMatch != nil {
+		wo = append(wo, "match >= ?")
+		args = append(args, *f.MinMatch)
+	}
+	if f.Vorfilter != "" {
+		wo = append(wo, "vorfilter = ?")
+		args = append(args, f.Vorfilter)
+	}
+	if f.NurOffen {
+		wo = append(wo, "abgelaufen = 0")
+	}
+	// Die Sortierung kommt aus einer festen Liste, nie direkt vom Client.
+	order := "erstmals_gesehen DESC, id DESC"
+	switch f.Sortierung {
+	case "match":
+		order = "match IS NULL, match DESC, erstmals_gesehen DESC"
+	case "titel":
+		order = "titel COLLATE NOCASE ASC"
+	}
+	q := `SELECT ` + jobSpalten + ` FROM job`
+	if len(wo) > 0 {
+		q += " WHERE " + strings.Join(wo, " AND ")
+	}
+	limit := f.Limit
+	if limit <= 0 || limit > 500 {
+		limit = 200
+	}
+	q += fmt.Sprintf(" ORDER BY %s LIMIT %d OFFSET %d", order, limit, max(f.Offset, 0))
+
+	rows, err := s.db.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []model.Job{}
+	for rows.Next() {
+		j, err := scanJob(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, j)
+	}
+	return out, rows.Err()
+}
+
+func likeEscape(s string) string {
+	r := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+	return r.Replace(s)
+}
+
+// StatusSetzen ändert den Status und schreibt den Verlaufseintrag, beides in
+// einer Transaktion. Gleicher Status wie vorher ist kein Fehler und schreibt nichts.
+func (s *Store) StatusSetzen(ctx context.Context, id int64, nach model.Status, notiz string) error {
+	if !nach.Gueltig() {
+		return fmt.Errorf("unbekannter Status %q", nach)
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	var von string
+	if err := tx.QueryRowContext(ctx, `SELECT status FROM job WHERE id = ?`, id).Scan(&von); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNichtGefunden
+		}
+		return err
+	}
+	if von == string(nach) {
+		return nil
+	}
+	jetzt := zeitText(s.jetzt())
+	// Beim Wechsel auf «beworben» merkt sich die Stelle das Datum, falls noch keines steht.
+	if _, err := tx.ExecContext(ctx, `UPDATE job SET status = ?,
+		beworben_am = CASE WHEN ? = 'beworben' AND beworben_am IS NULL THEN ? ELSE beworben_am END
+		WHERE id = ?`, string(nach), string(nach), jetzt, id); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO status_verlauf (job_id, von, nach, zeit, notiz) VALUES (?, ?, ?, ?, ?)`,
+		id, von, string(nach), jetzt, notiz); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// JobAenderung enthält nur die Felder, die ein Mensch von Hand ändert.
+// nil heisst: nicht ändern.
+type JobAenderung struct {
+	Notizen       *string
+	Kontakt       *string
+	Bewerbungsweg *string
+	BeworbenAm    *time.Time
+	AntwortAm     *time.Time
+	GespraechAm   *time.Time
+	GespraechOrt  *string
+}
+
+// JobAendern schreibt die gesetzten Felder.
+func (s *Store) JobAendern(ctx context.Context, id int64, a JobAenderung) error {
+	var (
+		sets []string
+		args []any
+	)
+	add := func(spalte string, wert any) {
+		sets = append(sets, spalte+" = ?")
+		args = append(args, wert)
+	}
+	if a.Notizen != nil {
+		add("notizen", *a.Notizen)
+	}
+	if a.Kontakt != nil {
+		add("kontakt", *a.Kontakt)
+	}
+	if a.Bewerbungsweg != nil {
+		add("bewerbungsweg", *a.Bewerbungsweg)
+	}
+	if a.BeworbenAm != nil {
+		add("beworben_am", zeitText(*a.BeworbenAm))
+	}
+	if a.AntwortAm != nil {
+		add("antwort_am", zeitText(*a.AntwortAm))
+	}
+	if a.GespraechAm != nil {
+		add("gespraech_am", zeitText(*a.GespraechAm))
+	}
+	if a.GespraechOrt != nil {
+		add("gespraech_ort", *a.GespraechOrt)
+	}
+	if len(sets) == 0 {
+		return nil
+	}
+	args = append(args, id)
+	res, err := s.db.ExecContext(ctx, `UPDATE job SET `+strings.Join(sets, ", ")+` WHERE id = ?`, args...)
+	return gefunden(res, err)
+}
+
+// MatchSetzen trägt die Bewertung ein (kommt von Claude über den MCP).
+func (s *Store) MatchSetzen(ctx context.Context, id int64, match int, passt, fehlt string) error {
+	if match < 0 || match > 100 {
+		return errors.New("match muss zwischen 0 und 100 liegen")
+	}
+	res, err := s.db.ExecContext(ctx, `UPDATE job SET match = ?, passt = ?, fehlt = ? WHERE id = ?`, match, passt, fehlt, id)
+	return gefunden(res, err)
+}
+
+// VorfilterSetzen speichert das Ergebnis des Vorfilters samt Grund.
+func (s *Store) VorfilterSetzen(ctx context.Context, id int64, ergebnis, grund string) error {
+	if ergebnis != model.VorfilterOK && ergebnis != model.VorfilterAus {
+		return fmt.Errorf("unbekanntes Vorfilter-Ergebnis %q", ergebnis)
+	}
+	res, err := s.db.ExecContext(ctx, `UPDATE job SET vorfilter = ?, vorfilter_grund = ? WHERE id = ?`, ergebnis, grund, id)
+	return gefunden(res, err)
+}
+
+// AbgelaufenSetzen markiert ein Inserat als abgelaufen oder wieder offen.
+func (s *Store) AbgelaufenSetzen(ctx context.Context, id int64, abgelaufen bool) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE job SET abgelaufen = ? WHERE id = ?`, boolInt(abgelaufen), id)
+	return gefunden(res, err)
+}
+
+// Verlauf liefert die Statusgeschichte, älteste zuerst.
+func (s *Store) Verlauf(ctx context.Context, jobID int64) ([]model.Verlauf, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id, job_id, von, nach, zeit, notiz FROM status_verlauf
+		WHERE job_id = ? ORDER BY zeit, id`, jobID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []model.Verlauf{}
+	for rows.Next() {
+		var v model.Verlauf
+		var z string
+		if err := rows.Scan(&v.ID, &v.JobID, &v.Von, &v.Nach, &z, &v.Notiz); err != nil {
+			return nil, err
+		}
+		v.Zeit = zeitLesen(z)
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
+// gefunden macht aus «0 Zeilen geändert» den Fehler ErrNichtGefunden.
+func gefunden(res sql.Result, err error) error {
+	if err != nil {
+		return err
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return ErrNichtGefunden
+	}
+	return nil
+}

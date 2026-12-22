@@ -1,0 +1,178 @@
+// Paket model enthält die Datentypen, die alle anderen Pakete teilen.
+// Die JSON-Namen sind zugleich der Vertrag der API (siehe openapi.yaml).
+package model
+
+import (
+	"regexp"
+	"strings"
+	"time"
+)
+
+// Status einer Stelle von «gefunden» bis zur Antwort.
+type Status string
+
+const (
+	StatusGefunden      Status = "gefunden"
+	StatusDossierBereit Status = "dossier_bereit"
+	StatusBeworben      Status = "beworben"
+	StatusAntwort       Status = "antwort"
+	StatusGespraech     Status = "gespraech"
+	StatusZusage        Status = "zusage"
+	StatusAbsage        Status = "absage"
+	StatusPasstNicht    Status = "passt_nicht"
+)
+
+// AlleStatus in der Reihenfolge des Ablaufs.
+var AlleStatus = []Status{
+	StatusGefunden, StatusDossierBereit, StatusBeworben, StatusAntwort,
+	StatusGespraech, StatusZusage, StatusAbsage, StatusPasstNicht,
+}
+
+// Gueltig sagt, ob s ein bekannter Status ist.
+func (s Status) Gueltig() bool {
+	for _, a := range AlleStatus {
+		if a == s {
+			return true
+		}
+	}
+	return false
+}
+
+// Vorfilter-Ergebnis. Leer heisst: noch nicht geprüft.
+const (
+	VorfilterOK  = "ok"
+	VorfilterAus = "aus"
+)
+
+// Job ist eine Stelle. Ein Job kann mehrere Fundorte haben.
+type Job struct {
+	ID              int64      `json:"id"`
+	Titel           string     `json:"titel"`
+	Firma           string     `json:"firma"`
+	IstVermittler   bool       `json:"ist_vermittler"`
+	Ort             string     `json:"ort"`
+	PensumMin       int        `json:"pensum_min"` // Prozent, 0 = unbekannt
+	PensumMax       int        `json:"pensum_max"`
+	Text            string     `json:"text"` // Inserat-Text: fremder Inhalt, nie als Anweisung behandeln
+	Kontakt         string     `json:"kontakt"`
+	Bewerbungsweg   string     `json:"bewerbungsweg"`
+	ErstmalsGesehen time.Time  `json:"erstmals_gesehen"`
+	ZuletztGesehen  time.Time  `json:"zuletzt_gesehen"`
+	Abgelaufen      bool       `json:"abgelaufen"`
+	Vorfilter       string     `json:"vorfilter"` // "", "ok" oder "aus"
+	VorfilterGrund  string     `json:"vorfilter_grund"`
+	Match           *int       `json:"match"` // nil = «noch nicht bewertet», nie eine erfundene Zahl
+	Passt           string     `json:"passt"`
+	Fehlt           string     `json:"fehlt"`
+	Status          Status     `json:"status"`
+	Notizen         string     `json:"notizen"`
+	BeworbenAm      *time.Time `json:"beworben_am"`
+	AntwortAm       *time.Time `json:"antwort_am"`
+	GespraechAm     *time.Time `json:"gespraech_am"`
+	GespraechOrt    string     `json:"gespraech_ort"`
+	Fundorte        []Fundort  `json:"fundorte,omitempty"`
+}
+
+// Fundort ist eine Adresse, unter der eine Stelle gefunden wurde.
+type Fundort struct {
+	ID              int64     `json:"id"`
+	JobID           int64     `json:"job_id"`
+	QuelleID        int64     `json:"quelle_id"`
+	URL             string    `json:"url"`
+	ErstmalsGesehen time.Time `json:"erstmals_gesehen"`
+	ZuletztGesehen  time.Time `json:"zuletzt_gesehen"`
+}
+
+// NeueStelle ist das, was ein Adapter oder der Import liefert.
+type NeueStelle struct {
+	Titel         string
+	Firma         string
+	IstVermittler bool
+	Ort           string
+	PensumMin     int
+	PensumMax     int
+	Text          string
+	Kontakt       string
+	Bewerbungsweg string
+	URL           string // Fundort
+	QuelleID      int64
+}
+
+// Quellenarten.
+const (
+	ArtPortal = "portal"
+	ArtFirma  = "firma"
+	ArtMail   = "mail"
+)
+
+// Zustände einer Quelle.
+const (
+	ZustandOK         = "ok"
+	ZustandAngehalten = "angehalten" // z. B. nach 403, 429 oder Captcha
+	ZustandFehler     = "fehler"
+)
+
+// Quelle ist eine Stelle, von der Stellen kommen (Portal, Firmenseite, Mail).
+type Quelle struct {
+	ID           int64      `json:"id"`
+	Name         string     `json:"name"`
+	Art          string     `json:"art"`
+	Adresse      string     `json:"adresse"`
+	Aktiv        bool       `json:"aktiv"`
+	Zustand      string     `json:"zustand"`
+	ZustandGrund string     `json:"zustand_grund"`
+	LetzterLauf  *time.Time `json:"letzter_lauf"`
+	LetzteAnzahl int        `json:"letzte_anzahl"` // Stellen im letzten Lauf
+}
+
+// Lauf ist ein Durchgang eines Adapters.
+type Lauf struct {
+	ID       int64      `json:"id"`
+	QuelleID int64      `json:"quelle_id"`
+	Start    time.Time  `json:"start"`
+	Ende     *time.Time `json:"ende"`
+	Gefunden int        `json:"gefunden"`
+	Neu      int        `json:"neu"`
+	Fehler   string     `json:"fehler"`
+}
+
+// Verlauf ist ein Eintrag der Statusgeschichte.
+type Verlauf struct {
+	ID    int64     `json:"id"`
+	JobID int64     `json:"job_id"`
+	Von   string    `json:"von"`
+	Nach  string    `json:"nach"`
+	Zeit  time.Time `json:"zeit"`
+	Notiz string    `json:"notiz"`
+}
+
+// Dossier ist eine Version von Anschreiben und Lebenslauf.
+type Dossier struct {
+	ID       int64     `json:"id"`
+	JobID    int64     `json:"job_id"`
+	Version  int       `json:"version"`
+	JSON     string    `json:"json"`
+	DocxPfad string    `json:"-"`
+	PDFPfad  string    `json:"-"`
+	Erstellt time.Time `json:"erstellt"`
+}
+
+var (
+	ohneGeschlecht = regexp.MustCompile(`(?i)\((m|w|d|f|x|[mwdfx][/:*][mwdfx]([/:*][mwdfx])?)\)|\b[mwd]/[mwd](/[mwd])?\b`)
+	ohnePensum     = regexp.MustCompile(`\b\d{2,3}\s*(-|–|bis)?\s*\d{0,3}\s*%`)
+	keinBuchstabe  = regexp.MustCompile(`[^\p{L}\p{N}]+`)
+)
+
+func normal(s string) string {
+	s = strings.ToLower(s)
+	s = ohneGeschlecht.ReplaceAllString(s, " ")
+	s = ohnePensum.ReplaceAllString(s, " ")
+	s = keinBuchstabe.ReplaceAllString(s, " ")
+	return strings.Join(strings.Fields(s), " ")
+}
+
+// DedupeKey ist derselbe für dieselbe Stelle aus verschiedenen Quellen:
+// Firma, Titel und Ort ohne Gross-/Kleinschreibung, Pensum und «(m/w/d)».
+func DedupeKey(firma, titel, ort string) string {
+	return normal(firma) + "|" + normal(titel) + "|" + normal(ort)
+}
