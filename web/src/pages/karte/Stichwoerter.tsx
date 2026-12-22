@@ -22,6 +22,8 @@ export function Stichwoerter({ stichwoerter, onChange, fuerKartenleiste = false 
   const [text, setText] = useState('');
   const [fehler, setFehler] = useState<string>();
   const id = useId();
+  // Was beim ersten Zeichnen schon da ist, steht still; nur später Hinzugefügtes ploppt auf.
+  const [anfang] = useState(() => new Set(stichwoerter));
 
   function hinzufuegen(e: FormEvent) {
     e.preventDefault();
@@ -43,7 +45,7 @@ export function Stichwoerter({ stichwoerter, onChange, fuerKartenleiste = false 
       <form className="stichwoerter-form" onSubmit={hinzufuegen}>
         {fuerKartenleiste && (
           <ul className="stichwoerter-liste" aria-label="Stichwörter">
-            <Chips stichwoerter={stichwoerter} onChange={onChange} />
+            <Chips stichwoerter={stichwoerter} anfang={anfang} onChange={onChange} />
           </ul>
         )}
         <TextFeld
@@ -71,19 +73,19 @@ export function Stichwoerter({ stichwoerter, onChange, fuerKartenleiste = false 
       )}
       {!fuerKartenleiste && stichwoerter.length > 0 && (
         <ul className="stichwoerter-liste" aria-label="Stichwörter">
-          <Chips stichwoerter={stichwoerter} onChange={onChange} />
+          <Chips stichwoerter={stichwoerter} anfang={anfang} onChange={onChange} />
         </ul>
       )}
     </div>
   );
 }
 
-function Chips({ stichwoerter, onChange }: Pick<Props, 'stichwoerter' | 'onChange'>) {
+function Chips({ stichwoerter, anfang, onChange }: Pick<Props, 'stichwoerter' | 'onChange'> & { anfang: ReadonlySet<string> }) {
   return stichwoerter.map((s) => {
     const aus = s.startsWith('-');
     const wort = aus ? s.slice(1) : s;
     return (
-      <li key={s} className={aus ? 'stichwort stichwort-aus' : 'stichwort'}>
+      <li key={s} className={['stichwort', aus && 'stichwort-aus', !anfang.has(s) && 'stichwort-neu'].filter(Boolean).join(' ')}>
         <span>
           {aus ? '\u2212' : ''}
           {wort}

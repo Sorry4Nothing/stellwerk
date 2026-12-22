@@ -176,6 +176,9 @@
   font-weight: 600;
 }
 .stichwort-aus { background: var(--aktiv); color: var(--text); }
+/* Neu hinzugefügte Stichwörter ploppen auf; die schon da sind, stehen still. */
+.stichwort-neu { animation: stichwort-ein var(--dauer-stichwort) var(--kurve); }
+@keyframes stichwort-ein { from { opacity: 0; transform: scale(0.6); } }
 .stichwort button {
   display: inline-flex;
   align-items: center;

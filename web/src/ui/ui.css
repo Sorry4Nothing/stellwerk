@@ -32,9 +32,11 @@
   text-decoration: none;
   background: var(--aktiv);
   color: var(--text);
-  transition: filter 0.12s;
+  transition: filter 0.12s, transform var(--dauer-druck) var(--kurve);
 }
 .btn:hover:not(:disabled) { filter: brightness(1.12); }
+/* Knöpfe geben beim Drücken nach */
+.btn:active:not(:disabled), .umkreis-knopf:active:not(:disabled), .bw-schritt:active:not(:disabled) { transform: scale(0.96); }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .btn-primaer { background: var(--akzent); color: var(--auf-akzent); }
 .btn-gefaehrlich { background: var(--gefahr); color: var(--auf-gefahr); }
@@ -57,7 +59,7 @@
   height: 1.75rem;
   border-radius: var(--radius-voll);
   background: var(--rahmen);
-  transition: background 0.12s;
+  transition: background var(--dauer-schalter) var(--kurve);
 }
 .toggle[aria-checked='true']::before { background: var(--gruen-flaeche); }
 .toggle::after {
@@ -68,7 +70,7 @@
   height: 1.25rem;
   border-radius: 50%;
   background: #ffffff;
-  transition: transform 0.12s;
+  transition: transform var(--dauer-schalter) var(--kurve);
 }
 .toggle[aria-checked='true']::after { transform: translateX(1.5rem); }
 .toggle:hover:not(:disabled)::before { border-color: var(--text); }
