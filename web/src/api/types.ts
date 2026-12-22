@@ -78,7 +78,7 @@ export interface Bewerbung extends Job {
   tage_seit_bewerbung: number;
 }
 
-export type QuellenArt = 'portal' | 'firma' | 'mail' | 'adzuna' | 'websuche';
+export type QuellenArt = 'portal' | 'firma' | 'mail' | 'adzuna';
 
 /** Wie weit die Suche bei den Firmen im Umkreis ist, und der Stand der Quellen mit Schlüssel. */
 export interface FirmenFortschritt {

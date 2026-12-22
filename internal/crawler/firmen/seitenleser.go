@@ -9,8 +9,8 @@ import (
 )
 
 // Seitenleser liest Stellen aus einer geladenen Seite oder einem Dokument
-// (HTML oder PDF). Der Firmen-Adapter, die Firmenentdeckung und die Websuche
-// benutzen alle dieselbe Umsetzung, damit «was ist eine Stelle» nur an einem
+// (HTML oder PDF). Der Firmen-Adapter und die Firmenentdeckung
+// benutzen beide dieselbe Umsetzung, damit «was ist eine Stelle» nur an einem
 // Ort entschieden wird.
 type Seitenleser interface {
 	// Lesen liefert die Stellen, die in seite eindeutig stehen. q gibt Firma

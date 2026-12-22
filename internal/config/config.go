@@ -29,7 +29,6 @@ type Config struct {
 	OverpassURL    string // Overpass-Dienst für die Firmenliste, leer = overpass-api.de; für einen Spiegel, wenn der öffentliche Dienst überlastet ist, oder für Tests
 	AdzunaID       string // Adzuna-API (Schweiz): App-ID, nur aus der Umgebung; leer = Quelle aus
 	AdzunaKey      string // Adzuna-API: Schlüssel, nur aus der Umgebung, nie loggen
-	BraveKey       string // Brave Search API: Schlüssel, nur aus der Umgebung, nie loggen; leer = Websuche aus
 	Datei          Datei  // Inhalt der config.yaml
 }
 
@@ -77,7 +76,6 @@ func Laden(env func(string) string) (Config, error) {
 		OverpassURL:    env("STELLWERK_OVERPASS_URL"),
 		AdzunaID:       env("ADZUNA_APP_ID"),
 		AdzunaKey:      env("ADZUNA_APP_KEY"),
-		BraveKey:       env("BRAVE_API_KEY"),
 	}
 	if c.APIAdresse != "" {
 		if c.APIAdresse == c.Adresse {
