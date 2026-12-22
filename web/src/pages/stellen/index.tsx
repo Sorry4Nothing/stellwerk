@@ -1,23 +1,212 @@
-// Platzhalter: gehört später dem Seitenagenten «Stellen». Liste hier ersetzen.
-import { jobsListe, useApi } from '../../api';
-import { FehlerZustand, LeerZustand, Skeleton, useSeitentitel } from '../../ui';
+import { useMemo, useState } from 'react';
+import { Link, useLocation, useSearchParams } from 'react-router';
+import { ApiFehler, jobsListe, laufStarten, useApi, type Job } from '../../api';
+import {
+  Button,
+  FehlerZustand,
+  LeerZustand,
+  MatchAnzeige,
+  Skeleton,
+  StatusChip,
+  TextFeld,
+  datumCH,
+  useSeitentitel,
+  useToast,
+} from '../../ui';
+import { Auswahl, Haken } from './Bausteine';
+import {
+  filterAusAdresse,
+  filterInAdresse,
+  filtern,
+  firmen,
+  istStandard,
+  pensumText,
+  type Filter,
+  type MatchFilter,
+  type PensumFilter,
+  type Sortierung,
+  type StatusFilter,
+  type VermittlerFilter,
+} from './filter';
+import './stellen.css';
+
+/** So viele Stellen holt die Liste auf einmal (Obergrenze der API). */
+const LIMIT = 500;
+
+const STATUS_OPTIONEN: readonly { wert: StatusFilter; label: string }[] = [
+  { wert: 'offen', label: 'Noch nicht beworben' },
+  { wert: 'alle', label: 'Alle' },
+  { wert: 'gefunden', label: 'Gefunden' },
+  { wert: 'dossier_bereit', label: 'Dossier bereit' },
+  { wert: 'beworben', label: 'Beworben' },
+  { wert: 'antwort', label: 'Antwort erhalten' },
+  { wert: 'gespraech', label: 'Gespräch' },
+  { wert: 'zusage', label: 'Zusage' },
+  { wert: 'absage', label: 'Absage' },
+  { wert: 'passt_nicht', label: 'Passt nicht' },
+];
+const MATCH_OPTIONEN: readonly { wert: MatchFilter; label: string }[] = [
+  { wert: 'alle', label: 'Alle' },
+  { wert: '80', label: 'ab 80 %' },
+  { wert: '70', label: 'ab 70 %' },
+  { wert: '50', label: 'ab 50 %' },
+  { wert: 'ohne', label: 'noch nicht bewertet' },
+];
+const VERMITTLER_OPTIONEN: readonly { wert: VermittlerFilter; label: string }[] = [
+  { wert: 'alle', label: 'Alle' },
+  { wert: 'direkt', label: 'Direkt von der Firma' },
+  { wert: 'vermittler', label: 'Von Vermittlern' },
+];
+const PENSUM_OPTIONEN: readonly { wert: PensumFilter; label: string }[] = [
+  { wert: 'alle', label: 'Alle' },
+  { wert: '60', label: 'ab 60 %' },
+  { wert: '80', label: 'ab 80 %' },
+  { wert: '100', label: '100 %' },
+];
+const SORT_OPTIONEN: readonly { wert: Sortierung; label: string }[] = [
+  { wert: 'match', label: 'Höchster Match zuerst' },
+  { wert: 'neu', label: 'Neueste zuerst' },
+  { wert: 'titel', label: 'Titel A bis Z' },
+];
 
 export default function StellenSeite() {
   useSeitentitel('Stellen');
-  const stand = useApi((signal) => jobsListe({ sortierung: 'match' }, { signal }));
+  const stand = useApi((signal) => jobsListe({ limit: LIMIT, sortierung: 'neu' }, { signal }));
+  const [params, setParams] = useSearchParams();
+  const filter = useMemo(() => filterAusAdresse(params), [params]);
+  const { zeige } = useToast();
+  const [sucheLaeuft, setSucheLaeuft] = useState(false);
+  const [sucheFehler, setSucheFehler] = useState('');
+
+  const alle = stand.zustand === 'fertig' ? stand.daten : undefined;
+  const treffer = useMemo(() => (alle ? filtern(alle, filter) : []), [alle, filter]);
+  const firmenListe = useMemo(() => (alle ? firmen(alle) : []), [alle]);
+
+  const aendern = (teil: Partial<Filter>) => setParams(filterInAdresse({ ...filter, ...teil }), { replace: true });
+  const zuruecksetzen = () => setParams(new URLSearchParams(), { replace: true });
+
+  /** «Jetzt suchen»: startet den Lauf aller Quellen. Die Suche läuft sonst von selbst. */
+  async function jetztSuchen() {
+    setSucheLaeuft(true);
+    setSucheFehler('');
+    try {
+      await laufStarten();
+      zeige({ text: 'Die Suche läuft. Neue Stellen erscheinen hier, sobald sie gefunden sind.' });
+    } catch (e) {
+      setSucheFehler(
+        e instanceof ApiFehler && !e.keineAntwort ? e.message : 'Der Server hat nicht geantwortet. Es ist nichts verloren.',
+      );
+    } finally {
+      setSucheLaeuft(false);
+    }
+  }
+
   return (
-    <>
+    <div className="stellen-seite">
       <div className="seitenkopf">
         <h1>Stellen</h1>
       </div>
-      {stand.zustand === 'laden' && <Skeleton />}
+
+      {stand.zustand === 'laden' && <Skeleton anzahl={6} />}
       {stand.zustand === 'fehler' && (
         <FehlerZustand titel="Stellen nicht geladen" fehler={stand.fehler} onNochmals={stand.neuLaden} />
       )}
-      {stand.zustand === 'fertig' && stand.daten.length === 0 && (
-        <LeerZustand titel="Noch keine Stelle gefunden" text="Sobald eine Quelle Stellen findet, erscheinen sie hier." />
+      {alle && alle.length === 0 && (
+        <LeerZustand
+          titel="Noch keine Stelle gefunden"
+          text="Die Suche läuft automatisch zu festen Zeiten. Sobald eine Quelle Stellen findet, erscheinen sie hier."
+          aktion={
+            <>
+              <Button variante="primaer" onClick={() => void jetztSuchen()} disabled={sucheLaeuft}>
+                {sucheLaeuft ? 'Suche wird gestartet' : 'Jetzt suchen'}
+              </Button>
+              {sucheFehler && (
+                <p className="stellen-dialogfehler" role="alert">
+                  {sucheFehler}
+                </p>
+              )}
+            </>
+          }
+        />
       )}
-      {stand.zustand === 'fertig' && stand.daten.length > 0 && <p>{stand.daten.length} Stellen geladen.</p>}
-    </>
+      {alle && alle.length > 0 && (
+        <>
+          <form className="stellen-filter karte" role="search" aria-label="Stellen filtern" onSubmit={(e) => e.preventDefault()}>
+            <TextFeld
+              label="Suche"
+              type="search"
+              placeholder="Titel, Firma, Ort oder Inserat"
+              value={filter.suche}
+              onChange={(e) => aendern({ suche: e.target.value })}
+              autoComplete="off"
+            />
+            <Auswahl label="Status" wert={filter.status} optionen={STATUS_OPTIONEN} onChange={(status) => aendern({ status })} />
+            <Auswahl label="Match" wert={filter.match} optionen={MATCH_OPTIONEN} onChange={(match) => aendern({ match })} />
+            <Auswahl
+              label="Firma"
+              wert={filter.firma}
+              optionen={[{ wert: '', label: 'Alle' }, ...firmenListe.map((f) => ({ wert: f, label: f }))]}
+              onChange={(firma) => aendern({ firma })}
+            />
+            <Auswahl label="Vermittler" wert={filter.vermittler} optionen={VERMITTLER_OPTIONEN} onChange={(vermittler) => aendern({ vermittler })} />
+            <Auswahl label="Pensum" wert={filter.pensum} optionen={PENSUM_OPTIONEN} onChange={(pensum) => aendern({ pensum })} />
+            <Auswahl label="Sortieren nach" wert={filter.sortierung} optionen={SORT_OPTIONEN} onChange={(sortierung) => aendern({ sortierung })} />
+            <div className="stellen-haken-gruppe">
+              <Haken checked={filter.aussortierte} onChange={(aussortierte) => aendern({ aussortierte })}>
+                Aussortierte zeigen
+              </Haken>
+              <Haken checked={filter.abgelaufene} onChange={(abgelaufene) => aendern({ abgelaufene })}>
+                Abgelaufene zeigen
+              </Haken>
+              {!istStandard(filter) && <Button onClick={zuruecksetzen}>Filter zurücksetzen</Button>}
+            </div>
+          </form>
+
+          <p className="stellen-anzahl" role="status">
+            {treffer.length} von {alle.length} {alle.length === 1 ? 'Stelle' : 'Stellen'}
+            {alle.length >= LIMIT && ` (die neuesten ${LIMIT}, mehr lädt die Liste nicht)`}
+          </p>
+
+          {treffer.length === 0 ? (
+            <LeerZustand
+              titel="Keine Stelle passt zu deinen Filtern"
+              text={`${alle.length} ${alle.length === 1 ? 'Stelle ist' : 'Stellen sind'} gespeichert, aber durch die Filter ausgeblendet.`}
+              aktion={<Button onClick={zuruecksetzen}>Filter zurücksetzen</Button>}
+            />
+          ) : (
+            <ul className="stellen-liste">
+              {treffer.map((j) => (
+                <li key={j.id}>
+                  <Zeile job={j} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function Zeile({ job: j }: { job: Job }) {
+  const { search } = useLocation();
+  const angaben = [j.firma, j.ort, pensumText(j)].filter(Boolean).join(', ');
+  return (
+    <Link to={`/stellen/${j.id}`} state={{ liste: search }} className="stellen-zeile">
+      <span className="stellen-zeile-match">
+        <MatchAnzeige match={j.match} />
+      </span>
+      <span className="stellen-zeile-text">
+        <span className="stellen-zeile-titel">{j.titel}</span>
+        <span className="stellen-zeile-angaben">{angaben || 'Firma und Ort unbekannt'}</span>
+      </span>
+      <span className="stellen-zeile-marken">
+        {j.status !== 'gefunden' && <StatusChip status={j.status} />}
+        {j.ist_vermittler && <span className="chip">Vermittler</span>}
+        {j.vorfilter === 'aus' && <span className="chip">Aussortiert</span>}
+        {j.abgelaufen && <span className="chip">Abgelaufen</span>}
+        <span className="stellen-zeile-datum">Gefunden am {datumCH(j.erstmals_gesehen)}</span>
+      </span>
+    </Link>
   );
 }

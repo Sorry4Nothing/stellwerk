@@ -1,15 +1,47 @@
-// Platzhalter: gehört später dem Seitenagenten «Stellen».
-import { useParams } from 'react-router';
-import { jobLesen, useApi } from '../../api';
-import { ApiFehler } from '../../api/client';
-import { ButtonLink, FehlerZustand, Fehlerseite, Skeleton, useSeitentitel } from '../../ui';
+import { useState } from 'react';
+import { useLocation, useParams } from 'react-router';
+import {
+  ApiFehler,
+  jobAendern,
+  jobLesen,
+  quellenListe,
+  useApi,
+  type JobDetail,
+  type JobPatch,
+  type Quelle,
+  type Status,
+} from '../../api';
+import {
+  Button,
+  ButtonLink,
+  FehlerZustand,
+  Fehlerseite,
+  MatchAnzeige,
+  STATUS_ALLE,
+  STATUS_NAMEN,
+  Skeleton,
+  StatusChip,
+  TextBereich,
+  datumCH,
+  datumZeitCH,
+  useSeitentitel,
+  useToast,
+} from '../../ui';
+import { Auswahl, AussenLink } from './Bausteine';
+import { DossierKarte } from './DossierKarte';
+import { DossierLesen, type Dokument } from './DossierLesen';
+import { pensumText, sichereAdresse } from './filter';
+import './stellen.css';
 
 export default function StelleDetail() {
   const id = Number(useParams().id);
   useSeitentitel('Stelle');
   const stand = useApi((signal) => jobLesen(id, { signal }), [id]);
+  // Quellennamen sind nur Beschriftung: fehlt die Liste, steht «Quelle 3».
+  const quellen = useApi((signal) => quellenListe({ signal }));
 
-  if (stand.zustand === 'fehler' && stand.fehler instanceof ApiFehler && stand.fehler.status === 404) {
+  const nichtDa = !Number.isInteger(id) || id < 1 || (stand.zustand === 'fehler' && stand.fehler.status === 404);
+  if (nichtDa) {
     return (
       <Fehlerseite
         code="404"
@@ -18,22 +50,299 @@ export default function StelleDetail() {
         text="Sie wurde gelöscht oder nie gespeichert. Deine Bewerbungen sind davon nicht betroffen."
         aktionen={
           <>
-            <ButtonLink to="/stellen" variante="primaer">Zu den Stellen</ButtonLink>
+            <ButtonLink to="/stellen" variante="primaer">
+              Zu den Stellen
+            </ButtonLink>
             <ButtonLink to="/bewerbungen">Zu den Bewerbungen</ButtonLink>
           </>
         }
       />
     );
   }
+  if (stand.zustand === 'laden') {
+    return (
+      <>
+        <div className="seitenkopf">
+          <h1>Stelle</h1>
+        </div>
+        <Skeleton art="karte" anzahl={2} />
+      </>
+    );
+  }
+  if (stand.zustand === 'fehler') {
+    return (
+      <>
+        <div className="seitenkopf">
+          <h1>Stelle</h1>
+        </div>
+        <FehlerZustand titel="Stelle nicht geladen" fehler={stand.fehler} onNochmals={stand.neuLaden} />
+      </>
+    );
+  }
+  return <Inhalt key={id} start={stand.daten} quellen={quellen.zustand === 'fertig' ? quellen.daten : []} />;
+}
+
+const fehlerText = (e: unknown, standard: string) =>
+  e instanceof ApiFehler && !e.keineAntwort ? e.message : standard;
+
+function Inhalt({ start, quellen }: { start: JobDetail; quellen: Quelle[] }) {
+  const [job, setJob] = useState(start);
+  const [lesen, setLesen] = useState<Dokument | null>(null);
+  const [fehler, setFehler] = useState('');
+  const { zeige } = useToast();
+  const { state } = useLocation() as { state: { liste?: string } | null };
+  useSeitentitel(job.titel);
+
+  const neuLesen = async () => setJob(await jobLesen(job.id));
+
+  async function aendern(patch: JobPatch): Promise<JobDetail | null> {
+    setFehler('');
+    try {
+      const neu = await jobAendern(job.id, patch);
+      setJob(neu);
+      return neu;
+    } catch (e) {
+      setFehler(`${fehlerText(e, 'Der Server hat nicht geantwortet.')} Es wurde nichts geändert.`);
+      return null;
+    }
+  }
+
+  /** Status ändern, mit «Rückgängig» im Toast. */
+  async function statusSetzen(nach: Status) {
+    const vorher = job.status;
+    if (nach === vorher) return;
+    if (!(await aendern({ status: nach }))) return;
+    zeige({
+      text: `Status: ${STATUS_NAMEN[nach]}.`,
+      aktion: { label: 'Rückgängig', onClick: () => void aendern({ status: vorher }) },
+    });
+  }
+
+  /** Ein Klick: Status «Beworben» mit dem heutigen Datum, mit «Rückgängig». */
+  async function beworbenMarkieren() {
+    const vorher = job.status;
+    if (!(await aendern({ status: 'beworben', beworben_am: new Date().toISOString() }))) return;
+    zeige({
+      text: 'Als beworben markiert.',
+      aktion: { label: 'Rückgängig', onClick: () => void aendern({ status: vorher }) },
+    });
+  }
+
+  if (lesen && job.dossiers[0]) {
+    return (
+      <DossierLesen
+        titel={job.titel}
+        dossier={job.dossiers[0]}
+        dokument={lesen}
+        onWechseln={setLesen}
+        onZurueck={() => setLesen(null)}
+      />
+    );
+  }
+
+  const angaben = [job.firma, job.ort, pensumText(job)].filter(Boolean).join(', ');
+  const nurAuswahl = (STATUS_ALLE as readonly Status[]).map((s) => ({ wert: s, label: STATUS_NAMEN[s] }));
+
+  return (
+    <div className="stellen-detail">
+      <div className="stellen-hauptspalte">
+        <div>
+          <ButtonLink to={`/stellen${state?.liste ?? ''}`}>Zurück zur Liste</ButtonLink>
+        </div>
+
+        <header className="stellen-titelzeile">
+          <div>
+            <h1>{job.titel}</h1>
+            <p className="stellen-gedaempft">{angaben || 'Firma und Ort unbekannt'}</p>
+          </div>
+          <div className="stellen-match-gross">
+            <MatchAnzeige match={job.match} />
+          </div>
+        </header>
+
+        <div className="stellen-marken">
+          <StatusChip status={job.status} />
+          {job.ist_vermittler && <span className="chip">Vermittler</span>}
+          {job.vorfilter === 'aus' && <span className="chip">Aussortiert</span>}
+          {job.abgelaufen && <span className="chip">Abgelaufen</span>}
+        </div>
+
+        {job.abgelaufen && (
+          <p className="stellen-hinweisbox">
+            Das Inserat ist seit dem {datumCH(job.zuletzt_gesehen)} nicht mehr online. Der Text bleibt hier gespeichert.
+          </p>
+        )}
+        {job.ist_vermittler && (
+          <p className="stellen-hinweisbox">Das Inserat kommt von einem Vermittler, nicht direkt von der Firma.</p>
+        )}
+        {job.vorfilter === 'aus' && (
+          <p className="stellen-hinweisbox">
+            Der Vorfilter hat diese Stelle aussortiert{job.vorfilter_grund ? `: ${job.vorfilter_grund}` : ''}. Du kannst
+            dich trotzdem bewerben.
+          </p>
+        )}
+        {fehler && (
+          <p className="stellen-dialogfehler" role="alert">
+            {fehler}
+          </p>
+        )}
+
+        <DossierKarte job={job} onLesen={setLesen} onBeworben={() => void beworbenMarkieren()} onGeaendert={neuLesen} />
+
+        <div className="stellen-zweispaltig stellen-passt-fehlt">
+          <section>
+            <h2 className="stellen-klein stellen-passt">Das passt</h2>
+            <p className="stellen-text">{job.match === null ? 'Noch nicht bewertet' : job.passt || 'Nichts angegeben'}</p>
+          </section>
+          <section>
+            <h2 className="stellen-klein">Das fehlt</h2>
+            <p className="stellen-text">{job.match === null ? 'Noch nicht bewertet' : job.fehlt || 'Nichts angegeben'}</p>
+          </section>
+        </div>
+
+        <section>
+          <h2 className="stellen-klein">Aus dem Inserat</h2>
+          <InseratText text={job.text} />
+        </section>
+
+        <section>
+          <h2 className="stellen-klein">Kontakt und Weg</h2>
+          {job.kontakt || job.bewerbungsweg ? (
+            <p className="stellen-text">{[job.kontakt, job.bewerbungsweg].filter(Boolean).join('\n')}</p>
+          ) : (
+            <p className="stellen-gedaempft">Noch nichts angegeben.</p>
+          )}
+        </section>
+
+        {job.status !== 'passt_nicht' && (
+          <div>
+            <Button onClick={() => void statusSetzen('passt_nicht')}>Passt nicht</Button>
+          </div>
+        )}
+      </div>
+
+      <aside className="stellen-seitenspalte" aria-label="Verlauf, Fundorte und Notizen">
+        <section className="karte stellen-block">
+          <Auswahl label="Status ändern" wert={job.status} optionen={nurAuswahl} onChange={(s) => void statusSetzen(s)} />
+        </section>
+
+        <section className="karte stellen-block" aria-labelledby="stellen-fundorte">
+          <h2 id="stellen-fundorte" className="stellen-klein">
+            Fundorte
+          </h2>
+          <Fundorte job={job} quellen={quellen} />
+          <p className="stellen-gedaempft stellen-klein-text">
+            Zuerst gesehen am {datumCH(job.erstmals_gesehen)}, zuletzt am {datumCH(job.zuletzt_gesehen)}.
+          </p>
+          <Button onClick={() => void aendern({ abgelaufen: !job.abgelaufen })}>
+            {job.abgelaufen ? 'Wieder als offen markieren' : 'Als abgelaufen markieren'}
+          </Button>
+        </section>
+
+        <section className="karte stellen-block" aria-labelledby="stellen-verlauf">
+          <h2 id="stellen-verlauf" className="stellen-klein">
+            Verlauf
+          </h2>
+          {job.verlauf.length === 0 ? (
+            <p className="stellen-gedaempft">Noch keine Änderung.</p>
+          ) : (
+            <ol className="stellen-verlauf">
+              {job.verlauf.map((v) => (
+                <li key={v.id}>
+                  <span>
+                    {v.von ? `${statusName(v.von)} → ` : ''}
+                    <strong>{statusName(v.nach)}</strong>
+                  </span>
+                  <time dateTime={v.zeit}>{datumZeitCH(v.zeit)}</time>
+                  {v.notiz && <span className="stellen-gedaempft">{v.notiz}</span>}
+                </li>
+              ))}
+            </ol>
+          )}
+        </section>
+
+        <Notizen job={job} aendern={aendern} />
+      </aside>
+
+    </div>
+  );
+}
+
+const statusName = (s: string) => STATUS_NAMEN[s as Status] ?? s;
+
+const LANG = 1500;
+
+/** Inserat-Text als reiner Text: Zeilenumbrüche bleiben, HTML wird nie gerendert. */
+function InseratText({ text }: { text: string }) {
+  const [ganz, setGanz] = useState(false);
+  if (!text.trim()) return <p className="stellen-gedaempft">Zu dieser Stelle ist kein Text gespeichert.</p>;
+  const lang = text.length > LANG;
   return (
     <>
-      <div className="seitenkopf">
-        <h1>{stand.zustand === 'fertig' ? stand.daten.titel : 'Stelle'}</h1>
-      </div>
-      {stand.zustand === 'laden' && <Skeleton art="karte" anzahl={2} />}
-      {stand.zustand === 'fehler' && (
-        <FehlerZustand titel="Stelle nicht geladen" fehler={stand.fehler} onNochmals={stand.neuLaden} />
+      <p id="stellen-inserat" className={`stellen-text${lang && !ganz ? ' stellen-gekuerzt' : ''}`}>
+        {text}
+      </p>
+      {lang && (
+        <Button aria-expanded={ganz} aria-controls="stellen-inserat" onClick={() => setGanz(!ganz)}>
+          {ganz ? 'Weniger zeigen' : 'Ganzen Text zeigen'}
+        </Button>
       )}
     </>
+  );
+}
+
+function Fundorte({ job, quellen }: { job: JobDetail; quellen: Quelle[] }) {
+  const orte = job.fundorte ?? [];
+  if (orte.length === 0) return <p className="stellen-gedaempft">Von Hand hinzugefügt, ohne Link.</p>;
+  return (
+    <ul className="stellen-fundorte">
+      {orte.map((f) => {
+        const href = sichereAdresse(f.url);
+        // quelle_id 0: ohne Quelle (von Hand hinzugefügt).
+        const name = f.quelle_id ? (quellen.find((q) => q.id === f.quelle_id)?.name ?? `Quelle ${f.quelle_id}`) : 'Von Hand hinzugefügt';
+        return (
+          <li key={f.id}>
+            <span>{name}</span>
+            {href ? <AussenLink href={href}>{new URL(href).host}</AussenLink> : <span>{f.url}</span>}
+            <span className="stellen-gedaempft stellen-klein-text">zuletzt gesehen am {datumCH(f.zuletzt_gesehen)}</span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function Notizen({ job, aendern }: { job: JobDetail; aendern: (p: JobPatch) => Promise<JobDetail | null> }) {
+  const [text, setText] = useState(job.notizen);
+  const [gespeichert, setGespeichert] = useState(false);
+  return (
+    <section className="karte stellen-block">
+      <form
+        className="stellen-formular"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void aendern({ notizen: text }).then((neu) => setGespeichert(neu !== null));
+        }}
+      >
+        <TextBereich
+          label="Notizen"
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            setGespeichert(false);
+          }}
+          rows={4}
+          maxLength={20000}
+        />
+        <div className="stellen-aktionen">
+          <Button type="submit" disabled={text === job.notizen}>
+            Notiz speichern
+          </Button>
+          <span role="status" className="stellen-gedaempft">
+            {gespeichert && text === job.notizen ? 'Gespeichert.' : ''}
+          </span>
+        </div>
+      </form>
+    </section>
   );
 }
