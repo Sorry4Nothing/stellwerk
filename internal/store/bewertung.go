@@ -102,29 +102,31 @@ func (e BewertungErgebnis) pruefen() error {
 
 // NeuKandidat ist eine Stelle, die schon einen Match hat und neu bewertet werden könnte.
 type NeuKandidat struct {
-	Job model.Job
-	Alt Fingerabdruck // leer, wenn die Bewertung keinen hat
+	Job        model.Job
+	Alt        Fingerabdruck // leer, wenn die Bewertung keinen hat
+	Vorgemerkt bool          // neu_bewerten: ein besserer Text hat den bewerteten ersetzt
 }
 
 // zeileMitFingerabdruck hängt die zwei Spalten des Fingerabdrucks an das Lesen einer Stelle an.
 type zeileMitFingerabdruck struct {
 	s           scanner
 	hash, teile sql.NullString
+	vorgemerkt  int
 }
 
 func (z *zeileMitFingerabdruck) Scan(dest ...any) error {
-	return z.s.Scan(append(dest, &z.hash, &z.teile)...)
+	return z.s.Scan(append(dest, &z.hash, &z.teile, &z.vorgemerkt)...)
 }
 
 // BewertungNeuKandidaten liefert Stellen mit Match, die neu bewertet werden dürfen: Status «gefunden» oder
 // «dossier_bereit», Vorfilter «ok», nicht abgelaufen, mit Text. Ab «beworben» bleibt der Match stehen.
-// Stellen ohne Fingerabdruck kommen nur mit alteNeu. Älteste Bewertung zuerst. Ob sich die Eingaben
+// Stellen ohne Fingerabdruck kommen nur mit alteNeu, vorgemerkte (neu_bewerten) immer. Älteste Bewertung zuerst. Ob sich die Eingaben
 // geändert haben, entscheidet brauchtNeu; behalten werden höchstens limit Stellen (limit < 0: alle).
 func (s *Store) BewertungNeuKandidaten(ctx context.Context, alteNeu bool, limit int, brauchtNeu func(NeuKandidat) bool) ([]NeuKandidat, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+jobSpalten+`, bewertung_hash, bewertung_teile FROM job
+	rows, err := s.db.QueryContext(ctx, `SELECT `+jobSpalten+`, bewertung_hash, bewertung_teile, neu_bewerten FROM job
 		WHERE vorfilter = 'ok' AND abgelaufen = 0 AND status IN ('gefunden', 'dossier_bereit')
-		AND match IS NOT NULL AND NOT `+ohneText+` AND (bewertung_hash IS NOT NULL OR ?)
-		ORDER BY COALESCE(bewertet_am, ''), id`, boolInt(alteNeu))
+		AND match IS NOT NULL AND NOT `+ohneText+` AND (bewertung_hash IS NOT NULL OR neu_bewerten = 1 OR ?)
+		ORDER BY neu_bewerten DESC, COALESCE(bewertet_am, ''), id`, boolInt(alteNeu))
 	if err != nil {
 		return nil, err
 	}
@@ -136,7 +138,7 @@ func (s *Store) BewertungNeuKandidaten(ctx context.Context, alteNeu bool, limit 
 		if err != nil {
 			return nil, err
 		}
-		k := NeuKandidat{Job: j}
+		k := NeuKandidat{Job: j, Vorgemerkt: z.vorgemerkt == 1}
 		if z.hash.Valid {
 			k.Alt = Fingerabdruck{Gesamt: z.hash.String}
 			// Ein unlesbares JSON lässt die Teile leer: die Stelle gilt als geändert, der Grund fällt allgemein aus.
@@ -158,7 +160,7 @@ func (s *Store) BewertungSetzen(ctx context.Context, id int64, e BewertungErgebn
 	}
 	hash, teile := e.Fingerabdruck.spalten()
 	res, err := s.db.ExecContext(ctx, `UPDATE job SET match = ?, passt = ?, fehlt = ?, bewertet_von = ?, bewertet_am = ?,
-		bewertung_hash = ?, bewertung_teile = ? WHERE id = ? AND match IS NULL`,
+		bewertung_hash = ?, bewertung_teile = ?, neu_bewerten = 0 WHERE id = ? AND match IS NULL`,
 		e.Match, e.Passt, e.Fehlt, e.Modell, zeitText(s.jetzt()), hash, teile, id)
 	if err != nil {
 		return false, err
@@ -188,7 +190,7 @@ func (s *Store) BewertungErsetzen(ctx context.Context, alt NeuKandidat, e Bewert
 	}
 	defer tx.Rollback()
 	res, err := tx.ExecContext(ctx, `UPDATE job SET match = ?, passt = ?, fehlt = ?, bewertet_von = ?, bewertet_am = ?,
-		bewertung_hash = ?, bewertung_teile = ?
+		bewertung_hash = ?, bewertung_teile = ?, neu_bewerten = 0
 		WHERE id = ? AND status IN ('gefunden', 'dossier_bereit') AND match IS ? AND bewertung_hash IS ? AND bewertet_am IS ?`,
 		e.Match, e.Passt, e.Fehlt, e.Modell, jetzt, hash, teile,
 		alt.Job.ID, *alt.Job.Match, altHash, nullZeit(alt.Job.BewertetAm))

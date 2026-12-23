@@ -110,7 +110,7 @@ func (d *Dienst) vorlageLesen(ctx context.Context) (vorlage, error) {
 // Stellen ohne Fingerabdruck zählen nur mit AlteNeu.
 func (d *Dienst) neuKandidaten(ctx context.Context, v vorlage, limit int) ([]store.NeuKandidat, error) {
 	return d.Store.BewertungNeuKandidaten(ctx, d.AlteNeu, limit, func(k store.NeuKandidat) bool {
-		return k.Alt.Gesamt == "" || neueEingabe(v.profil, v.faehigkeiten, v.system, k.Job).fingerabdruck().Gesamt != k.Alt.Gesamt
+		return k.Vorgemerkt || k.Alt.Gesamt == "" || neueEingabe(v.profil, v.faehigkeiten, v.system, k.Job).fingerabdruck().Gesamt != k.Alt.Gesamt
 	})
 }
 
@@ -270,7 +270,7 @@ func (d *Dienst) stapel(ctx context.Context, v vorlage, aufgaben []aufgabe, lauf
 		if t.alt == nil {
 			gesetzt, err = d.Store.BewertungSetzen(ctx, j.ID, e)
 		} else {
-			gesetzt, err = d.Store.BewertungErsetzen(ctx, *t.alt, e, grundNeu(t.alt.Alt, e.Fingerabdruck, j))
+			gesetzt, err = d.Store.BewertungErsetzen(ctx, *t.alt, e, grundNeu(*t.alt, e.Fingerabdruck))
 		}
 		if err != nil {
 			log.Error("Bewertung speichern", "stelle", j.ID, "fehler", err)

@@ -101,9 +101,13 @@ func faehigkeitenAuszug(profilJSON string) (string, error) {
 }
 
 // grundNeu sagt, was sich seit der letzten Bewertung geändert hat. Ohne Fingerabdruck der alten Bewertung
-// lässt sich das nicht sagen.
-func grundNeu(alt, neu store.Fingerabdruck, j model.Job) string {
+// lässt sich das nicht sagen, ausser bei einer vorgemerkten Stelle: dort ist der bessere Text der Grund.
+func grundNeu(k store.NeuKandidat, neu store.Fingerabdruck) string {
+	alt, j := k.Alt, k.Job
 	if alt.Gesamt == "" {
+		if k.Vorgemerkt {
+			return grundInserat(j)
+		}
 		return grundOhneHash
 	}
 	var g []string
@@ -120,14 +124,22 @@ func grundNeu(alt, neu store.Fingerabdruck, j model.Job) string {
 		g = append(g, grundInserat(j))
 	}
 	if len(g) == 0 {
+		if k.Vorgemerkt {
+			return grundInserat(j)
+		}
 		return "Eingaben geändert"
 	}
 	return strings.Join(g, ", ")
 }
 
-// grundInserat nennt den Grund, wenn sich der Inserat-Text geändert hat. Hier ist der Platz für
-// «Originaltext gefunden», sobald die Herkunft des Textes gespeichert wird (Text-Rang).
-func grundInserat(model.Job) string { return "Text geändert" }
+// grundInserat nennt den Grund, wenn sich der Inserat-Text geändert hat: stammt er von der Firmenseite
+// (Rang 3), ist es der Originaltext.
+func grundInserat(j model.Job) string {
+	if j.TextRang == model.TextRangFirmenseite {
+		return "Originaltext gefunden"
+	}
+	return "Text geändert"
+}
 
 // faehigkeitenLesen holt den Auszug aus der neuesten Version des strukturierten Profils.
 // Gibt es noch kein Profil, ist er leer.
