@@ -3,6 +3,8 @@ module github.com/Sorry4Nothing/stellwerk
 go 1.27.5
 
 require (
+	github.com/emersion/go-imap/v2 v2.0.0-beta.10
+	github.com/emersion/go-message v0.18.2
 	github.com/ledongthuc/pdf v0.0.0-20261209143936-5d80f2d4399e
 	go.yaml.in/yaml/v3 v3.0.6
 	golang.org/x/net v0.65.0
@@ -11,6 +13,7 @@ require (
 
 require (
 	github.com/dustin/go-humanize v1.1.0 // indirect
+	github.com/emersion/go-sasl v0.0.0-20241020182733-b788ff22d5a6 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
 	github.com/ncruces/go-strftime v1.1.0 // indirect
