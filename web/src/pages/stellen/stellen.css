@@ -166,3 +166,13 @@
 .stellen-cv-eintrag { display: grid; gap: 2px; }
 
 .stellen-seite .skeleton-zeile { height: 4.5rem; }
+
+/* Vorfilter: eine ruhige Zeile über der Liste, die Gründe klappen auf. */
+.stellen-vorfilter { display: grid; gap: var(--abstand-2); margin-bottom: var(--abstand-3); }
+.stellen-vorfilter-kopf { display: flex; align-items: center; justify-content: space-between; gap: var(--abstand-3); }
+.stellen-vorfilter-satz { font-variant-numeric: tabular-nums; }
+.stellen-vorfilter-gruende { display: grid; justify-items: start; gap: var(--abstand-3); padding: var(--abstand-3) var(--abstand-4); background: var(--flaeche); border-radius: var(--radius-m); }
+.stellen-vorfilter-gruende[hidden] { display: none; }
+.stellen-vorfilter-gruende ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--abstand-1); width: 100%; max-width: 32rem; font-size: var(--schrift-s); }
+.stellen-vorfilter-gruende li { display: flex; justify-content: space-between; gap: var(--abstand-4); }
+.stellen-vorfilter-zahl { font-variant-numeric: tabular-nums; color: var(--gedaempft); }

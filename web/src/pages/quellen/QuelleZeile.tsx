@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { quelleLaeufe, useApi, type Quelle } from '../../api';
 import { Button, FehlerZustand, Skeleton, Toggle, datumZeitCH } from '../../ui';
-import { zeilenText } from './logik';
+import { fehlerText, nichtEingerichtet, zeilenText } from './logik';
 
-function Laeufe({ id }: { id: number }) {
+function Laeufe({ id, art }: { id: number; art: Quelle['art'] }) {
   const stand = useApi((signal) => quelleLaeufe(id, 5, { signal }), [id]);
   if (stand.zustand === 'laden') return <Skeleton anzahl={2} />;
   if (stand.zustand === 'fehler') return <FehlerZustand titel="Läufe nicht geladen" fehler={stand.fehler} onNochmals={stand.neuLaden} />;
@@ -15,7 +15,7 @@ function Laeufe({ id }: { id: number }) {
           <time dateTime={l.start}>{datumZeitCH(l.start)}</time>
           <span>
             {l.ende ? `${l.gefunden} gefunden, ${l.neu} neu` : 'läuft noch'}
-            {l.fehler && <span className="qu-fehler-text">. Fehler: {l.fehler}</span>}
+            {l.fehler && <span className="qu-fehler-text">. Fehler: {fehlerText(art, l.fehler)}</span>}
           </span>
         </li>
       ))}
@@ -36,6 +36,7 @@ export function QuelleZeile({ q, jetzt, onAktiv, onFortsetzen, onSuchen }: Props
   const [laeuft, setLaeuft] = useState(false);
   const [laeufeOffen, setLaeufeOffen] = useState(false);
   const z = zeilenText(q, jetzt);
+  const ohneZugang = nichtEingerichtet(q);
 
   async function tun(f: () => Promise<void>) {
     setLaeuft(true);
@@ -58,7 +59,7 @@ export function QuelleZeile({ q, jetzt, onAktiv, onFortsetzen, onSuchen }: Props
             Fortsetzen
           </Button>
         )}
-        {q.zustand === 'fehler' && q.aktiv && (
+        {q.zustand === 'fehler' && q.aktiv && !ohneZugang && (
           <Button disabled={laeuft} onClick={() => void tun(() => onSuchen(q))} aria-label={`Nochmals suchen: ${q.name}`}>
             Nochmals suchen
           </Button>
@@ -78,7 +79,7 @@ export function QuelleZeile({ q, jetzt, onAktiv, onFortsetzen, onSuchen }: Props
       <Toggle label={q.name} checked={q.aktiv} disabled={laeuft} onChange={(aktiv) => void tun(() => onAktiv(q, aktiv))} />
       {laeufeOffen && (
         <div className="qu-laeufe-feld">
-          <Laeufe id={q.id} />
+          <Laeufe id={q.id} art={q.art} />
         </div>
       )}
     </li>

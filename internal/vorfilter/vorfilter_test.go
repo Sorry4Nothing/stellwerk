@@ -106,3 +106,30 @@ func TestNeuRuftPruefen(t *testing.T) {
 		t.Fatalf("Neu: %q %q", e, g)
 	}
 }
+
+// Jeder Grund, den Pruefen nennt, gehört zu einer Art; der Einzeltext (Wort, Ort, Zahl) ändert sie nicht.
+func TestArt(t *testing.T) {
+	c := config.Vorfilter{KoTitel: []string{"Praktikum"}, MinPensum: 80, Regionen: []string{"Musterstadt"}, Stichworte: []string{"Support"}}
+	basis := model.Job{Titel: "ICT Support", Ort: "Musterstadt", PensumMax: 100, Text: "Text"}
+	fall := []struct {
+		art string
+		job func(*model.Job)
+	}{
+		{ArtAbgelaufen, func(j *model.Job) { j.Abgelaufen = true }},
+		{ArtTitel, func(j *model.Job) { j.Titel = "Praktikum Support" }},
+		{ArtPensum, func(j *model.Job) { j.PensumMax = 40 }},
+		{ArtOrt, func(j *model.Job) { j.Ort = "Fernstadt" }},
+		{ArtStichwort, func(j *model.Job) { j.Titel, j.Text = "Lager", "Pakete packen" }},
+	}
+	for _, f := range fall {
+		j := basis
+		f.job(&j)
+		erg, grund := Pruefen(c, j)
+		if erg != model.VorfilterAus || Art(grund) != f.art {
+			t.Errorf("%q: Art %q, erwartet %q", grund, Art(grund), f.art)
+		}
+	}
+	if Art("") != ArtAndere || Art("etwas Neues") != ArtAndere {
+		t.Error("Unbekanntes muss «andere» sein")
+	}
+}

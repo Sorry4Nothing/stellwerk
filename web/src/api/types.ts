@@ -83,7 +83,6 @@ export interface Bewerbung extends Job {
 
 export type QuellenArt = 'portal' | 'firma' | 'mail' | 'adzuna';
 
-/** Wie weit die Suche bei den Firmen im Umkreis ist, und der Stand der Quellen mit Schlüssel. */
 /** GET /bewertung: Stand der Bewertung mit dem lokalen Modell (ohne Adresse des Servers). */
 export interface BewertungStand {
   eingerichtet: boolean;
@@ -100,6 +99,17 @@ export interface BewertungStand {
   } | null;
 }
 
+/** GET /jobs/vorfilter: Stellen im Status «gefunden» nach dem Urteil des Vorfilters. */
+export type VorfilterArt = 'abgelaufen' | 'titel' | 'pensum' | 'ort' | 'stichwort' | 'andere';
+
+export interface VorfilterStand {
+  ok: number;
+  aus: number;
+  /** Aussortierte nach Art des Grundes, häufigste zuerst */
+  gruende: { art: VorfilterArt; anzahl: number }[];
+}
+
+/** Wie weit die Suche bei den Firmen im Umkreis ist, und der Stand der Quellen mit Schlüssel. */
 export interface FirmenFortschritt {
   firmen: {
     gesamt: number;

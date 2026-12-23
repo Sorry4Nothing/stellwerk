@@ -19,9 +19,32 @@ export interface ZeilenText {
   ton: 'ruhig' | 'warn';
 }
 
-/** Die zweite Zeile einer Quelle: was zuletzt war. Angehalten und Fehler gehen vor «Ausgeschaltet». */
+/** So steht es im Zustand einer Quelle, deren Schlüssel oder Zugang fehlt (Job-Mails, Adzuna). Kein Fehler. */
+const KEIN_SCHLUESSEL = 'Kein Schlüssel eingerichtet';
+
+export const nichtEingerichtet = (q: Pick<Quelle, 'zustand_grund'>) => q.zustand_grund.trim() === KEIN_SCHLUESSEL;
+
+/**
+ * Fehlertext einer Quelle. Bei Job-Mails nie der Rohtext: er kann den Postfach-Server nennen. Gezeigt wird nur,
+ * was schiefging, aus der festen Liste der Fehlerarten des Mail-Lesers.
+ */
+export function fehlerText(art: Quelle['art'], text: string): string {
+  const t = text.trim();
+  if (art !== 'mail') return t;
+  if (t.startsWith('Mail: Anmeldung abgelehnt')) return 'Das Postfach hat die Anmeldung abgelehnt. Prüfe Benutzer und App-Passwort';
+  if (t.startsWith('Mail: Verbindung fehlgeschlagen')) return 'Das Postfach ist nicht erreichbar';
+  if (t.startsWith('Mail: Anmeldung fehlgeschlagen')) return 'Die Anmeldung beim Postfach ist fehlgeschlagen';
+  if (t.startsWith('Mail: Ordner nicht lesbar')) return 'Der Ordner im Postfach ist nicht lesbar';
+  if (t === 'abgebrochen') return 'abgebrochen';
+  return t === '' ? '' : 'Das Postfach konnte nicht gelesen werden';
+}
+
+/** Die zweite Zeile einer Quelle: was zuletzt war. Fehlender Schlüssel ist ruhig; Angehalten und Fehler gehen vor «Ausgeschaltet». */
 export function zeilenText(q: Quelle, jetzt: Date): ZeilenText {
-  const grund = q.zustand_grund.trim();
+  if (nichtEingerichtet(q)) {
+    return { text: q.art === 'mail' ? 'Nicht eingerichtet: Stellwerk liest keine Job-Mails' : 'Nicht eingerichtet', ton: 'ruhig' };
+  }
+  const grund = fehlerText(q.art, q.zustand_grund);
   if (q.zustand === 'angehalten') {
     return { text: `Angehalten${grund ? `: ${grund}` : ''}. Stellwerk umgeht keine Sperren, warte besser eine Weile.`, ton: 'warn' };
   }
