@@ -180,6 +180,13 @@ paths:
       operationId: firmenFortschritt
       responses:
         "200": {description: Stand, content: {application/json: {schema: {$ref: "#/components/schemas/FirmenFortschritt"}}}}
+  /bewertung:
+    get:
+      summary: Stand der Bewertung mit dem lokalen Modell (eingerichtet, offen, letzter Lauf mit Modell und Fehler)
+      description: Die Adresse des Modell-Servers steht nie in der Antwort.
+      operationId: bewertungLesen
+      responses:
+        "200": {description: Stand, content: {application/json: {schema: {$ref: "#/components/schemas/Bewertung"}}}}
   /profile:
     get:
       summary: Suchprofil (Markdown)
@@ -338,7 +345,9 @@ components:
         vorfilter_grund: {type: string}
         match: {type: integer, nullable: true, minimum: 0, maximum: 100, description: "null = noch nicht bewertet"}
         passt: {type: string}
-        fehlt: {type: string}
+        fehlt: {type: string, description: "Bei fehlendem Inserat-Text steht hier «Inserat-Text fehlt», dann gibt es keinen Match"}
+        bewertet_von: {type: string, description: "Modell, das den Match gesetzt hat; «extern» = über die API; leer = unbekannt"}
+        bewertet_am: {type: string, format: date-time, nullable: true}
         status: {$ref: "#/components/schemas/Status"}
         notizen: {type: string}
         beworben_am: {type: string, format: date-time, nullable: true}
@@ -410,6 +419,23 @@ components:
               eingerichtet: {type: boolean, description: Schlüssel gesetzt, die Quelle läuft}
               letzter_lauf: {type: string, format: date-time, nullable: true}
               letzte_anzahl: {type: integer}
+    Bewertung:
+      type: object
+      properties:
+        eingerichtet: {type: boolean, description: "Adresse und Modelle gesetzt, die Bewertung läuft"}
+        laeuft: {type: boolean}
+        offen: {type: integer, description: "Stellen mit Vorfilter ok, Text und ohne Match: warten auf das Modell"}
+        ohne_text: {type: integer, description: "Stellen, denen der Inserat-Text fehlt: werden nicht bewertet"}
+        letzter_lauf:
+          nullable: true
+          type: object
+          properties:
+            start: {type: string, format: date-time}
+            ende: {type: string, format: date-time, nullable: true}
+            modell: {type: string, description: "Zuletzt benutztes Modell, leer = keines geladen"}
+            geprueft: {type: integer}
+            bewertet: {type: integer}
+            fehler: {type: string, description: "Kurzer Satz, leer = ohne Fehler"}
     Quelle:
       type: object
       properties:

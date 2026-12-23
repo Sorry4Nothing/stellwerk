@@ -41,6 +41,9 @@ export interface Job {
   match: number | null;
   passt: string;
   fehlt: string;
+  /** Modell, das den Match gesetzt hat; «extern» = über die API; leer = unbekannt. */
+  bewertet_von?: string;
+  bewertet_am?: string | null;
   status: Status;
   notizen: string;
   beworben_am: string | null;
@@ -81,6 +84,22 @@ export interface Bewerbung extends Job {
 export type QuellenArt = 'portal' | 'firma' | 'mail' | 'adzuna';
 
 /** Wie weit die Suche bei den Firmen im Umkreis ist, und der Stand der Quellen mit Schlüssel. */
+/** GET /bewertung: Stand der Bewertung mit dem lokalen Modell (ohne Adresse des Servers). */
+export interface BewertungStand {
+  eingerichtet: boolean;
+  laeuft: boolean;
+  offen: number;
+  ohne_text: number;
+  letzter_lauf: {
+    start: string;
+    ende: string | null;
+    modell: string;
+    geprueft: number;
+    bewertet: number;
+    fehler: string;
+  } | null;
+}
+
 export interface FirmenFortschritt {
   firmen: {
     gesamt: number;

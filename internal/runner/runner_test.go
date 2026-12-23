@@ -224,6 +224,31 @@ func TestTeillaufLaesstStellenNichtAblaufen(t *testing.T) {
 	}
 }
 
+func TestNachlaufLaeuftNachJedemDurchgang(t *testing.T) {
+	a := &fakeAdapter{stellen: []model.NeueStelle{stelle("Support")}}
+	r, q := neuerRunner(t, a)
+	var gesehen atomic.Int32
+	r.Nachlauf = func(ctx context.Context) {
+		// Die neuen Stellen sind schon gespeichert, wenn der Nachlauf startet.
+		if jobs, _ := r.Store.Jobs(ctx, store.JobFilter{}); len(jobs) == 1 {
+			gesehen.Add(1)
+		}
+	}
+	r.durchgang(context.Background(), 0)
+	r.durchgang(context.Background(), q.ID) // auch ein Lauf für eine einzelne Quelle
+	if n := gesehen.Load(); n != 2 {
+		t.Fatalf("Nachlauf %d-mal mit gespeicherter Stelle, erwartet 2", n)
+	}
+
+	// Nach dem Ende des Programms (ctx abgebrochen) startet kein Nachlauf mehr.
+	ctx, ab := context.WithCancel(context.Background())
+	ab()
+	r.durchgang(ctx, 0)
+	if n := gesehen.Load(); n != 2 {
+		t.Fatalf("Nachlauf nach Abbruch: %d", n)
+	}
+}
+
 // artAdapter trägt seinen Aufruf in eine gemeinsame Liste ein.
 type artAdapter struct {
 	art     string

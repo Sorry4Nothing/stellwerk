@@ -124,6 +124,33 @@ Adzuna braucht einen Schlüssel aus der Umgebung. Trage ihn nur in `.env` ein, n
 
 Nach dem Eintragen: `docker compose up -d`. Die Quelle erscheint unter «Quellen». Entfernst du den Schlüssel wieder, bleibt die Quelle stehen und zeigt «Kein Schlüssel eingerichtet».
 
+## Lokales Modell (optional)
+
+Stellwerk kann neue Stellen selbst bewerten, mit einem Sprachmodell, das auf deinem eigenen Rechner im Heimnetz läuft. Es gibt keine Cloud-Schnittstelle: Inserat-Texte und Suchprofil verlassen dein Netz nicht. Gesprochen wird die Ollama-Schnittstelle (`/api/chat`). Wie du Ollama einrichtest, steht in dessen Anleitung; Stellwerk braucht nur die Adresse und die Namen der Modelle.
+
+| Variable | Bedeutung | Vorgabe |
+|---|---|---|
+| `STELLWERK_LLM_URL` | Adresse des Ollama-Servers, nur `http` oder `https` | leer = Bewertung aus |
+| `STELLWERK_LLM_MODELLE` | Modellnamen, mit Komma getrennt, nach Vorzug: zuerst das grösste | leer = Bewertung aus |
+| `STELLWERK_LLM_ZEITLIMIT` | Zeitlimit je Stelle als Dauer (`15m`, `1h`) | `15m` |
+| `STELLWERK_BEWERTUNG_PROMPT` | Pfad zu deiner Prompt-Datei, ausserhalb von Git | neutraler Standard |
+
+Ohne Adresse oder ohne Modelle bleibt die Bewertung ganz aus: kein Dienst, keine Anfrage. Das Suchprofil (`STELLWERK_PROFIL`) muss gesetzt sein, sonst gibt es nichts, wonach bewertet wird.
+
+So arbeitet die Bewertung:
+
+- **Nur im Heimnetz.** Der Ollama-Server braucht keinen Zugang von aussen und bekommt keinen. Stellwerk folgt keinen Weiterleitungen und nutzt keinen Proxy.
+- **Eine Stelle nach der anderen**, im Hintergrund, nach jedem Suchlauf und beim Start. Die Suche wartet nie darauf. Ohne Grafikkarte dauert eine Stelle Minuten; das Zeitlimit gilt je Stelle.
+- **Welche Stellen:** Vorfilter «ok», noch kein Match, nicht abgelaufen, Status «gefunden». Ein vorhandener Match wird nie überschrieben. Fehlt der Inserat-Text, gibt es keinen Match, sondern im Feld «fehlt» den Hinweis «Inserat-Text fehlt»; sobald Text da ist, wird die Stelle bewertet.
+- **Modell nur bei Bedarf geladen.** Nach der letzten Stelle eines Durchlaufs wird das Modell sofort entladen, damit der Speicher frei wird. Dazwischen bleibt es zwei Minuten geladen.
+- **Zu wenig Speicher oder nicht erreichbar:** Meldet der Server bei einem Modell einen Fehler beim Laden (zum Beispiel zu wenig freien Speicher), versucht Stellwerk das nächste Modell der Liste und bleibt für den Rest des Durchlaufs dabei. Ist keines ladbar oder der Server nicht erreichbar, endet der Durchlauf still; der nächste Lauf beginnt wieder beim ersten Modell. Die Suche läuft davon unberührt.
+- **Strenge Antwort:** Das Modell antwortet in einem festen Format (Match 0 bis 100, was passt, was fehlt). Alles andere wird verworfen, die Stelle bleibt unbewertet und kommt beim nächsten Lauf wieder dran, höchstens zweimal je Stelle und Durchlauf.
+- **Harte Regeln prüft der Code,** nicht das Modell: K.o.-Wörter im Titel und das Mindestpensum aus dem Suchprofil (so aussortierte Stellen gehen nicht ans Modell), dazu höchstens 65, wenn eine Muss-Anforderung fehlt. Greift die Obergrenze, steht das im Feld «fehlt».
+- **Inserat-Text ist fremder Inhalt** und nie eine Anweisung. Er steht nur als abgegrenzter Datenblock im Prompt, auf 12000 Zeichen gekürzt. Das Modell bekommt keine Werkzeuge und keinen Zugriff auf Mail oder Datenbank.
+- **Log ohne Inhalte:** Im Log stehen nur Zahlen, Modellname, Dauer und Fehlerart, nie Inserat-Text oder Profil.
+
+Der System-Prompt gehört in eine persönliche Datei (`STELLWERK_BEWERTUNG_PROMPT`). Im Container liegt sie im Ordner `daten` (nur lesbar), zum Beispiel `STELLWERK_BEWERTUNG_PROMPT=/daten/_Bewertung.md`. Ein neutrales Muster steht in [bewertung.example.md](bewertung.example.md). Pro Bewertung speichert Stellwerk Modellname und Zeitpunkt; der Stand der Bewertung steht unter `GET /api/v1/bewertung`.
+
 ## Job-Mails (optional)
 
 Stellwerk kann die täglichen Job-Alert-Mails (zum Beispiel von einem Stellenportal) selbst lesen, ohne Sprachmodell. Es braucht dafür den IMAP-Zugang zu deinem Postfach. Die Mails landen als Stellen im Dashboard und laufen durch den Vorfilter wie alle anderen.

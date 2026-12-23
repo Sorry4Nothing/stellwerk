@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
+	"time"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -31,6 +33,12 @@ type Config struct {
 	AdzunaKey      string // Adzuna-API: Schlüssel, nur aus der Umgebung, nie loggen
 	Mail           Mail   // Postfach für die Job-Mails (#87), nur aus der Umgebung
 	Datei          Datei  // Inhalt der config.yaml
+
+	// Lokales Modell für die Bewertung (Ollama im Heimnetz), optional. Ohne Adresse oder ohne Modelle bleibt die Bewertung aus.
+	LLMURL          string        // STELLWERK_LLM_URL, nur http oder https
+	LLMModelle      []string      // STELLWERK_LLM_MODELLE, nach Vorzug: das grösste zuerst, bei zu wenig Speicher kommt das nächste
+	LLMZeitlimit    time.Duration // STELLWERK_LLM_ZEITLIMIT je Stelle, Vorgabe 15m
+	BewertungPrompt string        // STELLWERK_BEWERTUNG_PROMPT: persönliche Prompt-Datei, leer = neutraler Standard
 }
 
 // Datei ist der Inhalt von config.yaml: nichts Geheimes, darf ins Repo (als Beispiel).
@@ -77,6 +85,21 @@ func Laden(env func(string) string) (Config, error) {
 		OverpassURL:    env("STELLWERK_OVERPASS_URL"),
 		AdzunaID:       env("ADZUNA_APP_ID"),
 		AdzunaKey:      env("ADZUNA_APP_KEY"),
+	}
+	c.LLMURL = env("STELLWERK_LLM_URL")
+	c.BewertungPrompt = env("STELLWERK_BEWERTUNG_PROMPT")
+	for _, m := range strings.Split(env("STELLWERK_LLM_MODELLE"), ",") {
+		if m = strings.TrimSpace(m); m != "" {
+			c.LLMModelle = append(c.LLMModelle, m)
+		}
+	}
+	c.LLMZeitlimit = 15 * time.Minute
+	if z := env("STELLWERK_LLM_ZEITLIMIT"); z != "" {
+		d, err := time.ParseDuration(z)
+		if err != nil || d <= 0 {
+			return c, fmt.Errorf("STELLWERK_LLM_ZEITLIMIT %q ungültig, erwartet eine Dauer wie 15m", z)
+		}
+		c.LLMZeitlimit = d
 	}
 	c.Mail = mailLaden(env)
 	if c.APIAdresse != "" {
