@@ -43,6 +43,8 @@ func (s Status) Gueltig() bool {
 const (
 	VorfilterOK  = "ok"
 	VorfilterAus = "aus"
+	// VorfilterVorbehalt: nicht ausgeschlossen, aber mit einem Haken (IT-Titel ohne Stichwort, Pensum zu tief).
+	VorfilterVorbehalt = "vorbehalt"
 )
 
 // Job ist eine Stelle. Ein Job kann mehrere Fundorte haben.
@@ -61,7 +63,7 @@ type Job struct {
 	ErstmalsGesehen time.Time  `json:"erstmals_gesehen"`
 	ZuletztGesehen  time.Time  `json:"zuletzt_gesehen"`
 	Abgelaufen      bool       `json:"abgelaufen"`
-	Vorfilter       string     `json:"vorfilter"` // "", "ok" oder "aus"
+	Vorfilter       string     `json:"vorfilter"` // "", "ok", "vorbehalt" oder "aus"
 	VorfilterGrund  string     `json:"vorfilter_grund"`
 	Match           *int       `json:"match"` // nil = «noch nicht bewertet», nie eine erfundene Zahl
 	Passt           string     `json:"passt"`

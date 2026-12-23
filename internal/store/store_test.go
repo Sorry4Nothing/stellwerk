@@ -120,6 +120,16 @@ func TestMatchVorfilterUndFilter(t *testing.T) {
 	if len(liste) != 1 || liste[0].ID != c.ID || liste[0].VorfilterGrund == "" {
 		t.Fatalf("Vorfilter aus: %+v", liste)
 	}
+	if err := s.VorfilterSetzen(ctx, a.ID, model.VorfilterVorbehalt, "IT, aber kein Stichwort"); err != nil {
+		t.Fatal(err)
+	}
+	liste, _ = s.Jobs(ctx, JobFilter{Vorfilter: model.VorfilterVorbehalt})
+	if len(liste) != 1 || liste[0].ID != a.ID || liste[0].VorfilterGrund == "" {
+		t.Fatalf("Vorfilter vorbehalt: %+v", liste)
+	}
+	if err := s.VorfilterSetzen(ctx, a.ID, "vielleicht", ""); err == nil {
+		t.Fatal("unbekanntes Ergebnis müsste scheitern")
+	}
 	liste, _ = s.Jobs(ctx, JobFilter{Suche: "100%"}) // Sonderzeichen dürfen kein Muster sein
 	if len(liste) != 0 {
 		t.Fatalf("«100%%» darf nichts treffen: %+v", liste)
@@ -375,5 +385,35 @@ func TestJobAendernTextFolgtDerRangfolge(t *testing.T) {
 	}
 	if err := s.JobAendern(ctx, 9999, JobAenderung{Text: &fremd}); !errors.Is(err, ErrNichtGefunden) {
 		t.Fatalf("unbekannte Stelle: %v", err)
+	}
+}
+
+// Bei gleichem Match steht «vorbehalt» hinter «ok»; ein höherer Match geht vor.
+func TestSortierungMatchVorbehaltHinterOk(t *testing.T) {
+	ctx := context.Background()
+	s := neuerStore(t)
+	titel := []string{"Vorbehalt 80", "Ok 80", "Vorbehalt 90"}
+	ergebnis := []string{model.VorfilterVorbehalt, model.VorfilterOK, model.VorfilterVorbehalt}
+	match := []int{80, 80, 90}
+	for i, ti := range titel {
+		n := beispiel()
+		n.Titel, n.URL = ti, "https://muster.example/"+ti
+		j, _, err := s.StelleSpeichern(ctx, n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.VorfilterSetzen(ctx, j.ID, ergebnis[i], ""); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.MatchSetzen(ctx, j.ID, match[i], "", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	liste, err := s.Jobs(ctx, JobFilter{Sortierung: "match"})
+	if err != nil || len(liste) != 3 {
+		t.Fatalf("%v %+v", err, liste)
+	}
+	if liste[0].Titel != "Vorbehalt 90" || liste[1].Titel != "Ok 80" || liste[2].Titel != "Vorbehalt 80" {
+		t.Fatalf("Reihenfolge: %s, %s, %s", liste[0].Titel, liste[1].Titel, liste[2].Titel)
 	}
 }

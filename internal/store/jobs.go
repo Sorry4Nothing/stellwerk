@@ -180,7 +180,7 @@ type JobFilter struct {
 	Status     []model.Status
 	Suche      string // Teilwort in Titel, Firma, Ort oder Text
 	MinMatch   *int
-	Vorfilter  string // "", "ok" oder "aus"
+	Vorfilter  string // "", "ok", "vorbehalt" oder "aus"
 	NurOffen   bool   // nicht abgelaufen
 	MitDossier bool   // mindestens ein Dossier-Text abgelegt
 	Sortierung string // "match", "neu" (Standard), "titel"
@@ -225,7 +225,7 @@ func (s *Store) Jobs(ctx context.Context, f JobFilter) ([]model.Job, error) {
 	order := "erstmals_gesehen DESC, id DESC"
 	switch f.Sortierung {
 	case "match":
-		order = "match IS NULL, match DESC, erstmals_gesehen DESC"
+		order = "match IS NULL, match DESC, (vorfilter = 'vorbehalt'), erstmals_gesehen DESC" // bei gleichem Match steht «vorbehalt» hinter «ok»
 	case "titel":
 		order = "titel COLLATE NOCASE ASC"
 	}
@@ -402,7 +402,7 @@ func (s *Store) GefundeneStellen(ctx context.Context) ([]model.Job, error) {
 
 // VorfilterSetzen speichert das Ergebnis des Vorfilters samt Grund.
 func (s *Store) VorfilterSetzen(ctx context.Context, id int64, ergebnis, grund string) error {
-	if ergebnis != model.VorfilterOK && ergebnis != model.VorfilterAus {
+	if ergebnis != model.VorfilterOK && ergebnis != model.VorfilterVorbehalt && ergebnis != model.VorfilterAus {
 		return fmt.Errorf("unbekanntes Vorfilter-Ergebnis %q", ergebnis)
 	}
 	res, err := s.db.ExecContext(ctx, `UPDATE job SET vorfilter = ?, vorfilter_grund = ? WHERE id = ?`, ergebnis, grund, id)

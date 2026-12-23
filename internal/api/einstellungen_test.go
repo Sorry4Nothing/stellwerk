@@ -262,6 +262,9 @@ type karteAntw struct {
 		Lat       *float64 `json:"lat"`
 		DistanzKm *float64 `json:"distanz_km"`
 		Stichwort bool     `json:"stichwort"`
+
+		Vorfilter      string `json:"vorfilter"`
+		VorfilterGrund string `json:"vorfilter_grund"`
 	} `json:"treffer"`
 }
 
@@ -325,6 +328,26 @@ func TestKarteMitOrtenUndStichwoertern(t *testing.T) {
 	}
 	if n := o.anfragen.Load(); n != 4 {
 		t.Fatalf("%d Anfragen", n)
+	}
+}
+
+func TestKarteZeigtVorbehaltMitGrund(t *testing.T) {
+	u, _, g := umgebungMitOrten(t)
+	u.anfrage("PATCH", "/api/v1/settings", `{"adresse":"Beispielweg 1, Beispieldorf"}`)
+	it := stelleMit(t, u, "Cloud Solution Engineer", "Musterstadt", "Wir bauen Plattformen.", -1) // IT-Titel, kein Stichwort im Text
+	ok := stelleMit(t, u, "ICT Support", "Musterstadt", "Betreuung der Arbeitsplätze.", -1)
+	u.anfrage("GET", "/api/v1/map", "")
+	g.Warten()
+	k := lies[karteAntw](t, u.anfrage("GET", "/api/v1/map", ""))
+	nach := map[int64]int{}
+	for i, tr := range k.Treffer {
+		nach[tr.ID] = i
+	}
+	if t1 := k.Treffer[nach[it]]; t1.Vorfilter != model.VorfilterVorbehalt || t1.VorfilterGrund != "IT, aber kein Stichwort" {
+		t.Errorf("IT ohne Stichwort: %+v", t1)
+	}
+	if t2 := k.Treffer[nach[ok]]; t2.Vorfilter != model.VorfilterOK || t2.VorfilterGrund != "" || !t2.Stichwort {
+		t.Errorf("mit Stichwort: %+v", t2)
 	}
 }
 
