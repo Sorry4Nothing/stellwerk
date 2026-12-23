@@ -162,6 +162,7 @@ type Merkmale struct {
 	Stadt   string          // Ort ohne Postleitzahl und Kanton
 	Kanton  string          // "" = unbekannt
 	Woerter map[string]bool // Titel ohne Geschlecht, Pensum und Füllwörter
+	Folge   []string        // dieselben Wörter in der Reihenfolge des Titels (mit Wiederholungen)
 }
 
 // NeueMerkmale bereinigt Firma, Titel und Ort.
@@ -171,6 +172,7 @@ func NeueMerkmale(firma, titel, ort string) Merkmale {
 	for _, t := range strings.Fields(normal(titel)) {
 		if !titelFuellwoerter[t] {
 			m.Woerter[t] = true
+			m.Folge = append(m.Folge, t)
 		}
 	}
 	return m
