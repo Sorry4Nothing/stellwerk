@@ -67,6 +67,7 @@ function hinweis(b: Bewerbung, jetzt: Date): Hinweis {
 
 function verlaufText(v: Verlauf): string {
   if (!v.von) return v.notiz || 'Stelle gefunden';
+  if (v.von === v.nach) return `Neu bewertet: ${v.notiz}`; // Neubewertung vor der Bewerbung, kein Statuswechsel
   const name = STATUS_NAMEN[v.nach as Status] ?? v.nach;
   return v.notiz ? `${name}: ${v.notiz}` : name;
 }

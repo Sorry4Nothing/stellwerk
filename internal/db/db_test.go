@@ -105,3 +105,32 @@ func TestMigration006BehaeltDatenUndErlaubtNeueArten(t *testing.T) {
 		t.Fatalf("ON DELETE CASCADE fehlt: %d Läufe", laeufe)
 	}
 }
+
+// Die Migration 014 fügt nur Spalten an: eine bestehende Bewertung bleibt und hat danach keinen Fingerabdruck.
+func TestMigration014BehaeltBewertungOhneFingerabdruck(t *testing.T) {
+	ctx := context.Background()
+	d, err := sql.Open("sqlite", "file:"+filepath.Join(t.TempDir(), "alt.db")+"?_pragma=foreign_keys(1)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	d.SetMaxOpenConns(1)
+	if err := migrierenBis(ctx, d, "012_text_versuch.sql"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Exec(`INSERT INTO job (id, dedupe_key, titel, erstmals_gesehen, zuletzt_gesehen, match, passt)
+		VALUES (3, 'k', 'Entwickler', 'x', 'x', 65, 'passt')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrieren(ctx, d); err != nil {
+		t.Fatal(err)
+	}
+	var match int
+	var hash, teile sql.NullString
+	if err := d.QueryRow(`SELECT match, bewertung_hash, bewertung_teile FROM job WHERE id = 3`).Scan(&match, &hash, &teile); err != nil {
+		t.Fatal(err)
+	}
+	if match != 65 || hash.Valid || teile.Valid {
+		t.Fatalf("match=%d hash=%v teile=%v", match, hash, teile)
+	}
+}

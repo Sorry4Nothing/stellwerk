@@ -3,6 +3,7 @@ package bewertung
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -90,6 +91,7 @@ func antwortBody(inhalt string) string {
 
 type umgebung struct {
 	t    *testing.T
+	db   *sql.DB
 	st   *store.Store
 	fake *fakeOllama
 	srv  *httptest.Server
@@ -113,7 +115,7 @@ func neu(t *testing.T, modelle ...string) *umgebung {
 	if err := os.WriteFile(profil, []byte(musterProfil), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	u := &umgebung{t: t, st: store.New(dbd), fake: &fakeOllama{}, log: &bytes.Buffer{}}
+	u := &umgebung{t: t, db: dbd, st: store.New(dbd), fake: &fakeOllama{}, log: &bytes.Buffer{}}
 	u.srv = httptest.NewServer(u.fake)
 	t.Cleanup(u.srv.Close)
 	c, err := NeuClient(u.srv.URL, modelle, 5*time.Second)
@@ -613,7 +615,7 @@ func TestDatenblockUndKuerzen(t *testing.T) {
 		t.Fatalf("Kürzen nach Zeichen: %q", got)
 	}
 	lang := strings.Repeat("ü", maxInserat+500)
-	n := nutzerText("Profil", model.Job{Titel: "T", Text: lang})
+	n := neueEingabe("Profil", "", "System", model.Job{Titel: "T", Text: lang}).nutzerText()
 	if strings.Count(n, "ü") != maxInserat {
 		t.Fatalf("Inserat-Text nicht auf %d Zeichen begrenzt: %d", maxInserat, strings.Count(n, "ü"))
 	}

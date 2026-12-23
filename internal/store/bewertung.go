@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -64,20 +65,147 @@ func (s *Store) TextFehltMarkieren(ctx context.Context) (int, error) {
 	return int(n), nil
 }
 
-// BewertungSetzen trägt das Ergebnis des lokalen Modells ein. Eine vorhandene Bewertung
-// bleibt: auch bei einem Wettlauf mit einer Bewertung von Hand schreibt nur, wer als Erster kommt.
-// gesetzt ist false, wenn die Stelle schon einen Match hatte.
-func (s *Store) BewertungSetzen(ctx context.Context, id int64, match int, passt, fehlt, modell string) (gesetzt bool, err error) {
-	if match < 0 || match > 100 {
-		return false, errors.New("match muss zwischen 0 und 100 liegen")
+// Fingerabdruck hält fest, woraus eine Bewertung entstand: je ein Hash für Suchprofil, Fähigkeiten,
+// Bewertungs-Prompt und Inserat, dazu der Hash über alle vier. Leer (Gesamt == "") heisst: ohne
+// Fingerabdruck bewertet. Berechnet wird er im Paket bewertung, der Store legt ihn nur ab.
+type Fingerabdruck struct {
+	Gesamt       string `json:"-"`
+	Profil       string `json:"profil"`
+	Faehigkeiten string `json:"faehigkeiten"`
+	Prompt       string `json:"prompt"`
+	Inserat      string `json:"inserat"`
+}
+
+// spalten gibt den Fingerabdruck für die Datenbank zurück: Gesamt-Hash und Teile als JSON, beides NULL ohne Fingerabdruck.
+func (f Fingerabdruck) spalten() (hash, teile any) {
+	if f.Gesamt == "" {
+		return nil, nil
 	}
-	res, err := s.db.ExecContext(ctx, `UPDATE job SET match = ?, passt = ?, fehlt = ?, bewertet_von = ?, bewertet_am = ?
-		WHERE id = ? AND match IS NULL`, match, passt, fehlt, modell, zeitText(s.jetzt()), id)
+	b, _ := json.Marshal(f)
+	return f.Gesamt, string(b)
+}
+
+// BewertungErgebnis ist eine gültige Antwort des lokalen Modells samt Fingerabdruck.
+type BewertungErgebnis struct {
+	Match         int
+	Passt, Fehlt  string
+	Modell        string
+	Fingerabdruck Fingerabdruck
+}
+
+func (e BewertungErgebnis) pruefen() error {
+	if e.Match < 0 || e.Match > 100 {
+		return errors.New("match muss zwischen 0 und 100 liegen")
+	}
+	return nil
+}
+
+// NeuKandidat ist eine Stelle, die schon einen Match hat und neu bewertet werden könnte.
+type NeuKandidat struct {
+	Job model.Job
+	Alt Fingerabdruck // leer, wenn die Bewertung keinen hat
+}
+
+// zeileMitFingerabdruck hängt die zwei Spalten des Fingerabdrucks an das Lesen einer Stelle an.
+type zeileMitFingerabdruck struct {
+	s           scanner
+	hash, teile sql.NullString
+}
+
+func (z *zeileMitFingerabdruck) Scan(dest ...any) error {
+	return z.s.Scan(append(dest, &z.hash, &z.teile)...)
+}
+
+// BewertungNeuKandidaten liefert Stellen mit Match, die neu bewertet werden dürfen: Status «gefunden» oder
+// «dossier_bereit», Vorfilter «ok», nicht abgelaufen, mit Text. Ab «beworben» bleibt der Match stehen.
+// Stellen ohne Fingerabdruck kommen nur mit alteNeu. Älteste Bewertung zuerst. Ob sich die Eingaben
+// geändert haben, entscheidet brauchtNeu; behalten werden höchstens limit Stellen (limit < 0: alle).
+func (s *Store) BewertungNeuKandidaten(ctx context.Context, alteNeu bool, limit int, brauchtNeu func(NeuKandidat) bool) ([]NeuKandidat, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+jobSpalten+`, bewertung_hash, bewertung_teile FROM job
+		WHERE vorfilter = 'ok' AND abgelaufen = 0 AND status IN ('gefunden', 'dossier_bereit')
+		AND match IS NOT NULL AND NOT `+ohneText+` AND (bewertung_hash IS NOT NULL OR ?)
+		ORDER BY COALESCE(bewertet_am, ''), id`, boolInt(alteNeu))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []NeuKandidat
+	for (limit < 0 || len(out) < limit) && rows.Next() {
+		z := &zeileMitFingerabdruck{s: rows}
+		j, err := scanJob(z)
+		if err != nil {
+			return nil, err
+		}
+		k := NeuKandidat{Job: j}
+		if z.hash.Valid {
+			k.Alt = Fingerabdruck{Gesamt: z.hash.String}
+			// Ein unlesbares JSON lässt die Teile leer: die Stelle gilt als geändert, der Grund fällt allgemein aus.
+			_ = json.Unmarshal([]byte(z.teile.String), &k.Alt)
+		}
+		if brauchtNeu(k) {
+			out = append(out, k)
+		}
+	}
+	return out, rows.Err()
+}
+
+// BewertungSetzen trägt das Ergebnis des lokalen Modells für eine Stelle ohne Match ein. Auch bei einem
+// Wettlauf mit einer Bewertung von Hand schreibt nur, wer als Erster kommt.
+// gesetzt ist false, wenn die Stelle schon einen Match hatte.
+func (s *Store) BewertungSetzen(ctx context.Context, id int64, e BewertungErgebnis) (gesetzt bool, err error) {
+	if err := e.pruefen(); err != nil {
+		return false, err
+	}
+	hash, teile := e.Fingerabdruck.spalten()
+	res, err := s.db.ExecContext(ctx, `UPDATE job SET match = ?, passt = ?, fehlt = ?, bewertet_von = ?, bewertet_am = ?,
+		bewertung_hash = ?, bewertung_teile = ? WHERE id = ? AND match IS NULL`,
+		e.Match, e.Passt, e.Fehlt, e.Modell, zeitText(s.jetzt()), hash, teile, id)
 	if err != nil {
 		return false, err
 	}
 	n, _ := res.RowsAffected()
 	return n > 0, nil
+}
+
+// BewertungErsetzen ersetzt eine vorhandene Bewertung durch eine neue gültige: alle Felder und der
+// Verlaufseintrag «Match 65 → 78, Grund» in einer Transaktion. Hat sich seit dem Auswählen etwas
+// geändert (Status ab «beworben», Hash, Zeitpunkt oder Match, etwa durch eine Bewertung von Hand),
+// schreibt nichts und gesetzt ist false. match_bei_bewerbung bleibt unberührt.
+func (s *Store) BewertungErsetzen(ctx context.Context, alt NeuKandidat, e BewertungErgebnis, grund string) (gesetzt bool, err error) {
+	if err := e.pruefen(); err != nil {
+		return false, err
+	}
+	if alt.Job.Match == nil {
+		return false, errors.New("Stelle hat keinen Match, BewertungSetzen nehmen")
+	}
+	altHash, _ := alt.Alt.spalten()
+	hash, teile := e.Fingerabdruck.spalten()
+	jetzt := zeitText(s.jetzt())
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `UPDATE job SET match = ?, passt = ?, fehlt = ?, bewertet_von = ?, bewertet_am = ?,
+		bewertung_hash = ?, bewertung_teile = ?
+		WHERE id = ? AND status IN ('gefunden', 'dossier_bereit') AND match IS ? AND bewertung_hash IS ? AND bewertet_am IS ?`,
+		e.Match, e.Passt, e.Fehlt, e.Modell, jetzt, hash, teile,
+		alt.Job.ID, *alt.Job.Match, altHash, nullZeit(alt.Job.BewertetAm))
+	if err != nil {
+		return false, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return false, nil
+	}
+	// Kein Statuswechsel: von und nach sind gleich. Die Statistik zählt nur Einträge mit Ziel «beworben»
+	// und später, die Neubewertung betrifft nur Stellen davor.
+	notiz := fmt.Sprintf("Match %d → %d, %s", *alt.Job.Match, e.Match, grund)
+	if _, err := tx.ExecContext(ctx, `INSERT INTO status_verlauf (job_id, von, nach, zeit, notiz)
+		SELECT id, status, status, ?, ? FROM job WHERE id = ?`, jetzt, notiz, alt.Job.ID); err != nil {
+		return false, err
+	}
+	return true, tx.Commit()
 }
 
 // BewertungLaufSpeichern hält einen Durchlauf fest und behält nur die letzten 50.

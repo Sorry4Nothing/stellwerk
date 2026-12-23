@@ -39,6 +39,7 @@ type Config struct {
 	LLMModelle      []string      // STELLWERK_LLM_MODELLE, nach Vorzug: das grösste zuerst, bei zu wenig Speicher kommt das nächste
 	LLMZeitlimit    time.Duration // STELLWERK_LLM_ZEITLIMIT je Stelle, Vorgabe 15m
 	BewertungPrompt string        // STELLWERK_BEWERTUNG_PROMPT: persönliche Prompt-Datei, leer = neutraler Standard
+	LLMAlteNeu      bool          // STELLWERK_LLM_ALTE_NEU=ja: Bewertungen ohne Fingerabdruck einmal neu bewerten, Vorgabe aus
 }
 
 // Datei ist der Inhalt von config.yaml: nichts Geheimes, darf ins Repo (als Beispiel).
@@ -88,6 +89,7 @@ func Laden(env func(string) string) (Config, error) {
 	}
 	c.LLMURL = env("STELLWERK_LLM_URL")
 	c.BewertungPrompt = env("STELLWERK_BEWERTUNG_PROMPT")
+	c.LLMAlteNeu = strings.EqualFold(strings.TrimSpace(env("STELLWERK_LLM_ALTE_NEU")), "ja")
 	for _, m := range strings.Split(env("STELLWERK_LLM_MODELLE"), ",") {
 		if m = strings.TrimSpace(m); m != "" {
 			c.LLMModelle = append(c.LLMModelle, m)

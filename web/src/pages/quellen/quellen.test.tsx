@@ -40,6 +40,7 @@ const BEWERTUNG: BewertungStand = {
   laeuft: false,
   offen: 7,
   ohne_text: 3,
+  neu_bewerten: 0,
   letzter_lauf: { start: lokal(6, 10), ende: lokal(6, 12), modell: 'modell-klein', geprueft: 9, bewertet: 8, fehler: '' },
 };
 
@@ -359,6 +360,23 @@ describe('Quellen: Bewertung', () => {
     expect(within(b).getByText(/Mit «modell-klein»: 8 von 9 Stellen bewertet\./)).toBeInTheDocument();
     expect(within(b).getByText('Stellen ohne Inserat-Text werden nicht bewertet.')).toBeInTheDocument();
     expect(within(b).queryByText(/Fehler/)).not.toBeInTheDocument();
+  });
+
+  it('vorgemerkte Neubewertungen: nur wenn es welche gibt, ein ruhiger Satz', async () => {
+    bewertung = { ...BEWERTUNG, neu_bewerten: 5 };
+    zeige();
+    const b = await block();
+    expect(within(b).getByText(/5 Stellen werden neu bewertet, weil sich Profil, Fähigkeiten, Prompt oder Text geändert haben\./)).toBeInTheDocument();
+  });
+
+  it('eine vorgemerkte Neubewertung im Singular, bei 0 kein Satz', async () => {
+    bewertung = { ...BEWERTUNG, neu_bewerten: 1 };
+    const { unmount } = zeige();
+    expect(within(await block()).getByText(/1 Stelle wird neu bewertet/)).toBeInTheDocument();
+    unmount();
+    bewertung = { ...BEWERTUNG, neu_bewerten: 0 };
+    zeige();
+    expect(within(await block()).queryByText(/neu bewertet/)).not.toBeInTheDocument();
   });
 
   it('läuft gerade', async () => {

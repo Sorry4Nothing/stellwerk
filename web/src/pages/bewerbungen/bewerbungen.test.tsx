@@ -32,6 +32,7 @@ function api(opt: { patchFehler?: { status: number; fehler: string } } = {}) {
       ...b,
       verlauf: [
         { id: 1, job_id: b.id, von: '', nach: 'gefunden', zeit: '2026-12-03T12:00:00Z', notiz: 'Stelle gefunden' },
+        { id: 3, job_id: b.id, von: 'gefunden', nach: 'gefunden', zeit: '2026-12-05T12:00:00Z', notiz: 'Match 65 → 78, Profil geändert' },
         { id: 2, job_id: b.id, von: 'gefunden', nach: 'beworben', zeit: '2026-12-10T12:00:00Z', notiz: 'Portal' },
       ],
       dossiers: [],
@@ -237,6 +238,7 @@ describe('Seitenpanel', () => {
     expect(within(panel).getByText('Seit 12 Tagen keine Antwort. Ein kurzes Mail genügt.')).toBeInTheDocument();
     expect(await within(panel).findByText('Stelle gefunden')).toBeInTheDocument();
     expect(within(panel).getByText('Beworben: Portal')).toBeInTheDocument();
+    expect(within(panel).getByText('Neu bewertet: Match 65 → 78, Profil geändert')).toBeInTheDocument();
     expect(within(panel).getByRole('link', { name: 'Zur Stelle' })).toHaveAttribute('href', '/stellen/1');
     expect(within(panel).queryByRole('textbox')).not.toBeInTheDocument();
   });

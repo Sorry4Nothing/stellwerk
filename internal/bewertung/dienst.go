@@ -3,6 +3,7 @@ package bewertung
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"sync"
 	"sync/atomic"
@@ -29,6 +30,7 @@ type Dienst struct {
 	ProfilPfad string                                 // Suchprofil (Markdown), Pflicht für die Bewertung
 	PromptPfad string                                 // persönlicher System-Prompt, optional
 	Regeln     func(context.Context) config.Vorfilter // wirksame K.o.-Wörter und Mindestpensum
+	AlteNeu    bool                                   // Bewertungen ohne Fingerabdruck einmal neu bewerten (STELLWERK_LLM_ALTE_NEU=ja)
 	Log        *slog.Logger
 	Jetzt      func() time.Time // für Tests
 
@@ -77,23 +79,105 @@ func (d *Dienst) log() *slog.Logger {
 	return slog.Default()
 }
 
-// durchlauf bewertet alle offenen Stellen und hält das Ergebnis fest. Ist nichts offen, bleibt er still.
+// neubewertungenJeLauf begrenzt, wie viele Stellen mit Match ein Durchlauf neu bewertet. Neue Stellen
+// zählen nicht dazu: sie kommen zuerst und ohne diese Grenze.
+const neubewertungenJeLauf = 20
+
+// vorlage ist, was für alle Stellen eines Durchlaufs gleich ist.
+type vorlage struct {
+	profil, faehigkeiten, system string
+	promptFehler                 error // Prompt-Datei nicht lesbar, der Standard gilt
+}
+
+// vorlageLesen liest Suchprofil, Fähigkeiten (aus dem strukturierten Profil, nur die Kenntnisse) und Prompt.
+func (d *Dienst) vorlageLesen(ctx context.Context) (vorlage, error) {
+	var v vorlage
+	if d.ProfilPfad == "" {
+		return v, errKeinProfil
+	}
+	var err error
+	if v.profil, err = dateiLesen(d.ProfilPfad, maxProfilDatei); err != nil || v.profil == "" {
+		return v, errKeinProfil
+	}
+	v.system, v.promptFehler = systemPrompt(d.PromptPfad)
+	if v.faehigkeiten, err = faehigkeitenLesen(ctx, d.Store); err != nil {
+		return v, fmt.Errorf("Fähigkeiten im Profil nicht lesbar: %w", err)
+	}
+	return v, nil
+}
+
+// neuKandidaten liefert die Stellen mit Match, deren Fingerabdruck nicht mehr stimmt (limit < 0: alle).
+// Stellen ohne Fingerabdruck zählen nur mit AlteNeu.
+func (d *Dienst) neuKandidaten(ctx context.Context, v vorlage, limit int) ([]store.NeuKandidat, error) {
+	return d.Store.BewertungNeuKandidaten(ctx, d.AlteNeu, limit, func(k store.NeuKandidat) bool {
+		return k.Alt.Gesamt == "" || neueEingabe(v.profil, v.faehigkeiten, v.system, k.Job).fingerabdruck().Gesamt != k.Alt.Gesamt
+	})
+}
+
+// Vorgemerkt sagt, wie viele Stellen mit Match auf eine Neubewertung warten, weil sich Profil, Fähigkeiten,
+// Prompt oder Text geändert haben. Ist die Bewertung nicht eingerichtet oder das Profil nicht lesbar, ist es 0.
+func (d *Dienst) Vorgemerkt(ctx context.Context) int {
+	if !d.Eingerichtet() {
+		return 0
+	}
+	v, err := d.vorlageLesen(ctx)
+	if err != nil {
+		return 0
+	}
+	k, err := d.neuKandidaten(ctx, v, -1)
+	if err != nil {
+		return 0
+	}
+	return len(k)
+}
+
+// aufgabe ist eine Stelle, die zu bewerten ist. alt ist gesetzt, wenn sie schon einen Match hat.
+type aufgabe struct {
+	job model.Job
+	alt *store.NeuKandidat
+}
+
+// durchlauf bewertet zuerst alle offenen Stellen, danach einige mit veralteter Bewertung, und hält das
+// Ergebnis fest. Ist nichts zu tun, bleibt er still.
 func (d *Dienst) durchlauf(ctx context.Context) {
 	log := d.log()
 	if _, err := d.Store.TextFehltMarkieren(ctx); err != nil {
 		log.Error("Hinweis «Inserat-Text fehlt» setzen", "fehler", err)
 	}
-	jobs, err := d.Store.BewertungOffen(ctx, stapelGroesse)
+	neue, err := d.Store.BewertungOffen(ctx, stapelGroesse)
 	if err != nil {
 		log.Error("Offene Stellen lesen", "fehler", err)
 		return
 	}
-	if len(jobs) == 0 {
+	v, verr := d.vorlageLesen(ctx)
+	var alte []store.NeuKandidat
+	if verr == nil {
+		if alte, err = d.neuKandidaten(ctx, v, neubewertungenJeLauf); err != nil {
+			log.Error("Stellen für die Neubewertung lesen", "fehler", err)
+			alte = nil
+		}
+	}
+	if len(neue)+len(alte) == 0 {
 		return
+	}
+	if verr != nil {
+		log.Warn("Profil für die Bewertung nicht lesbar", "fehler", verr)
+	} else if v.promptFehler != nil {
+		log.Warn("Prompt-Datei nicht lesbar, der Standard gilt", "fehler", v.promptFehler)
+	}
+	aufgaben := make([]aufgabe, 0, len(neue)+len(alte))
+	for _, j := range neue {
+		aufgaben = append(aufgaben, aufgabe{job: j})
+	}
+	for i := range alte {
+		aufgaben = append(aufgaben, aufgabe{job: alte[i].Job, alt: &alte[i]})
 	}
 
 	lauf := model.BewertungLauf{Start: d.jetzt().UTC()}
-	abbruch := d.stapel(ctx, jobs, &lauf)
+	abbruch := verr
+	if abbruch == nil {
+		abbruch = d.stapel(ctx, v, aufgaben, &lauf)
+	}
 	ende := d.jetzt().UTC()
 	lauf.Ende = &ende
 	lauf.Fehler = fehlerText(abbruch, lauf.Geprueft-lauf.Bewertet)
@@ -101,7 +185,7 @@ func (d *Dienst) durchlauf(ctx context.Context) {
 		log.Error("Bewertungslauf speichern", "fehler", err)
 	}
 	// Eine Störung des Modell-Servers ist hier keine Störung der Suche: nur ein Hinweis im Log.
-	log.Info("Bewertung beendet", "geprueft", lauf.Geprueft, "bewertet", lauf.Bewertet, "modell", lauf.Modell,
+	log.Info("Bewertung beendet", "geprueft", lauf.Geprueft, "bewertet", lauf.Bewertet, "neu_bewertet", len(alte), "modell", lauf.Modell,
 		"dauer", ende.Sub(lauf.Start).Round(time.Second).String(), "fehler", lauf.Fehler)
 }
 
@@ -137,21 +221,11 @@ type stapel struct {
 	geladen string // zuletzt angesprochenes Modell, das sich laden liess
 }
 
-// stapel bewertet die Stellen nacheinander. Der Rückgabewert sagt, warum der Durchlauf vorzeitig endete.
-func (d *Dienst) stapel(ctx context.Context, jobs []model.Job, lauf *model.BewertungLauf) error {
+// stapel bewertet die Aufgaben nacheinander. Der Rückgabewert sagt, warum der Durchlauf vorzeitig endete.
+// Eine vorhandene Bewertung ändert sich erst, wenn eine gültige Antwort vorliegt: bei Fehler,
+// unbrauchbarer Antwort oder Abbruch bleibt sie, wie sie war.
+func (d *Dienst) stapel(ctx context.Context, v vorlage, aufgaben []aufgabe, lauf *model.BewertungLauf) error {
 	log := d.log()
-	if d.ProfilPfad == "" {
-		return errKeinProfil
-	}
-	profil, err := dateiLesen(d.ProfilPfad, maxProfilDatei)
-	if err != nil || profil == "" {
-		log.Warn("Suchprofil nicht lesbar", "fehler", err)
-		return errKeinProfil
-	}
-	system, err := systemPrompt(d.PromptPfad)
-	if err != nil {
-		log.Warn("Prompt-Datei nicht lesbar, der Standard gilt", "fehler", err)
-	}
 	var hart config.Vorfilter // nur K.o.-Wörter im Titel und Mindestpensum: Region und Stichwörter bleiben beim Vorfilter
 	if d.Regeln != nil {
 		r := d.Regeln(ctx)
@@ -161,7 +235,8 @@ func (d *Dienst) stapel(ctx context.Context, jobs []model.Job, lauf *model.Bewer
 	st := &stapel{}
 	defer func() { d.entladen(st.geladen) }()
 	inFolge := 0
-	for _, j := range jobs {
+	for _, t := range aufgaben {
+		j := t.job
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -174,7 +249,8 @@ func (d *Dienst) stapel(ctx context.Context, jobs []model.Job, lauf *model.Bewer
 			continue
 		}
 
-		a, modell, err := d.fragen(ctx, st, system, nutzerText(profil, j))
+		ein := neueEingabe(v.profil, v.faehigkeiten, v.system, j)
+		a, modell, err := d.fragen(ctx, st, v.system, ein.nutzerText())
 		switch {
 		case errors.Is(err, ErrUnbrauchbar):
 			log.Warn("Antwort verworfen", "stelle", j.ID, "modell", st.geladen)
@@ -189,7 +265,13 @@ func (d *Dienst) stapel(ctx context.Context, jobs []model.Job, lauf *model.Bewer
 		lauf.Modell = modell
 
 		match, passt, fehlt := a.Regeln()
-		gesetzt, err := d.Store.BewertungSetzen(ctx, j.ID, match, passt, fehlt, modell)
+		e := store.BewertungErgebnis{Match: match, Passt: passt, Fehlt: fehlt, Modell: modell, Fingerabdruck: ein.fingerabdruck()}
+		var gesetzt bool
+		if t.alt == nil {
+			gesetzt, err = d.Store.BewertungSetzen(ctx, j.ID, e)
+		} else {
+			gesetzt, err = d.Store.BewertungErsetzen(ctx, *t.alt, e, grundNeu(t.alt.Alt, e.Fingerabdruck, j))
+		}
 		if err != nil {
 			log.Error("Bewertung speichern", "stelle", j.ID, "fehler", err)
 			continue
