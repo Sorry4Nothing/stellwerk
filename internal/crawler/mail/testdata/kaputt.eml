@@ -1,0 +1,12 @@
+From: alerts@example.com
+Subject: Kaputt
+Message-ID: <kaputt-1@example.com>
+Date: Tue, 22 Dec 2026 08:00:00 +0100
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="nie-geschlossen"
+
+--nie-geschlossen
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: base64
+
+!!!das ist kein base64 <a href="https://jobs.example.com/job/3001">Kaputte Stelle</a>

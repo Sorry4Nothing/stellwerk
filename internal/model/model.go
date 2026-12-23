@@ -181,8 +181,15 @@ var (
 	keinBuchstabe  = regexp.MustCompile(`[^\p{L}\p{N}]+`)
 )
 
+// ohneUmlaute macht aus «Zürich» und «Zuerich» dasselbe Wort: deutsche Umlaute werden
+// ausgeschrieben, übrige Akzente fallen weg. Erwartet Kleinbuchstaben.
+var ohneUmlaute = strings.NewReplacer("ä", "ae", "ö", "oe", "ü", "ue", "ß", "ss", "æ", "ae", "œ", "oe",
+	"à", "a", "á", "a", "â", "a", "ã", "a", "å", "a", "ç", "c", "è", "e", "é", "e", "ê", "e", "ë", "e",
+	"ì", "i", "í", "i", "î", "i", "ï", "i", "ñ", "n", "ò", "o", "ó", "o", "ô", "o", "õ", "o",
+	"ù", "u", "ú", "u", "û", "u", "ý", "y", "ÿ", "y")
+
 func normal(s string) string {
-	s = strings.ToLower(s)
+	s = ohneUmlaute.Replace(strings.ToLower(s))
 	s = ohneGeschlecht.ReplaceAllString(s, " ")
 	s = ohnePensum.ReplaceAllString(s, " ")
 	s = keinBuchstabe.ReplaceAllString(s, " ")
@@ -190,7 +197,7 @@ func normal(s string) string {
 }
 
 // DedupeKey ist derselbe für dieselbe Stelle aus verschiedenen Quellen:
-// Firma, Titel und Ort ohne Gross-/Kleinschreibung, Pensum und «(m/w/d)».
+// Firma, Titel und Ort ohne Gross-/Kleinschreibung, Umlaute, Pensum und «(m/w/d)».
 func DedupeKey(firma, titel, ort string) string {
 	return normal(firma) + "|" + normal(titel) + "|" + normal(ort)
 }

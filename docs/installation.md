@@ -159,11 +159,46 @@ docker compose exec stellwerk /app/stellwerk bewertung-vergleich -modelle modell
 
 `-modelle` ersetzt die Liste aus `STELLWERK_LLM_MODELLE`; `-erwartet` ist optional und zeigt die Abweichung vom Match, den du erwartest. Adresse, Suchprofil, Prompt und Zeitlimit kommen aus derselben Konfiguration wie im Betrieb, ebenso Anfrage, Antwortprüfung und harte Regeln. Es läuft ein Modell nach dem anderen, jedes wird danach entladen. Die Ausgabe sind Markdown-Tabellen im Terminal (Match und Dauer je Stelle, Begründungen auf 160 Zeichen gekürzt, Speicher, Ladezeit und Token pro Sekunde je Modell). Es wird nichts gespeichert: keine Bewertung, kein Lauf, kein Status. Die Tabellen enthalten Inhalte aus deinen Stellen; sie landen nicht im Log. Strg+C bricht sauber ab und entlädt das Modell.
 
+## Job-Mails (optional)
+
+Stellwerk kann die täglichen Job-Alert-Mails (zum Beispiel von einem Stellenportal) selbst lesen, ohne Sprachmodell. Es braucht dafür den IMAP-Zugang zu deinem Postfach. Die Mails landen als Stellen im Dashboard und laufen durch den Vorfilter wie alle anderen.
+
+**Einrichten (Gmail):**
+
+1. Im Google-Konto die Bestätigung in zwei Schritten einschalten. Ohne sie gibt es kein App-Passwort.
+2. Im Google-Konto unter «Sicherheit» ein App-Passwort erzeugen (Name zum Beispiel «Stellwerk»). Google zeigt es einmal an, 16 Zeichen.
+3. In Gmail unter «Einstellungen, Weiterleitung und POP/IMAP» den IMAP-Zugriff aktivieren (falls dein Konto es noch verlangt).
+4. In `.env` eintragen, nie in Git:
+
+| Variable | Bedeutung | Vorgabe |
+|---|---|---|
+| `STELLWERK_MAIL_USER` | Anmeldename, bei Gmail die volle Adresse | leer |
+| `STELLWERK_MAIL_PASSWORT` | das App-Passwort | leer |
+| `STELLWERK_MAIL_ABSENDER` | erlaubte Absender, kommagetrennt: eine Adresse oder eine Domain ohne `@` | leer |
+| `STELLWERK_MAIL_HOST` | IMAP-Server mit Port | `imap.gmail.com:993` |
+| `STELLWERK_MAIL_ORDNER` | Ordner (bei Gmail ein Label) | `INBOX` |
+
+Fehlt Benutzer, Passwort oder Absender, bleibt die Quelle aus: keine Verbindung, im Dashboard unter «Quellen» steht «Kein Schlüssel eingerichtet». Nach dem Eintragen: `docker compose up -d`. Die Quelle «Job-Mails» erscheint unter «Quellen» und läuft zu den Suchzeiten vor den Firmenseiten. Gab es schon eine Quelle der Art «mail», nimmt Stellwerk diese.
+
+**Was Stellwerk tut und lässt:**
+
+- Es liest nur. Der Ordner wird schreibgeschützt geöffnet (`EXAMINE`), Mails kommen mit `BODY.PEEK`. Stellwerk markiert nichts als gelesen und verschiebt oder löscht nichts. Die Verbindung ist immer verschlüsselt (TLS), das Zertifikat wird geprüft.
+- **Ehrlich gesagt:** Ein App-Passwort gibt Zugriff auf das ganze Postfach, nicht nur auf die Job-Mails. Dass Stellwerk nur liest, ist eine Zusage dieses Programms. Google kann es nicht erzwingen, weil ein App-Passwort keine «nur lesen»-Einschränkung kennt. Ein App-Passwort lässt sich jederzeit im Google-Konto widerrufen.
+- Es holt nur Mails der eingestellten Absender (Suche beim Server, danach prüft Stellwerk den Absender jeder Mail nochmals), nur aus den letzten 30 Tagen, höchstens 200 Mails je Lauf und höchstens 2 MB je Mail. Der Absender steht in der Mail und lässt sich fälschen: Stellwerk prüft Gmails Spam- und Fälschungsschutz nicht selbst.
+- Links in den Mails ruft Stellwerk nie ab. Die Stellenportale verbieten Bots. Der Link wird nur als Fundort gespeichert.
+- In Logs und Fehlertexten stehen nie Betreff, Absender, Mail-Text oder das Passwort, nur Zahlen (gefunden, neu, übersprungen) und die Art eines Fehlers.
+- Verarbeitete Mails merkt sich Stellwerk (Kennung der Mail, nicht der Inhalt). Ein zweiter Lauf legt nichts doppelt an. Mails, aus denen sich keine Stelle lesen liess, kommen beim nächsten Lauf nochmals dran, bis sie älter als 30 Tage sind.
+- Schlägt die Anmeldung oder das Netz fehl, zeigt die Quelle den Zustand «fehler». Beim nächsten Lauf gibt es einen neuen Versuch, höchstens einen pro Lauf. Ein Lauf bricht nach 3 Minuten ab.
+
+**Noch nicht an einer echten Mail geprüft.** Wie ein Job Alert aufgebaut ist, ist nicht belegt. Der Leser (`internal/crawler/mail/parser.go`) übernimmt darum nur, was eindeutig ist: Links im HTML der Mail, deren Pfad auf eine Stelle zeigt (ein Wort wie `job` oder `stelle` und danach eine Kennung); der Linktext ist der Titel. Das Pensum steht nur dabei, wenn im Block um die Stelle genau eine Prozentangabe vorkommt. Firma und Ort bleiben leer. Getestet ist er nur mit erfundenen Mails. Sobald eine echte Mail als Datei vorliegt, wird der Leser angepasst.
+
 ## 8. Weitere Einträge
 
 Heimdall und RackPeek: den Dienst dort von Hand eintragen, mit der Adresse `http://<server>:<port>/`.
 
 ## Aktualisieren und anhalten
+
+**Vor dem Update die Datenbank sichern** (Abschnitt 6), denn die Migration löscht doppelte Stellen: Stellen, die sich nur in Umlauten unterscheiden («Zürich» und «Zuerich»), werden zu einer zusammengefasst. Fundorte, Verlauf, Notizen und Dossiers der gelöschten gehen auf die behaltene über.
 
 ```bash
 git pull

@@ -200,3 +200,147 @@ func TestDublettenLeereDatenbank(t *testing.T) {
 		t.Error("Marker fehlt")
 	}
 }
+
+// Eine Datenbank, die die erste Fassung der Zusammenführung schon hinter sich hat und noch Zürich/Zuerich
+// als zwei Stellen führt, wird beim nächsten Öffnen zusammengefasst, genau einmal.
+func TestUmlauteZusammenfuehren(t *testing.T) {
+	ctx := context.Background()
+	pfad := filepath.Join(t.TempDir(), "alt.db")
+	d, err := Oeffnen(ctx, pfad)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	exec := func(s string, args ...any) {
+		t.Helper()
+		if _, err := d.Exec(s, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`INSERT INTO quelle (id, name, art) VALUES (1, 'Muster-Portal', 'portal'), (2, 'Muster-Firma', 'firma')`)
+	job := func(id int, key, firmaKey, titel, firma, ort, status string, match any) {
+		t.Helper()
+		exec(`INSERT INTO job (id, dedupe_key, firma_key, titel, firma, ort, status, match, erstmals_gesehen, zuletzt_gesehen)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, '2026-01-01T10:00:00Z', '2026-01-01T10:00:00Z')`, id, key, firmaKey, titel, firma, ort, status, match)
+	}
+	// 1 und 2: ohne und mit Match, beide gefunden: 2 gewinnt trotz grösserer id.
+	job(1, "mueller software|entwickler|zürich", "müller software", "Entwickler", "Müller Software AG", "Zürich", "gefunden", nil)
+	job(2, "mueller software|entwickler|zuerich", "mueller software", "Entwickler", "Mueller Software AG", "Zuerich", "gefunden", 77)
+	exec(`UPDATE job SET passt = 'Go', fehlt = 'Swift', notizen = 'Notiz zwei' WHERE id = 2`)
+	exec(`UPDATE job SET notizen = 'Notiz eins' WHERE id = 1`)
+	// 3 und 4: kein Match, 4 ist beworben: 4 gewinnt, 3 geht auf.
+	job(3, "beispiel gmbh|koch|zürich", "beispiel", "Koch", "Beispiel GmbH", "Zürich", "gefunden", 90)
+	job(4, "beispiel gmbh|koch|zuerich", "beispiel", "Koch", "Beispiel GmbH", "Zuerich", "beworben", nil)
+	// 5 und 6: beide beworben, bleiben getrennt, behalten verschiedene (alte) dedupe_key.
+	job(5, "gamma ag|schreiner|zürich", "gamma", "Schreiner", "Gamma AG", "Zürich", "beworben", nil)
+	job(6, "gamma ag|schreiner|zuerich", "gamma", "Schreiner", "Gamma AG", "Zuerich", "antwort", nil)
+	// 7 und 8: ähnliche Stellen, aber verschiedene Orte: bleiben getrennt.
+	job(7, "delta ag|maler|bern", "delta", "Maler", "Delta AG", "Bern", "gefunden", nil)
+	job(8, "delta ag|maler|basel", "delta", "Maler", "Delta AG", "Basel", "gefunden", nil)
+	for _, f := range [][]any{
+		{1, 1, "https://mueller.example/jobs/1"}, {2, 2, "https://mueller.example/jobs/1b"},
+		{3, 1, "https://beispiel.example/a"}, {4, 2, "https://beispiel.example/b"},
+		{5, 1, "https://gamma.example/a"}, {6, 2, "https://gamma.example/b"},
+		{7, 1, "https://delta.example/a"}, {8, 1, "https://delta.example/b"},
+	} {
+		exec(`INSERT INTO fundort (job_id, quelle_id, url, erstmals_gesehen, zuletzt_gesehen) VALUES (?, ?, ?, '2026-01-01T10:00:00Z', '2026-01-01T10:00:00Z')`, f...)
+	}
+	for i := 1; i <= 8; i++ {
+		exec(`INSERT INTO status_verlauf (job_id, von, nach, zeit) VALUES (?, '', 'gefunden', '2026-01-01T10:00:00Z')`, i)
+	}
+	exec(`INSERT INTO dossier (job_id, version, json, erstellt) VALUES (1, 1, '{"a":1}', 'x'), (2, 1, '{"b":1}', 'x')`)
+	exec(`DELETE FROM schema_migration WHERE name = ?`, markerDubletten)
+
+	if err := migrieren(ctx, d); err != nil {
+		t.Fatal(err)
+	}
+
+	if n := zahl(t, d, `SELECT COUNT(*) FROM job`); n != 6 {
+		t.Fatalf("%d Stellen, erwartet 6", n)
+	}
+	for _, id := range []int{1, 3} {
+		if zahl(t, d, `SELECT COUNT(*) FROM job WHERE id = ?`, id) != 0 {
+			t.Errorf("Stelle %d müsste weg sein", id)
+		}
+	}
+	// Stelle 2 behält Match und Text der Auffüllung, bekommt Fundort, Verlauf, Dossier und Notiz von 1.
+	var match int
+	var passt, fehlt, notizen string
+	if err := d.QueryRow(`SELECT match, passt, fehlt, notizen FROM job WHERE id = 2`).Scan(&match, &passt, &fehlt, &notizen); err != nil {
+		t.Fatal(err)
+	}
+	if match != 77 || passt != "Go" || fehlt != "Swift" || !strings.Contains(notizen, "Notiz eins") || !strings.Contains(notizen, "Notiz zwei") {
+		t.Errorf("Stelle 2: %d %q %q %q", match, passt, fehlt, notizen)
+	}
+	if n := zahl(t, d, `SELECT COUNT(*) FROM fundort WHERE job_id = 2`); n != 2 {
+		t.Errorf("%d Fundorte bei Stelle 2, erwartet 2", n)
+	}
+	if n := zahl(t, d, `SELECT COUNT(*) FROM status_verlauf WHERE job_id = 2`); n != 2 {
+		t.Errorf("%d Verlaufseinträge bei Stelle 2, erwartet 2", n)
+	}
+	if n := zahl(t, d, `SELECT COUNT(*) FROM dossier WHERE job_id = 2`); n != 2 {
+		t.Errorf("%d Dossiers bei Stelle 2, erwartet 2", n)
+	}
+	// Der Mensch hat gehandelt: «beworben» gewinnt gegen einen Match, der Match wandert mit.
+	var status string
+	if err := d.QueryRow(`SELECT status, match FROM job WHERE id = 4`).Scan(&status, &match); err != nil || status != "beworben" || match != 90 {
+		t.Errorf("Stelle 4: %v %q %d", err, status, match)
+	}
+	if n := zahl(t, d, `SELECT COUNT(*) FROM fundort WHERE job_id = 4`); n != 2 {
+		t.Errorf("%d Fundorte bei Stelle 4, erwartet 2", n)
+	}
+	// Beide beworben und verschiedene Orte bleiben.
+	for _, id := range []int{5, 6, 7, 8} {
+		if zahl(t, d, `SELECT COUNT(*) FROM job WHERE id = ?`, id) != 1 {
+			t.Errorf("Stelle %d müsste bleiben", id)
+		}
+	}
+	// Schlüssel in der neuen Schreibweise; 5 würde mit dem von 6 kollidieren und behält den alten.
+	var key, fk string
+	d.QueryRow(`SELECT dedupe_key, firma_key FROM job WHERE id = 2`).Scan(&key, &fk)
+	if key != "mueller software ag|entwickler|zuerich" || fk != "mueller software" {
+		t.Errorf("Schlüssel von Stelle 2: %q %q", key, fk)
+	}
+	d.QueryRow(`SELECT dedupe_key FROM job WHERE id = 5`).Scan(&key)
+	if key != "gamma ag|schreiner|zürich" {
+		t.Errorf("Schlüssel von Stelle 5: %q", key)
+	}
+	if zahl(t, d, `SELECT COUNT(DISTINCT dedupe_key) FROM job`) != 6 {
+		t.Error("dedupe_key nicht eindeutig")
+	}
+	if zahl(t, d, `SELECT COUNT(*) FROM pragma_foreign_key_check`) != 0 {
+		t.Error("Fremdschlüssel verletzt")
+	}
+	if zahl(t, d, `SELECT COUNT(*) FROM schema_migration WHERE name = ?`, markerDubletten) != 1 {
+		t.Error("Marker fehlt")
+	}
+	// Zweiter Lauf: nichts mehr zu tun.
+	if err := migrieren(ctx, d); err != nil {
+		t.Fatal(err)
+	}
+	if n := zahl(t, d, `SELECT COUNT(*) FROM job`); n != 6 {
+		t.Fatalf("zweiter Lauf: %d Stellen", n)
+	}
+}
+
+func TestGewinntRegel(t *testing.T) {
+	j := func(id int64, rang int, match bool) *dublettenJob {
+		return &dublettenJob{id: id, rang: rang, match: match}
+	}
+	for _, c := range []struct {
+		name string
+		a, b *dublettenJob
+		want bool
+	}{
+		{"Match vor ohne", j(2, 0, true), j(1, 0, false), true},
+		{"weiterer Status vor Match nur ab passt_nicht", j(2, 3, false), j(1, 0, true), true},
+		{"gefunden mit Match vor dossier_bereit ohne", j(2, 0, true), j(1, 1, false), true},
+		{"Status bei gleichem Match", j(2, 1, true), j(1, 0, true), true},
+		{"ältere id bei Gleichstand", j(1, 0, false), j(2, 0, false), true},
+		{"jüngere id verliert", j(2, 0, false), j(1, 0, false), false},
+	} {
+		if got := gewinnt(c.a, c.b); got != c.want {
+			t.Errorf("%s: %v", c.name, got)
+		}
+	}
+}

@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	"github.com/Sorry4Nothing/stellwerk/internal/model"
 )
 
 func hosts(ks []Kandidat) []string {
@@ -124,5 +126,51 @@ func TestFirmenErsetzenBehaeltErgebnisseUndRaeumtAuf(t *testing.T) {
 func TestFirmenZaehlenLeer(t *testing.T) {
 	if z, err := neuerStore(t).FirmenZaehlen(context.Background()); err != nil || z != (FirmenZahlen{}) {
 		t.Errorf("leere Tabelle: %+v, %v", z, err)
+	}
+}
+
+func TestJobsOhneTextUndVersuch(t *testing.T) {
+	ctx := context.Background()
+	s := neuerStore(t)
+	jetzt := time.Date(2027, 3, 1, 12, 0, 0, 0, time.UTC)
+	s.jetzt = func() time.Time { return jetzt }
+	mk := func(titel, text string) int64 {
+		j, _, err := s.StelleSpeichern(ctx, model.NeueStelle{Titel: titel, Firma: "Beispiel AG", Text: text})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return j.ID
+	}
+	mk("Mit Text", "Inserat")
+	ohne, abgelaufen, beworben := mk("Ohne Text", ""), mk("Abgelaufen", ""), mk("Beworben", "")
+	if err := s.AbgelaufenSetzen(ctx, abgelaufen, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.StatusSetzen(ctx, beworben, model.StatusBeworben, ""); err != nil {
+		t.Fatal(err)
+	}
+
+	liste := func(vor time.Time) []int64 {
+		js, err := s.JobsOhneText(ctx, vor)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ids []int64
+		for _, j := range js {
+			ids = append(ids, j.ID)
+		}
+		return ids
+	}
+	if got := liste(jetzt.Add(-7 * 24 * time.Hour)); len(got) != 1 || got[0] != ohne {
+		t.Fatalf("erwartet nur die offene Stelle ohne Text, bekam %v", got)
+	}
+	if err := s.TextVersuchVermerken(ctx, ohne); err != nil {
+		t.Fatal(err)
+	}
+	if got := liste(jetzt.Add(-7 * 24 * time.Hour)); len(got) != 0 {
+		t.Errorf("direkt nach dem Versuch: %v", got)
+	}
+	if got := liste(jetzt.Add(time.Minute)); len(got) != 1 {
+		t.Errorf("nach Ablauf der Frist: %v", got)
 	}
 }
