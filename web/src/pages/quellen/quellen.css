@@ -19,6 +19,7 @@
 .qu-info { display: grid; min-width: 0; }
 .qu-name { font-size: var(--schrift-m); overflow-wrap: anywhere; }
 .qu-status { font-size: var(--schrift-s); color: var(--gedaempft); }
+.qu-takt { font-size: var(--schrift-s); color: var(--gedaempft); }
 .qu-status-warn { color: var(--akzent-text); }
 .qu-fehler-text { color: var(--akzent-text); }
 .qu-aktionen { display: flex; align-items: center; gap: var(--abstand-3); }

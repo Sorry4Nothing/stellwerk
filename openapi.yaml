@@ -479,6 +479,14 @@ components:
         zustand_grund: {type: string}
         letzter_lauf: {type: string, format: date-time, nullable: true}
         letzte_anzahl: {type: integer}
+        takt:
+          type: string
+          enum: [normal, woechentlich]
+          description: "Nur in GET /sources. «woechentlich»: Firma, die nach mindestens 14 Tagen und 3 Läufen nur ausgesortierte Stellen lieferte; der allgemeine Durchgang liest sie nur noch alle 7 Tage."
+        naechster_lauf:
+          type: string
+          format: date-time
+          description: "Nur bei takt «woechentlich»: letzter Lauf plus 7 Tage."
     Lauf:
       type: object
       properties:
