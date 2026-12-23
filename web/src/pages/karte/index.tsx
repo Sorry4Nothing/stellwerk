@@ -9,7 +9,7 @@ import { SpeicherAnzeige, SpeicherFehler } from './SpeicherAnzeige';
 import { Stichwoerter } from './Stichwoerter';
 import { Trefferliste } from './Trefferliste';
 import { UmkreisRegler } from './UmkreisRegler';
-import { imUmkreis, naechsteAusserhalb, sortieren, type Sortierung } from './logik';
+import { imUmkreis, naechsteAusserhalb, passtZurSuche, sortieren, type Sortierung } from './logik';
 import { useEinstellungen } from './useEinstellungen';
 import { useKarte } from './useKarte';
 import { useSuchlauf } from './useSuchlauf';
@@ -92,12 +92,12 @@ export default function KartenSeite() {
   }
 
   const imKreis = alle.filter((t) => imUmkreis(t, e.umkreis_km));
-  const passend = imKreis.filter((t) => t.stichwort);
+  const passend = imKreis.filter(passtZurSuche);
   const sichtbar = sortieren(passend, sortierung);
-  const ohneOrt = alle.filter((t) => t.distanz_km === null && t.stichwort);
+  const ohneOrt = alle.filter((t) => t.distanz_km === null && passtZurSuche(t));
   const nurStichwoerter = imKreis.length - passend.length;
-  const wartend = laeuft ? neu.filter((t) => t.stichwort && imUmkreis(t, e.umkreis_km) && !ueberstrichen.has(t.id)) : [];
-  const neuAnzahl = laeuft || ueberstrichen.size > 0 ? 0 : neu.filter((t) => t.stichwort && imUmkreis(t, e.umkreis_km)).length;
+  const wartend = laeuft ? neu.filter((t) => passtZurSuche(t) && imUmkreis(t, e.umkreis_km) && !ueberstrichen.has(t.id)) : [];
+  const neuAnzahl = laeuft || ueberstrichen.size > 0 ? 0 : neu.filter((t) => passtZurSuche(t) && imUmkreis(t, e.umkreis_km)).length;
   const orteOffen = karte.daten?.ortungen_offen ?? 0;
 
   async function suchen() {
@@ -145,7 +145,7 @@ export default function KartenSeite() {
     const naechste = naechsteAusserhalb(alle, e.umkreis_km);
     if (naechste?.distanz_km != null) {
       const ziel = Math.min(100, Math.ceil(naechste.distanz_km));
-      const anzahl = alle.filter((t) => t.stichwort && t.distanz_km !== null && t.distanz_km <= ziel).length;
+      const anzahl = alle.filter((t) => passtZurSuche(t) && t.distanz_km !== null && t.distanz_km <= ziel).length;
       return (
         <LeerZustand
           titel={`Nichts in ${e.umkreis_km} km`}

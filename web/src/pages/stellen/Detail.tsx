@@ -21,6 +21,7 @@ import {
   STATUS_NAMEN,
   Skeleton,
   TextBereich,
+  Vorbehalt,
   datumCH,
   datumZeitCH,
   fehlerMeldung,
@@ -172,6 +173,12 @@ function Inhalt({ start, quellen }: { start: JobDetail; quellen: Quelle[] }) {
         )}
         {job.ist_vermittler && (
           <p className="stellen-hinweisbox">Das Inserat kommt von einem Vermittler, nicht direkt von der Firma.</p>
+        )}
+        {job.vorfilter === 'vorbehalt' && (
+          <div className="stellen-hinweisbox stellen-hinweisbox-vorbehalt">
+            <Vorbehalt grund={job.vorfilter_grund} />
+            <p>Der Vorfilter lässt die Stelle zu, ist sich aber nicht sicher. Prüfe sie selbst.</p>
+          </div>
         )}
         {job.vorfilter === 'aus' && (
           <p className="stellen-hinweisbox">

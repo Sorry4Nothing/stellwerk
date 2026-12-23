@@ -131,6 +131,14 @@ describe('Stelle: Detail', () => {
     expect(screen.getByRole('button', { name: 'Wieder als offen markieren' })).toBeInTheDocument();
   });
 
+  it('weist bei einem Vorbehalt mit Zeichen und Grund als Text darauf hin', async () => {
+    server(detail({ vorfilter: 'vorbehalt', vorfilter_grund: 'Pensum 60 %, du suchst ab 80 %' }));
+    zeige(routen, '/stellen/1');
+    expect(await screen.findByText('Vorbehalt: Pensum 60 %, du suchst ab 80 %')).toBeInTheDocument();
+    expect(screen.getByText('Der Vorfilter lässt die Stelle zu, ist sich aber nicht sicher. Prüfe sie selbst.')).toBeInTheDocument();
+    expect(screen.queryByText(/hat diese Stelle aussortiert/)).not.toBeInTheDocument();
+  });
+
   it('bietet bei einem abgelaufenen Inserat keine Hauptaktion an', async () => {
     server(detail({ abgelaufen: true }));
     zeige(routen, '/stellen/1');
