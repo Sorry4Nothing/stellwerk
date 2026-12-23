@@ -1,5 +1,6 @@
 // Paket vorfilter sortiert nur klar Unpassendes aus und nennt immer den Grund.
-// Unbekanntes (leerer Ort, Pensum 0) wird nie aussortiert: im Zweifel ok.
+// Drei Ergebnisse: «ok», «vorbehalt» (nicht ausgeschlossen, aber mit einem Haken, den der Mensch
+// sehen soll) und «aus». Unbekanntes (leerer Ort, Pensum 0) wird nie aussortiert: im Zweifel ok.
 // Kein Sprachmodell, kein Netzwerk: nur einfache Textvergleiche.
 package vorfilter
 
@@ -13,13 +14,31 @@ import (
 	"github.com/Sorry4Nothing/stellwerk/internal/model"
 )
 
+// ITTitelVorgabe gilt, wenn config.yaml keine it_titel nennt. Kurz gehalten: nur Begriffe, die im Titel
+// allein schon IT heissen; Mehrdeutiges («Entwickler», «Engineer», «Developer») fehlt, weil es auch
+// Produkt- oder Immobilienentwicklung meint. Begriffe bis 4 Zeichen gelten nur als ganzes Wort.
+var ITTitelVorgabe = []string{
+	"Cloud", "DevOps", "Informatik", "ICT", "IT", "Software", "Java", "JavaScript", "Python",
+	"C#", ".NET", "Android", "iOS", "Frontend", "Backend", "Fullstack", "Data Engineer", "Data Scientist",
+}
+
+// lehrWoerter machen einen Titel nie zum IT-Titel: Lehrpersonen und Dozierende für Informatik
+// bleiben «aus», wenn im Inserat kein Stichwort steht. Als Teilwort, damit «Informatiklehrer» trifft.
+const lehrWoerter = "lehrer lehrperson lehrkraft lehrbeauftragt dozent dozierend professor"
+
+// projektWoerter nennen Projektleitung; sie ist nur mit IT im Titel oder bei einer IT-Firma IT.
+// Teilwörter, damit «Projektleiterin» und «Projektmanagerin» treffen.
+const projektWoerter = "project manager|projektleiter|projektleitung|projektmanager"
+
 // Neu gibt die Prüffunktion zurück, die die API bei jeder neuen Stelle aufruft.
-// Ergebnis ist model.VorfilterOK oder model.VorfilterAus, dazu der Grund.
+// Ergebnis ist model.VorfilterOK, VorfilterVorbehalt oder VorfilterAus, dazu der Grund.
 func Neu(c config.Vorfilter) func(model.Job) (ergebnis, grund string) {
 	return func(j model.Job) (string, string) { return Pruefen(c, j) }
 }
 
-// Pruefen wendet die Regeln der Reihe nach an; der erste Treffer gewinnt.
+// Pruefen wendet die Regeln in fester Reihenfolge an: abgelaufen, K.-o.-Wort im Titel und Region
+// führen zu «aus». Danach das Thema (Stichwort; ohne Treffer «vorbehalt», wenn der Titel klar IT ist,
+// sonst «aus»), zuletzt das Pensum: zu tief gibt «vorbehalt», nie «aus», sofern das Thema passt.
 func Pruefen(c config.Vorfilter, j model.Job) (ergebnis, grund string) {
 	if j.Abgelaufen {
 		return model.VorfilterAus, "Inserat abgelaufen"
@@ -29,11 +48,6 @@ func Pruefen(c config.Vorfilter, j model.Job) (ergebnis, grund string) {
 		if ganzesWort(j.Titel, w) {
 			return model.VorfilterAus, fmt.Sprintf("Titel enthält «%s»", w)
 		}
-	}
-
-	// Nur das Maximum zählt: «60–100 %» ist okay. Unbekannt (0) bleibt drin.
-	if j.PensumMax > 0 && j.PensumMax < c.MinPensum {
-		return model.VorfilterAus, fmt.Sprintf("Pensum %d %% liegt unter %d %%", j.PensumMax, c.MinPensum)
 	}
 
 	// Ein Treffer genügt, daher auch bei «Musterstadt, Beispieldorf» korrekt.
@@ -46,12 +60,70 @@ func Pruefen(c config.Vorfilter, j model.Job) (ergebnis, grund string) {
 
 	// Ohne Inserat-Text (z. B. Stelle aus einer Job-Mail) sagt der Titel allein zu wenig:
 	// «Kein Stichwort» gilt erst, wenn es etwas zu durchsuchen gibt. K.-o.-Wörter im Titel gelten oben weiter.
+	var gruende []string
 	stichworte := bereinigt(c.Stichworte)
 	if len(stichworte) > 0 && strings.TrimSpace(j.Text) != "" && !enthaeltEines(j.Titel+"\n"+j.Text, stichworte) {
-		return model.VorfilterAus, "Kein Stichwort aus dem Suchprofil im Inserat"
+		if !istITStelle(c, j) {
+			return model.VorfilterAus, "Kein Stichwort aus dem Suchprofil im Inserat"
+		}
+		gruende = append(gruende, "IT, aber kein Stichwort")
 	}
 
+	// Nur das Maximum zählt: «60–100 %» ist okay. Unbekannt (0) bleibt drin.
+	if j.PensumMax > 0 && j.PensumMax < c.MinPensum {
+		gruende = append(gruende, fmt.Sprintf("Pensum %d %%, du suchst ab %d %%", j.PensumMax, c.MinPensum))
+	}
+
+	if len(gruende) > 0 {
+		// Zwei Haken stehen in einem Grund; Art() liest den ersten.
+		return model.VorfilterVorbehalt, strings.Join(gruende, " · ")
+	}
 	return model.VorfilterOK, ""
+}
+
+// istITStelle sagt, ob der Titel klar IT ist. Lehrpersonen und Dozierende nie. Projektleitung nur,
+// wenn die Firma eine IT-Firma ist (der Titel selbst enthält dann keinen IT-Begriff, sonst träfe schon der erste Test).
+func istITStelle(c config.Vorfilter, j model.Job) bool {
+	titel := strings.ToLower(j.Titel)
+	for _, w := range strings.Fields(lehrWoerter) {
+		if strings.Contains(titel, w) {
+			return false
+		}
+	}
+	begriffe := itBegriffe(c)
+	if trifftITBegriff(j.Titel, begriffe) {
+		return true
+	}
+	for _, w := range strings.Split(projektWoerter, "|") {
+		if strings.Contains(titel, w) {
+			// shortcut: IT-Firma heisst nur, dass der Firmenname einen IT-Begriff enthält; kein Branchenverzeichnis.
+			return trifftITBegriff(j.Firma, begriffe)
+		}
+	}
+	return false
+}
+
+// itBegriffe sind die IT-Begriffe aus config.yaml, sonst die Vorgabe.
+func itBegriffe(c config.Vorfilter) []string {
+	if b := bereinigt(c.ITTitel); len(b) > 0 {
+		return b
+	}
+	return ITTitelVorgabe
+}
+
+// trifftITBegriff: kurze Begriffe (bis 4 Zeichen) nur als ganzes Wort, damit «IT» nicht in «Digital» trifft;
+// längere auch als Wortteil, damit «Cloud» in «Cloud-Engineer» und «Informatik» in «Informatiker» trifft.
+func trifftITBegriff(text string, begriffe []string) bool {
+	for _, b := range begriffe {
+		if utf8.RuneCountInString(b) <= 4 {
+			if ganzesWort(text, b) {
+				return true
+			}
+		} else if strings.Contains(strings.ToLower(text), strings.ToLower(b)) {
+			return true
+		}
+	}
+	return false
 }
 
 // bereinigt wirft leere Einträge weg: ein leerer String würde sonst überall
@@ -119,14 +191,16 @@ func buchstabeNach(s string, pos int) bool {
 }
 
 // Arten der Gründe, nach denen das Dashboard gruppiert. Der Grundtext enthält Wörter aus dem
-// Profil und Ortsnamen und taugt nicht als Schlüssel.
+// Profil und Ortsnamen und taugt nicht als Schlüssel. ArtITOhneStichwort gibt es nur bei «vorbehalt»;
+// ArtPensum bei «vorbehalt» (und bei alten «aus»-Zeilen vor der Neuprüfung).
 const (
-	ArtAbgelaufen = "abgelaufen"
-	ArtTitel      = "titel"
-	ArtPensum     = "pensum"
-	ArtOrt        = "ort"
-	ArtStichwort  = "stichwort"
-	ArtAndere     = "andere"
+	ArtAbgelaufen      = "abgelaufen"
+	ArtTitel           = "titel"
+	ArtPensum          = "pensum"
+	ArtOrt             = "ort"
+	ArtStichwort       = "stichwort"
+	ArtITOhneStichwort = "it_ohne_stichwort"
+	ArtAndere          = "andere"
 )
 
 // Art ordnet den Grundtext von Pruefen einer Art zu; alles Unbekannte (auch ein leerer Grund) ist «andere».
@@ -136,6 +210,8 @@ func Art(grund string) string {
 		return ArtAbgelaufen
 	case strings.HasPrefix(grund, "Titel enthält"):
 		return ArtTitel
+	case strings.HasPrefix(grund, "IT, aber kein Stichwort"):
+		return ArtITOhneStichwort
 	case strings.HasPrefix(grund, "Pensum "):
 		return ArtPensum
 	case strings.HasPrefix(grund, "Ort «"):

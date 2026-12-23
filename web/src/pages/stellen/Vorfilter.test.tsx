@@ -11,6 +11,8 @@ const routen = { '/stellen': <StellenSeite />, '/stellen/:id': <p>Detailseite</p
 
 const STAND: VorfilterStand = {
   ok: 14,
+  vorbehalt: 0,
+  vorbehalt_gruende: [],
   aus: 12,
   gruende: [
     { art: 'ort', anzahl: 6 },
@@ -65,8 +67,42 @@ describe('Stellen: Vorfilter', () => {
     expect(screen.getByTestId('ort')).not.toHaveTextContent('aussortierte');
   });
 
+  it('zählt Stellen mit Vorbehalt dazu und nennt ihre Gründe lesbar', async () => {
+    server({ ...STAND, ok: 14, vorbehalt: 5, aus: 12, vorbehalt_gruende: [{ art: 'it_ohne_stichwort', anzahl: 3 }, { art: 'pensum', anzahl: 2 }] });
+    const nutzer = userEvent.setup();
+    zeige(routen, '/stellen');
+    const b = await block();
+    expect(within(b).getByText(/von 31 Stellen aussortiert/)).toHaveTextContent('12 von 31 Stellen aussortiert, 5 mit Vorbehalt');
+    await nutzer.click(within(b).getByRole('button', { name: 'Gründe zeigen' }));
+    const zeilen = within(within(b).getByRole('list', { name: 'Gründe für Vorbehalte' })).getAllByRole('listitem');
+    expect(zeilen.map((z) => z.textContent)).toEqual(['IT, aber kein Stichwort3', 'Pensum zu tief2']);
+  });
+
+  it('der Knopf schaltet den Filter «nur Stellen mit Vorbehalt», auch zurück', async () => {
+    server({ ...STAND, vorbehalt: 5, vorbehalt_gruende: [{ art: 'pensum', anzahl: 5 }] });
+    const nutzer = userEvent.setup();
+    zeige(routen, '/stellen');
+    const b = await block();
+    await nutzer.click(within(b).getByRole('button', { name: 'Gründe zeigen' }));
+    await nutzer.click(within(b).getByRole('button', { name: 'Nur Stellen mit Vorbehalt zeigen' }));
+    expect(screen.getByTestId('ort')).toHaveTextContent('/stellen?vorbehalt=nur');
+    await nutzer.click(within(b).getByRole('button', { name: 'Alle Stellen zeigen' }));
+    expect(screen.getByTestId('ort')).not.toHaveTextContent('vorbehalt');
+  });
+
+  it('nichts aussortiert, aber Vorbehalte: der Satz nennt sie, es gibt keinen Knopf für Aussortierte', async () => {
+    server({ ok: 9, vorbehalt: 2, aus: 0, gruende: [], vorbehalt_gruende: [{ art: 'it_ohne_stichwort', anzahl: 2 }] });
+    const nutzer = userEvent.setup();
+    zeige(routen, '/stellen');
+    const b = await block();
+    expect(within(b).getByText(/von 11 Stellen aussortiert/)).toHaveTextContent('0 von 11 Stellen aussortiert, 2 mit Vorbehalt');
+    await nutzer.click(within(b).getByRole('button', { name: 'Gründe zeigen' }));
+    expect(within(b).queryByRole('button', { name: 'Aussortierte in der Liste zeigen' })).not.toBeInTheDocument();
+    expect(within(b).queryByRole('list', { name: 'Gründe des Vorfilters' })).not.toBeInTheDocument();
+  });
+
   it('unbekannte Art heisst «Anderer Grund»', async () => {
-    server({ ok: 1, aus: 2, gruende: [{ art: 'etwas-neues', anzahl: 2 }] });
+    server({ ok: 1, vorbehalt: 0, aus: 2, gruende: [{ art: 'etwas-neues', anzahl: 2 }] });
     const nutzer = userEvent.setup();
     zeige(routen, '/stellen');
     const b = await block();

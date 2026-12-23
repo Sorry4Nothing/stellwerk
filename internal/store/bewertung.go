@@ -13,16 +13,21 @@ import (
 // bewertungLaeufeBehalten ist die Zahl der Läufe, die in bewertung_lauf bleiben.
 const bewertungLaeufeBehalten = 50
 
-// Bewertet wird nur, was der Vorfilter durchgelassen hat und noch keinen Match hat.
-const zuBewerten = `vorfilter = 'ok' AND match IS NULL AND abgelaufen = 0 AND status = 'gefunden'`
+// Bewertet wird, was der Vorfilter durchgelassen hat («ok» und «vorbehalt») und noch keinen Match hat.
+// «aus» nie. Die Reihenfolge («ok» zuerst) steckt in okZuerst.
+const zuBewerten = `vorfilter IN ('ok', 'vorbehalt') AND match IS NULL AND abgelaufen = 0 AND status = 'gefunden'`
+
+// okZuerst sortiert Stellen mit Vorfilter «ok» vor «vorbehalt»; innerhalb der Gruppe gilt die weitere Ordnung.
+const okZuerst = `(vorfilter = 'ok') DESC`
 
 // ohneText: nur Leerraum (Leerzeichen, Tabulator, Zeilenumbruch) zählt als leer.
 const ohneText = `TRIM(text, ' ' || char(9, 10, 13)) = ''`
 
-// BewertungOffen liefert bis zu limit Stellen mit Text, die noch einen Match brauchen, neueste zuerst.
+// BewertungOffen liefert bis zu limit Stellen mit Text, die noch einen Match brauchen: zuerst alle mit
+// Vorfilter «ok», danach «vorbehalt», je neueste zuerst.
 func (s *Store) BewertungOffen(ctx context.Context, limit int) ([]model.Job, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT `+jobSpalten+` FROM job WHERE `+zuBewerten+` AND NOT `+ohneText+`
-		ORDER BY erstmals_gesehen DESC, id DESC LIMIT ?`, limit)
+		ORDER BY `+okZuerst+`, erstmals_gesehen DESC, id DESC LIMIT ?`, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -119,14 +124,14 @@ func (z *zeileMitFingerabdruck) Scan(dest ...any) error {
 }
 
 // BewertungNeuKandidaten liefert Stellen mit Match, die neu bewertet werden dürfen: Status «gefunden» oder
-// «dossier_bereit», Vorfilter «ok», nicht abgelaufen, mit Text. Ab «beworben» bleibt der Match stehen.
-// Stellen ohne Fingerabdruck kommen nur mit alteNeu, vorgemerkte (neu_bewerten) immer. Älteste Bewertung zuerst. Ob sich die Eingaben
+// «dossier_bereit», Vorfilter «ok» oder «vorbehalt», nicht abgelaufen, mit Text. Ab «beworben» bleibt der Match stehen.
+// Stellen ohne Fingerabdruck kommen nur mit alteNeu, vorgemerkte (neu_bewerten) immer. «ok» vor «vorbehalt», dann älteste Bewertung zuerst. Ob sich die Eingaben
 // geändert haben, entscheidet brauchtNeu; behalten werden höchstens limit Stellen (limit < 0: alle).
 func (s *Store) BewertungNeuKandidaten(ctx context.Context, alteNeu bool, limit int, brauchtNeu func(NeuKandidat) bool) ([]NeuKandidat, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT `+jobSpalten+`, bewertung_hash, bewertung_teile, neu_bewerten FROM job
-		WHERE vorfilter = 'ok' AND abgelaufen = 0 AND status IN ('gefunden', 'dossier_bereit')
+		WHERE vorfilter IN ('ok', 'vorbehalt') AND abgelaufen = 0 AND status IN ('gefunden', 'dossier_bereit')
 		AND match IS NOT NULL AND NOT `+ohneText+` AND (bewertung_hash IS NOT NULL OR neu_bewerten = 1 OR ?)
-		ORDER BY neu_bewerten DESC, COALESCE(bewertet_am, ''), id`, boolInt(alteNeu))
+		ORDER BY `+okZuerst+`, neu_bewerten DESC, COALESCE(bewertet_am, ''), id`, boolInt(alteNeu))
 	if err != nil {
 		return nil, err
 	}

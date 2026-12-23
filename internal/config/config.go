@@ -66,6 +66,7 @@ type Vorfilter struct {
 	MinPensum  int      `yaml:"min_pensum"` // Prozent; darunter wird aussortiert
 	Regionen   []string `yaml:"regionen"`   // erlaubte Orte; leer = alle
 	Stichworte []string `yaml:"stichworte"` // mindestens eines sollte vorkommen
+	ITTitel    []string `yaml:"it_titel"`   // IT-Begriffe im Titel: ohne Stichwort «Vorbehalt» statt «aus»; leer = Vorgabe im Code
 }
 
 // Laden liest die Umgebung und, falls vorhanden, die YAML-Datei.

@@ -107,12 +107,23 @@ func (r *Runner) durchgang(ctx context.Context, quelleID int64) {
 	sort.SliceStable(quellen, func(i, j int) bool {
 		return quellen[i].Art == model.ArtMail && quellen[j].Art != model.ArtMail
 	})
+	// Nur der allgemeine Durchgang überspringt Firmen im wöchentlichen Takt; ein Lauf für genau eine Quelle liest sie immer.
+	var takt map[int64]store.QuelleTakt
+	if quelleID == 0 {
+		if takt, err = r.Store.QuellenTakt(ctx); err != nil {
+			r.Log.Error("Takt der Quellen lesen, alle werden gelesen", "fehler", err)
+		}
+	}
 	for _, q := range quellen {
 		if quelleID != 0 && q.ID != quelleID {
 			continue
 		}
 		if ctx.Err() != nil {
 			return
+		}
+		if t, ok := takt[q.ID]; ok && !t.Faellig {
+			r.Log.Info("Quelle übersprungen, wöchentlich", "quelle", q.Name, "naechster_lauf", t.Naechster.Format(time.RFC3339))
+			continue
 		}
 		r.quelle(ctx, q)
 	}

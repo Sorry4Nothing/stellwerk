@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ZUHAUSE, treffer } from './testdaten';
-import { aufKarte, begrenzen, geometrie, imUmkreis, matchWort, naechsteAusserhalb, ortKurz, rasterKm, sortieren, verteilen, zoomFuerRing } from './logik';
+import { aufKarte, begrenzen, geometrie, imUmkreis, matchWort, naechsteAusserhalb, ortKurz, passtZurSuche, rasterKm, sortieren, verteilen, zoomFuerRing } from './logik';
 
 const g = geometrie(1000, 700);
 
@@ -65,10 +65,22 @@ describe('Liste', () => {
     expect(sortieren([a, b, c], 'naehe').map((t) => t.id)).toEqual([3, 2, 1]);
     expect(sortieren([a, b, c], 'neu').map((t) => t.id)).toEqual([3, 2, 1]);
   });
+  it('stellt bei gleichem Match «ok» vor «Vorbehalt»', () => {
+    const v = treffer(8, { match: 70, vorfilter: 'vorbehalt', vorfilter_grund: 'IT, aber kein Stichwort' });
+    const o = treffer(9, { match: 70, vorfilter: 'ok' });
+    // b (91) vorne; bei 70: die Stellen ohne Vorbehalt (neuere zuerst), dann der Vorbehalt
+    expect(sortieren([v, o, b, a], 'match').map((t) => t.id)).toEqual([2, 9, 1, 8]);
+  });
   it('verändert das Original nicht', () => {
     const l = [a, b, c];
     sortieren(l, 'match');
     expect(l.map((t) => t.id)).toEqual([1, 2, 3]);
+  });
+  it('zählt Stellen mit Vorbehalt auch ohne Stichwort zur Suche', () => {
+    const t = treffer(10, { stichwort: false, vorfilter: 'vorbehalt', vorfilter_grund: 'IT, aber kein Stichwort', distanz_km: 25 });
+    expect(passtZurSuche(t)).toBe(true);
+    expect(passtZurSuche(treffer(11, { stichwort: false }))).toBe(false);
+    expect(naechsteAusserhalb([t], 18)?.id).toBe(10);
   });
   it('nennt die nächste Stelle ausserhalb, ohne ausgeblendete', () => {
     const weit = [treffer(4, { distanz_km: 30 }), treffer(5, { distanz_km: 22 }), treffer(6, { distanz_km: 20, stichwort: false }), treffer(7, { distanz_km: null, lat: null, lon: null })];
