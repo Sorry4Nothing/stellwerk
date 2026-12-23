@@ -46,6 +46,7 @@ type Deps struct {
 	Log             *slog.Logger
 	Token           string // Pflicht bei Handler (>= 16 Zeichen), unbenutzt bei HandlerOhneAnmeldung
 	Vorfilter       func(model.Job) (ergebnis, grund string)
+	NeuPruefen      func(context.Context) // optional: wendet den Vorfilter auf alle Stellen im Status «gefunden» neu an (nach geänderten Einstellungen)
 	Laeufe          Laufstarter
 	Dossier         DossierDienst
 	ProfilPfad      string    // Datei mit dem Suchprofil (Markdown), optional

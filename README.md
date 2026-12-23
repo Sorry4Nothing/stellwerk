@@ -37,7 +37,7 @@ flowchart LR
 ```
 
 - Der Scheduler startet die Suche zu festen Uhrzeiten, dazu gibt es im Dashboard den Knopf «Jetzt suchen». Jede Quelle hat einen eigenen Adapter. Fällt eine aus, laufen die anderen weiter.
-- Der Vorfilter sortiert nur klar Unpassendes aus und nennt den Grund. Er benutzt kein Sprachmodell. Den Match in Prozent trägt Claude über den MCP-Server ein; ohne Match steht «noch nicht bewertet».
+- Der Vorfilter sortiert nur klar Unpassendes aus und nennt den Grund. Er benutzt kein Sprachmodell. Den Match in Prozent trägt Claude über den MCP-Server ein; ohne Match steht «noch nicht bewertet». Fehlt der Inserat-Text (zum Beispiel bei Stellen aus Job-Mails), sortiert «Kein Stichwort» nicht aus; K.-o.-Wörter im Titel, Pensum, Region und Ablauf gelten weiter. Der Vorfilter prüft alle Stellen im Status «gefunden» neu, sobald sich Stichwörter, Pensum oder Regionen ändern, ein Inserat-Text nachgetragen wird, das Programm startet und nach jedem Suchdurchgang (nur ein Vergleich im Speicher, keine Netzanfragen). Bereits bearbeitete Stellen und vorhandene Matches bleiben unberührt.
 - Das Dossier-Skript (`dossier/dossier.py`) macht aus Text und Word-Vorlage Anschreiben und Lebenslauf als Word und PDF.
 - Der MCP-Server ([stellwerk-mcp](https://github.com/Sorry4Nothing/stellwerk-mcp)) ist ein eigenes Repo. Er spricht nur mit der API, nie mit der Datenbank, und kann nichts löschen und nichts versenden. Über ihn holt Claude Stellen, trägt Match und Dossier-Text ein und liest Job-Mails, die Stellwerk selbst nicht liest.
 

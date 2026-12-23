@@ -347,6 +347,25 @@ func (s *Store) MatchSetzen(ctx context.Context, id int64, match int, passt, feh
 	return gefunden(res, err)
 }
 
+// GefundeneStellen liefert alle Stellen im Status «gefunden», auch abgelaufene, ohne Obergrenze.
+// Für die Neuprüfung des Vorfilters; Stellen, die du schon bearbeitet hast, gehören nicht dazu.
+func (s *Store) GefundeneStellen(ctx context.Context) ([]model.Job, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+jobSpalten+` FROM job WHERE status = ? ORDER BY id`, string(model.StatusGefunden))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []model.Job{}
+	for rows.Next() {
+		j, err := scanJob(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, j)
+	}
+	return out, rows.Err()
+}
+
 // VorfilterSetzen speichert das Ergebnis des Vorfilters samt Grund.
 func (s *Store) VorfilterSetzen(ctx context.Context, id int64, ergebnis, grund string) error {
 	if ergebnis != model.VorfilterOK && ergebnis != model.VorfilterAus {

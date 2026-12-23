@@ -29,6 +29,8 @@ type Runner struct {
 	Entdecken  func(context.Context) // optional: holt bei Bedarf die Firmenliste im Umkreis; läuft vor jedem Durchgang über alle Quellen (die Prüfung der Firmen läuft getrennt im Hintergrund)
 	Log        *slog.Logger
 
+	VorfilterNeu func(context.Context) // optional: prüft nach jedem Durchgang alle Stellen im Status «gefunden» neu
+
 	mu     sync.Mutex
 	laeuft bool
 	basis  context.Context // gilt für Läufe, die per Knopf starten (die Anfrage ist dann längst fertig)
@@ -78,6 +80,9 @@ func (r *Runner) Warten() { r.wg.Wait() }
 
 // durchgang sucht in einer Quelle (quelleID > 0) oder in allen aktiven.
 func (r *Runner) durchgang(ctx context.Context, quelleID int64) {
+	if r.VorfilterNeu != nil {
+		defer r.VorfilterNeu(ctx) // auch nach Fehlern: Text oder Ablauf können sich trotzdem geändert haben
+	}
 	if quelleID == 0 && r.Entdecken != nil {
 		r.Entdecken(ctx)
 	}

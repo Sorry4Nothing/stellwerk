@@ -223,3 +223,15 @@ func TestTeillaufLaesstStellenNichtAblaufen(t *testing.T) {
 		t.Fatalf("Teillauf hat die Stelle ablaufen lassen: %+v", jobs)
 	}
 }
+
+func TestVorfilterNeuNachJedemDurchgang(t *testing.T) {
+	a := &fakeAdapter{stellen: []model.NeueStelle{stelle("Support")}}
+	r, _ := neuerRunner(t, a)
+	var n int
+	r.VorfilterNeu = func(context.Context) { n++ }
+	r.durchgang(context.Background(), 0)
+	r.durchgang(context.Background(), 0)
+	if n != 2 {
+		t.Fatalf("erwartet 2 Aufrufe, bekam %d", n)
+	}
+}
