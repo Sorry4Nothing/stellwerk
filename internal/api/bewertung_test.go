@@ -66,3 +66,22 @@ func TestBewertungStand(t *testing.T) {
 		t.Fatalf("Adresse in der Antwort: %s", rec.Body.String())
 	}
 }
+
+// Wartende Stellen zählen «ok» und «vorbehalt», nie «aus».
+func TestBewertungZaehltVorbehaltMit(t *testing.T) {
+	u := neueUmgebung(t, func(d *Deps) { d.Bewertung = fakeBewertung{da: true} })
+	ctx := context.Background()
+	for i, vf := range []string{model.VorfilterOK, model.VorfilterVorbehalt, model.VorfilterAus} {
+		j, _, err := u.store.StelleSpeichern(ctx, model.NeueStelle{Titel: "Stelle", Firma: "Beispiel Software GmbH", Ort: "Ort" + string(rune('A'+i)), Text: "Text"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = u.store.VorfilterSetzen(ctx, j.ID, vf, "")
+	}
+	s := lies[struct {
+		Offen int `json:"offen"`
+	}](t, u.anfrage("GET", "/api/v1/bewertung", ""))
+	if s.Offen != 2 {
+		t.Fatalf("offen: %d, erwartet 2 (ok und vorbehalt)", s.Offen)
+	}
+}
