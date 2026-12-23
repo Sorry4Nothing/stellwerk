@@ -130,6 +130,8 @@ Heimdall und RackPeek: den Dienst dort von Hand eintragen, mit der Adresse `http
 
 ## Aktualisieren und anhalten
 
+**Vor dem Update die Datenbank sichern** (Abschnitt 6), denn die Migration löscht doppelte Stellen: Stellen, die sich nur in Umlauten unterscheiden («Zürich» und «Zuerich»), werden zu einer zusammengefasst. Fundorte, Verlauf, Notizen und Dossiers der gelöschten gehen auf die behaltene über.
+
 ```bash
 git pull
 docker compose up -d --build

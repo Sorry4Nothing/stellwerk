@@ -21,11 +21,11 @@ const (
 
 var (
 	// Wörter, die einen Titel nicht unterscheiden.
-	titelFuellwoerter = wortMenge("und", "oder", "and", "or", "the", "of", "for", "fuer", "für", "mit", "bei",
+	titelFuellwoerter = wortMenge("und", "oder", "and", "or", "the", "of", "for", "fuer", "mit", "bei",
 		"in", "im", "am", "an", "der", "die", "das", "den", "dem", "ein", "eine", "zu", "zur", "zum", "von",
 		"vom", "at", "to", "w", "m", "d", "gesucht", "stelle", "job", "ab", "sofort", "nach", "vereinbarung", "per")
 	// Rechtsformen und Zusätze, die eine Firma nicht unterscheiden.
-	firmaZusaetze = wortMenge("ag", "gmbh", "sa", "sarl", "sàrl", "ltd", "inc", "holding", "group", "gruppe",
+	firmaZusaetze = wortMenge("ag", "gmbh", "sa", "sarl", "ltd", "inc", "holding", "group", "gruppe",
 		"schweiz", "switzerland", "suisse", "svizzera", "ch")
 	// Stufen und Rollen: kommt eines nur in einem der beiden Titel vor, sind es zwei Stellen.
 	titelStufen = wortMenge("senior", "junior", "lead", "leiter", "leiterin", "leitung", "head", "chef", "chefin",
@@ -68,7 +68,7 @@ func FirmaKey(firma, ort string) string {
 	return strings.Join(w, " ")
 }
 
-// ortTeile trennt den Ort in Ortsname und Kanton («8000 Zürich, ZH» wird «zürich», «zh»).
+// ortTeile trennt den Ort in Ortsname und Kanton («8000 Zürich, ZH» wird «zuerich», «zh»).
 // Postleitzahl, «Kanton», «Schweiz» fallen weg.
 func ortTeile(ort string) (stadt, kanton string) {
 	var w []string

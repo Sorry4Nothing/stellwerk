@@ -25,7 +25,7 @@ func TestFirmaKey(t *testing.T) {
 		t.Error("ohne Rest muss der Schlüssel leer sein")
 	}
 	// Die Firma besteht nur aus dem Ort: der Name bleibt stehen.
-	if FirmaKey("Zürich", "Zürich") != "zürich" {
+	if FirmaKey("Zürich", "Zürich") != "zuerich" {
 		t.Error("Firma darf nicht ganz wegfallen")
 	}
 }
@@ -105,5 +105,50 @@ func TestTitelWoerter(t *testing.T) {
 	got := NeueMerkmale("Muster AG", "Leiter der Buchhaltung (m/w/d) 80-100%", "").TitelWoerter()
 	if len(got) != 2 || got[0] != "buchhaltung" || got[1] != "leiter" {
 		t.Fatalf("%v", got)
+	}
+}
+
+func TestUmlauteVereinheitlichen(t *testing.T) {
+	gleich := [][2]string{
+		{"Zürich", "Zuerich"},
+		{"ZÜRICH", "zuerich"},
+		{"Müller Software AG", "Mueller Software AG"},
+		{"Grosse Straße", "Grosse Strasse"},
+		{"Köln", "Koeln"},
+		{"Bäckerei", "Baeckerei"},
+		{"Genève", "Geneve"},
+		{"Café Beispiel", "Cafe Beispiel"},
+		{"Piñata", "Pinata"},
+		{"Ça va", "Ca va"},
+	}
+	for _, p := range gleich {
+		if a, b := normal(p[0]), normal(p[1]); a != b {
+			t.Errorf("%q = %q, %q = %q", p[0], a, p[1], b)
+		}
+		if DedupeKey("Müller AG", "Entwickler", p[0]) != DedupeKey("Müller AG", "Entwickler", p[1]) {
+			t.Errorf("DedupeKey unterscheidet %q und %q", p[0], p[1])
+		}
+	}
+	if normal("Ünïcödé Ärger") != "uenicoede aerger" {
+		t.Errorf("normal: %q", normal("Ünïcödé Ärger"))
+	}
+	// Verschiedene Wörter bleiben verschieden.
+	if normal("Muller") == normal("Müller") {
+		t.Error("«Muller» und «Müller» sind verschiedene Namen")
+	}
+}
+
+func TestMerkmaleMitUmlauten(t *testing.T) {
+	a := NeueMerkmale("Müller Software AG", "Entwickler für Webanwendungen (m/w/d)", "8000 Zürich, ZH")
+	b := NeueMerkmale("Mueller Software AG Schweiz", "Entwickler fuer Webanwendungen", "Zuerich")
+	if a.Firma != b.Firma || a.Stadt != b.Stadt || !a.GleicheStelle(b) {
+		t.Errorf("%+v / %+v", a, b)
+	}
+	if a.Firma != "mueller software" || a.Stadt != "zuerich" || a.Kanton != "zh" {
+		t.Errorf("%+v", a)
+	}
+	// Firma mit Ortszusatz am Ende: auch dann, wenn nur eine Seite Umlaute ausschreibt.
+	if FirmaKey("Müller Zürich AG", "Zuerich") != FirmaKey("Mueller AG", "Zürich") {
+		t.Error("Ortszusatz mit Umlaut müsste wegfallen")
 	}
 }
