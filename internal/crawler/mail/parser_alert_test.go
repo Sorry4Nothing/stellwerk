@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/Sorry4Nothing/stellwerk/internal/model"
 )
 
 // Erfundene Mail im Aufbau eines Job-Alerts: pro Stelle eine Zeile mit Logo-Link ohne Text, dann
@@ -149,7 +151,7 @@ func TestPensumAusTitel(t *testing.T) {
 		"Entwickler 100%-80%":                  {0, 0},
 		"Entwickler Java 17 und Spring Boot 3": {0, 0},
 	} {
-		if min, max := pensumAusTitel(titel); [2]int{min, max} != want {
+		if min, max := model.PensumImTitel(titel); [2]int{min, max} != want {
 			t.Errorf("%q: %d–%d, erwartet %v", titel, min, max, want)
 		}
 	}

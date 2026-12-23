@@ -37,7 +37,7 @@ export interface Job {
   erstmals_gesehen: string;
   zuletzt_gesehen: string;
   abgelaufen: boolean;
-  vorfilter: '' | 'ok' | 'aus';
+  vorfilter: '' | 'ok' | 'vorbehalt' | 'aus';
   vorfilter_grund: string;
   /** null = noch nicht bewertet. Nie eine Zahl erfinden. */
   match: number | null;
@@ -106,9 +106,15 @@ export interface BewertungStand {
 /** GET /jobs/vorfilter: Stellen im Status «gefunden» nach dem Urteil des Vorfilters. */
 export type VorfilterArt = 'abgelaufen' | 'titel' | 'pensum' | 'ort' | 'stichwort' | 'andere';
 
+export type VorfilterVorbehaltArt = 'it_ohne_stichwort' | 'pensum';
+
 export interface VorfilterStand {
   ok: number;
+  /** Stellen mit Vorbehalt: bleiben in der Liste, der Grund steht dabei. */
+  vorbehalt: number;
   aus: number;
+  /** Vorbehalte nach Art des Grundes, häufigste zuerst */
+  vorbehalt_gruende: { art: VorfilterVorbehaltArt; anzahl: number }[];
   /** Aussortierte nach Art des Grundes, häufigste zuerst */
   gruende: { art: VorfilterArt; anzahl: number }[];
 }
@@ -144,6 +150,10 @@ export interface Quelle {
   zustand_grund: string;
   letzter_lauf: string | null;
   letzte_anzahl: number;
+  /** Nur in der Liste: «woechentlich» bei Firmen ohne passende Stellen, sonst «normal». */
+  takt?: 'normal' | 'woechentlich';
+  /** Bei «woechentlich»: ab wann die Quelle wieder gelesen wird. */
+  naechster_lauf?: string;
 }
 
 export interface Lauf {
@@ -161,7 +171,7 @@ export interface JobsFilter {
   status?: string;
   suche?: string;
   min_match?: number;
-  vorfilter?: 'ok' | 'aus';
+  vorfilter?: 'ok' | 'vorbehalt' | 'aus';
   offen?: '1';
   sortierung?: 'neu' | 'match' | 'titel';
   limit?: number;
@@ -367,6 +377,9 @@ export interface KarteTreffer {
   distanz_km: number | null;
   /** false: nur wegen der Stichwörter ausgeblendet */
   stichwort: boolean;
+  /** Urteil des Vorfilters; fehlt, solange der Server es nicht mitschickt. */
+  vorfilter?: '' | 'ok' | 'vorbehalt' | 'aus';
+  vorfilter_grund?: string;
 }
 
 export interface Karte {

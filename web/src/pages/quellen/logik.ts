@@ -1,6 +1,6 @@
 // Reine Logik der Quellenseite: Zeilentexte und Zeitangaben.
 import type { Quelle } from '../../api';
-import { datumZeitCH, zeitCH } from '../../ui';
+import { datumCH, datumZeitCH, zeitCH } from '../../ui';
 
 /** «Heute 06:10», «Gestern 06:10» oder «21.12.2026, 06:10». */
 export function zeitText(iso: string, jetzt: Date): string {
@@ -37,6 +37,13 @@ export function fehlerText(art: Quelle['art'], text: string): string {
   if (t.startsWith('Mail: Ordner nicht lesbar')) return 'Der Ordner im Postfach ist nicht lesbar';
   if (t === 'abgebrochen') return 'abgebrochen';
   return t === '' ? '' : 'Das Postfach konnte nicht gelesen werden';
+}
+
+/** Hinweis für Firmen im wöchentlichen Takt, sonst null. Nur Text, damit er ohne Farbe und Symbol lesbar bleibt. */
+export function taktText(q: Pick<Quelle, 'takt' | 'naechster_lauf'>, jetzt: Date): string | null {
+  if (q.takt !== 'woechentlich') return null;
+  const dran = q.naechster_lauf && new Date(q.naechster_lauf).getTime() > jetzt.getTime() ? `, wieder dran ab ${datumCH(q.naechster_lauf)}` : '';
+  return `Wöchentlich: keine passenden Stellen${dran}`;
 }
 
 /** Die zweite Zeile einer Quelle: was zuletzt war. Fehlender Schlüssel ist ruhig; Angehalten und Fehler gehen vor «Ausgeschaltet». */

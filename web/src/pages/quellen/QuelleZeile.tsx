@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { quelleLaeufe, useApi, type Quelle } from '../../api';
 import { Button, FehlerZustand, Skeleton, Toggle, datumZeitCH } from '../../ui';
-import { fehlerText, nichtEingerichtet, zeilenText } from './logik';
+import { fehlerText, nichtEingerichtet, taktText, zeilenText } from './logik';
 
 function Laeufe({ id, art }: { id: number; art: Quelle['art'] }) {
   const stand = useApi((signal) => quelleLaeufe(id, 5, { signal }), [id]);
@@ -37,6 +37,7 @@ export function QuelleZeile({ q, jetzt, onAktiv, onFortsetzen, onSuchen }: Props
   const [laeufeOffen, setLaeufeOffen] = useState(false);
   const z = zeilenText(q, jetzt);
   const ohneZugang = nichtEingerichtet(q);
+  const takt = q.aktiv && q.zustand === 'ok' ? taktText(q, jetzt) : null;
 
   async function tun(f: () => Promise<void>) {
     setLaeuft(true);
@@ -52,6 +53,7 @@ export function QuelleZeile({ q, jetzt, onAktiv, onFortsetzen, onSuchen }: Props
       <div className="qu-info">
         <h3 className="qu-name">{q.name}</h3>
         <p className={`qu-status${z.ton === 'warn' ? ' qu-status-warn' : ''}`}>{z.text}</p>
+        {takt && <p className="qu-takt">{takt}</p>}
       </div>
       <div className="qu-aktionen">
         {q.zustand === 'angehalten' && (

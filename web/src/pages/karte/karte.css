@@ -147,6 +147,9 @@
 .kf-punkt-offen text { fill: var(--gedaempft); }
 .kf-punkt-gewaehlt .kf-punkt-kreis { fill: var(--akzent); stroke: var(--bg); }
 /* Auswahl: der Punkt wächst auf 1,25 und wird orange */
+/* Vorbehalt: kleines Warnzeichen am Punkt; der Grund steht in der Liste und im Namen des Punktes */
+.kf-vorbehalt-flaeche { fill: var(--bg); stroke: var(--akzent-text); stroke-width: 2; stroke-linejoin: round; }
+.kf-vorbehalt-strich { fill: none; stroke: var(--akzent-text); stroke-width: 2; stroke-linecap: round; }
 .kf-pk { transition: transform var(--dauer-aufklappen) var(--kurve); }
 .kf-punkt-kreis { transition: fill var(--dauer-erscheinen) var(--kurve); }
 .kf-punkt-gewaehlt .kf-pk { transform: scale(1.25); }

@@ -12,6 +12,7 @@ import {
   Skeleton,
   StatusChip,
   SuchFeld,
+  Vorbehalt,
   datumCH,
   fehlerMeldung,
   useSeitentitel,
@@ -30,6 +31,7 @@ import {
   type Sortierung,
   type StatusFilter,
   type VermittlerFilter,
+  type VorbehaltFilter,
 } from './filter';
 import { VorfilterBlock } from './VorfilterBlock';
 import './stellen.css';
@@ -71,15 +73,20 @@ const PENSUM_OPTIONEN: readonly { wert: PensumFilter; label: string }[] = [
   { wert: '80', label: 'ab 80 %' },
   { wert: '100', label: '100 %' },
 ];
+const VORBEHALT_OPTIONEN: readonly { wert: VorbehaltFilter; label: string }[] = [
+  { wert: 'zeigen', label: 'Zeigen' },
+  { wert: 'nur', label: 'Nur mit Vorbehalt' },
+  { wert: 'ausblenden', label: 'Ausblenden' },
+];
 const SORT_OPTIONEN: readonly { wert: Sortierung; label: string }[] = [
   { wert: 'match', label: 'Höchster Match zuerst' },
   { wert: 'neu', label: 'Neueste zuerst' },
   { wert: 'titel', label: 'Titel A bis Z' },
 ];
 
-/** Wie viele der selteneren Filter (Firma, Vermittler, Pensum, Aussortierte, Abgelaufene) gesetzt sind. */
+/** Wie viele der selteneren Filter (Firma, Vermittler, Pensum, Vorbehalt, Aussortierte, Abgelaufene) gesetzt sind. */
 const weitereAktiv = (f: Filter) =>
-  [f.firma !== '', f.vermittler !== 'alle', f.pensum !== 'alle', f.aussortierte, f.abgelaufene].filter(Boolean).length;
+  [f.firma !== '', f.vermittler !== 'alle', f.pensum !== 'alle', f.vorbehalt !== 'zeigen', f.aussortierte, f.abgelaufene].filter(Boolean).length;
 
 export default function StellenSeite() {
   useSeitentitel('Stellen');
@@ -174,6 +181,7 @@ export default function StellenSeite() {
               />
               <Auswahl label="Vermittler" wert={filter.vermittler} optionen={VERMITTLER_OPTIONEN} onChange={(vermittler) => aendern({ vermittler })} />
               <Auswahl label="Pensum" wert={filter.pensum} optionen={PENSUM_OPTIONEN} onChange={(pensum) => aendern({ pensum })} />
+              <Auswahl label="Vorbehalt" wert={filter.vorbehalt} optionen={VORBEHALT_OPTIONEN} onChange={(vorbehalt) => aendern({ vorbehalt })} />
               <Auswahl label="Sortieren nach" wert={filter.sortierung} optionen={SORT_OPTIONEN} onChange={(sortierung) => aendern({ sortierung })} />
               <div className="stellen-haken-gruppe">
                 <Haken checked={filter.aussortierte} onChange={(aussortierte) => aendern({ aussortierte })}>
@@ -186,7 +194,12 @@ export default function StellenSeite() {
             </div>
           </form>
 
-          <VorfilterBlock aussortierteZeigen={filter.aussortierte} onAussortierteZeigen={(aussortierte) => aendern({ aussortierte })} />
+          <VorfilterBlock
+            aussortierteZeigen={filter.aussortierte}
+            onAussortierteZeigen={(aussortierte) => aendern({ aussortierte })}
+            vorbehalt={filter.vorbehalt}
+            onVorbehalt={(vorbehalt) => aendern({ vorbehalt })}
+          />
 
           <div className="stellen-anzahl-zeile">
             <p className="stellen-anzahl" role="status">
@@ -227,6 +240,7 @@ function Zeile({ job: j }: { job: Job }) {
       <span className="stellen-zeile-text">
         <span className="stellen-zeile-titel">{j.titel}</span>
         <span className="stellen-zeile-angaben">{angaben || 'Firma und Ort unbekannt'}</span>
+        {j.vorfilter === 'vorbehalt' && <Vorbehalt grund={j.vorfilter_grund} />}
       </span>
       <span className="stellen-zeile-marken">
         {j.status !== 'gefunden' && <StatusChip status={j.status} />}

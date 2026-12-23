@@ -3,7 +3,6 @@ package mail
 import (
 	"net/url"
 	"regexp"
-	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -47,10 +46,7 @@ var detailWoerter = map[string]bool{
 }
 
 // Eine Prozentangabe wie «80 %», «60-80%», «80%-100%» oder «80 bis 100 %».
-var (
-	pensumMuster = regexp.MustCompile(`\b(\d{2,3})\s*(?:(?:-|–|bis)\s*(\d{2,3})\s*)?%`)
-	pensumTitel  = regexp.MustCompile(`\b(\d{2,3})(?:\s*%)?\s*(?:(?:-|–|—|bis)\s*(\d{2,3})\s*%|%)`)
-)
+var pensumMuster = regexp.MustCompile(`\b(\d{2,3})\s*(?:(?:-|–|bis)\s*(\d{2,3})\s*)?%`)
 
 // Lesen liefert die Stellen einer Mail.
 func (LinkParser) Lesen(m Mail) []model.NeueStelle {
@@ -101,7 +97,7 @@ func ausHTML(h string) []model.NeueStelle {
 		gesehen[l.link] = true
 		s := model.NeueStelle{Titel: kuerzen(titel, maxTitel), URL: l.link}
 		s.Firma, s.Ort = firmaOrtNach(l.a)
-		s.PensumMin, s.PensumMax = pensumAusTitel(titel)
+		s.PensumMin, s.PensumMax = model.PensumImTitel(titel)
 		if s.PensumMin == 0 {
 			s.PensumMin, s.PensumMax = pensumImBlock(l.a, links)
 		}
@@ -144,7 +140,7 @@ func ausText(t string) []model.NeueStelle {
 			}
 		}
 		s.Titel = kuerzen(s.Titel, maxTitel)
-		s.PensumMin, s.PensumMax = pensumAusTitel(s.Titel)
+		s.PensumMin, s.PensumMax = model.PensumImTitel(s.Titel)
 		stellen = append(stellen, s)
 		i = j
 	}
@@ -233,26 +229,6 @@ func gueltigFirmaOrt(firma, ort string) bool {
 	return firma != "" && ort != "" && utf8.RuneCountInString(firma) <= maxFirma && utf8.RuneCountInString(ort) <= maxFirma
 }
 
-// pensumAusTitel liest das Pensum aus dem Titel, wenn dort genau eine Angabe steht. Sonst 0, 0.
-func pensumAusTitel(titel string) (min, max int) {
-	return pensumAusTreffern(pensumTitel.FindAllStringSubmatch(titel, -1))
-}
-
-func pensumAusTreffern(treffer [][]string) (min, max int) {
-	if len(treffer) != 1 {
-		return 0, 0
-	}
-	min, _ = strconv.Atoi(treffer[0][1])
-	max = min
-	if treffer[0][2] != "" {
-		max, _ = strconv.Atoi(treffer[0][2])
-	}
-	if min < 10 || max > 100 || min > max {
-		return 0, 0
-	}
-	return min, max
-}
-
 // pensumImBlock sucht den grössten Block um den Link, der keine andere Stelle enthält (nie
 // body oder html), und liest daraus eine einzige Prozentangabe. Sonst 0, 0.
 func pensumImBlock(a *html.Node, links []stellenLink) (min, max int) {
@@ -266,7 +242,7 @@ func pensumImBlock(a *html.Node, links []stellenLink) (min, max int) {
 	if block == nil {
 		return 0, 0
 	}
-	return pensumAusTreffern(pensumMuster.FindAllStringSubmatch(bereinigt(text(block)), -1))
+	return model.PensumAusTreffern(pensumMuster.FindAllStringSubmatch(bereinigt(text(block)), -1))
 }
 
 // anzahlStellen zählt, wie viele verschiedene Stellenadressen unter n liegen.
@@ -310,6 +286,8 @@ func kuerzen(s string, n int) string {
 	return s
 }
 
+// bereinigt macht aus Leerraum ein Leerzeichen und aus U+0096 (Windows-Gedankenstrich, als Latin-1
+// gelesen) einen Gedankenstrich. Alle gelesenen Titel, Firmen und Orte laufen hier durch.
 func bereinigt(s string) string {
-	return strings.Join(strings.Fields(strings.ReplaceAll(s, "\u00a0", " ")), " ")
+	return strings.Join(strings.Fields(strings.ReplaceAll(model.GedankenstrichRepariert(s), "\u00a0", " ")), " ")
 }

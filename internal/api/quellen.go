@@ -4,10 +4,19 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/Sorry4Nothing/stellwerk/internal/model"
+	"github.com/Sorry4Nothing/stellwerk/internal/store"
 )
+
+// quelleMitTakt ist eine Quelle in der Liste, dazu ihr Takt (wöchentlich: keine passenden Stellen) und der Zeitpunkt des nächsten Laufs.
+type quelleMitTakt struct {
+	model.Quelle
+	Takt          string     `json:"takt"`
+	NaechsterLauf *time.Time `json:"naechster_lauf,omitempty"`
+}
 
 func (a *API) quellenListe(w http.ResponseWriter, r *http.Request) {
 	q, err := a.Store.Quellen(r.Context())
@@ -15,7 +24,19 @@ func (a *API) quellenListe(w http.ResponseWriter, r *http.Request) {
 		a.intern(w, r, err)
 		return
 	}
-	json200(w, http.StatusOK, q)
+	takt, err := a.Store.QuellenTakt(r.Context())
+	if err != nil {
+		a.intern(w, r, err)
+		return
+	}
+	out := make([]quelleMitTakt, len(q))
+	for i, x := range q {
+		out[i] = quelleMitTakt{Quelle: x, Takt: store.TaktNormal}
+		if t, ok := takt[x.ID]; ok {
+			out[i].Takt, out[i].NaechsterLauf = t.Takt, t.Naechster
+		}
+	}
+	json200(w, http.StatusOK, out)
 }
 
 type quelleEingabe struct {
