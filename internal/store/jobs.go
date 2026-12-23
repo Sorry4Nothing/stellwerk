@@ -13,7 +13,7 @@ import (
 
 const jobSpalten = `id, titel, firma, ist_vermittler, ort, pensum_min, pensum_max, text, kontakt,
 	bewerbungsweg, erstmals_gesehen, zuletzt_gesehen, abgelaufen, vorfilter, vorfilter_grund,
-	match, passt, fehlt, bewertet_von, bewertet_am, status, notizen, beworben_am, antwort_am, gespraech_am, gespraech_ort`
+	match, passt, fehlt, bewertet_von, bewertet_am, status, notizen, beworben_am, antwort_am, gespraech_am, gespraech_ort, text_rang`
 
 func scanJob(s scanner) (model.Job, error) {
 	var (
@@ -27,7 +27,7 @@ func scanJob(s scanner) (model.Job, error) {
 	)
 	err := s.Scan(&j.ID, &j.Titel, &j.Firma, &vermittler, &j.Ort, &j.PensumMin, &j.PensumMax, &j.Text,
 		&j.Kontakt, &j.Bewerbungsweg, &erstmals, &zuletzt, &abgelaufen, &j.Vorfilter, &j.VorfilterGrund,
-		&match, &j.Passt, &j.Fehlt, &j.BewertetVon, &bewertetAm, &status, &j.Notizen, &beworben, &antwort, &gespraech, &j.GespraechOrt)
+		&match, &j.Passt, &j.Fehlt, &j.BewertetVon, &bewertetAm, &status, &j.Notizen, &beworben, &antwort, &gespraech, &j.GespraechOrt, &j.TextRang)
 	if err != nil {
 		return j, err
 	}
@@ -73,10 +73,10 @@ func (s *Store) StelleSpeichern(ctx context.Context, n model.NeueStelle) (job mo
 	case !bekannt:
 		neu = true
 		res, err := tx.ExecContext(ctx, `INSERT INTO job (dedupe_key, firma_key, titel, firma, ist_vermittler, ort,
-			pensum_min, pensum_max, text, kontakt, bewerbungsweg, erstmals_gesehen, zuletzt_gesehen)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			pensum_min, pensum_max, text, text_rang, kontakt, bewerbungsweg, erstmals_gesehen, zuletzt_gesehen)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			key, model.FirmaKey(n.Firma, n.Ort), n.Titel, n.Firma, boolInt(n.IstVermittler), n.Ort, n.PensumMin, n.PensumMax,
-			n.Text, n.Kontakt, n.Bewerbungsweg, jetzt, jetzt)
+			n.Text, textRang(n), n.Kontakt, n.Bewerbungsweg, jetzt, jetzt)
 		if err != nil {
 			return job, false, err
 		}
@@ -87,12 +87,14 @@ func (s *Store) StelleSpeichern(ctx context.Context, n model.NeueStelle) (job mo
 		}
 	default:
 		// Bekannte Stelle: zuletzt gesehen nachführen, wieder als offen markieren,
-		// leere Felder aus dem neuen Fund auffüllen.
+		// leere Felder aus dem neuen Fund auffüllen. Der Text folgt der Rangfolge (model.TextErsetzt).
+		if err := textUebernehmen(ctx, tx, id, n.Text, n.TextRang); err != nil {
+			return job, false, err
+		}
 		if _, err := tx.ExecContext(ctx, `UPDATE job SET zuletzt_gesehen = ?, abgelaufen = 0,
-			text = CASE WHEN text = '' THEN ? ELSE text END,
 			kontakt = CASE WHEN kontakt = '' THEN ? ELSE kontakt END,
 			bewerbungsweg = CASE WHEN bewerbungsweg = '' THEN ? ELSE bewerbungsweg END
-			WHERE id = ?`, jetzt, n.Text, n.Kontakt, n.Bewerbungsweg, id); err != nil {
+			WHERE id = ?`, jetzt, n.Kontakt, n.Bewerbungsweg, id); err != nil {
 			return job, false, err
 		}
 	}
@@ -128,6 +130,14 @@ func (s *Store) StelleSpeichern(ctx context.Context, n model.NeueStelle) (job mo
 	}
 	job, err = s.Job(ctx, id)
 	return job, neu, err
+}
+
+// textRang ist der Rang, mit dem der Text einer neuen Stelle gespeichert wird. Ohne Text gilt 1.
+func textRang(n model.NeueStelle) int {
+	if strings.TrimSpace(n.Text) == "" {
+		return model.TextRangZusammenfassung
+	}
+	return max(n.TextRang, model.TextRangZusammenfassung)
 }
 
 // Job liest eine Stelle samt Fundorten.
@@ -299,6 +309,8 @@ type JobAenderung struct {
 	AntwortAm     *time.Time
 	GespraechAm   *time.Time
 	GespraechOrt  *string
+	// Text kommt von aussen (API) und gilt als Zusammenfassung, Rang 1: ein besserer vorhandener Text bleibt.
+	Text *string
 }
 
 // JobAendern schreibt die gesetzten Felder.
@@ -332,12 +344,27 @@ func (s *Store) JobAendern(ctx context.Context, id int64, a JobAenderung) error 
 	if a.GespraechOrt != nil {
 		add("gespraech_ort", *a.GespraechOrt)
 	}
-	if len(sets) == 0 {
+	if len(sets) == 0 && a.Text == nil {
 		return nil
 	}
-	args = append(args, id)
-	res, err := s.db.ExecContext(ctx, `UPDATE job SET `+strings.Join(sets, ", ")+` WHERE id = ?`, args...)
-	return gefunden(res, err)
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if a.Text != nil {
+		if err := textUebernehmen(ctx, tx, id, *a.Text, model.TextRangZusammenfassung); err != nil {
+			return err
+		}
+	}
+	if len(sets) > 0 {
+		args = append(args, id)
+		res, err := tx.ExecContext(ctx, `UPDATE job SET `+strings.Join(sets, ", ")+` WHERE id = ?`, args...)
+		if err := gefunden(res, err); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // MatchSetzen trägt die Bewertung ein, die von aussen kommt (über die API, z. B. vom MCP-Server).

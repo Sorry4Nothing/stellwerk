@@ -30,6 +30,8 @@ export interface Job {
   pensum_max: number;
   /** Inserat-Text: fremder Inhalt, nur als Text anzeigen, nie als HTML. */
   text: string;
+  /** Herkunft des Textes: 3 Firmenseite, 2 Portal oder Mail, 1 Zusammenfassung oder von aussen. */
+  text_rang?: 1 | 2 | 3;
   kontakt: string;
   bewerbungsweg: string;
   erstmals_gesehen: string;

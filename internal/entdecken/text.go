@@ -53,7 +53,7 @@ type karriereseite struct {
 // Ergaenzen geht die Stellen ohne Text durch, bei denen die letzte Suche mehr als
 // sieben Tage her ist. Eine Stelle bekommt nur dann Text, wenn auf der Karriereseite
 // der Firma genau ein Text zu einer Stelle mit ähnlichem Titel gehört (model.Merkmale.GleicheStelle);
-// im Zweifel bleibt sie, wie sie ist. Vorhandener Text wird nie überschrieben.
+// im Zweifel bleibt sie, wie sie ist. Gesucht wird nur bei Stellen ohne Text; der Text der Firmenseite hat Rang 3 und ersetzt nach den Regeln aus model.TextErsetzt.
 func (t *TextErgaenzer) Ergaenzen(ctx context.Context) {
 	jobs, err := t.Speicher.JobsOhneText(ctx, t.jetzt().Add(-textFrist))
 	if err != nil || len(jobs) == 0 {
@@ -105,7 +105,7 @@ func (t *TextErgaenzer) Ergaenzen(ctx context.Context) {
 				continue
 			}
 			if _, _, err := t.Speicher.StelleSpeichern(ctx, model.NeueStelle{
-				Titel: j.Titel, Firma: j.Firma, Ort: j.Ort, Text: text, URL: url, QuelleID: s.quelleID,
+				Titel: j.Titel, Firma: j.Firma, Ort: j.Ort, Text: text, TextRang: model.TextRangFirmenseite, URL: url, QuelleID: s.quelleID,
 			}); err != nil {
 				t.Log.Error("Text speichern", "stelle", j.ID, "fehler", err)
 				break
