@@ -219,6 +219,24 @@ Eine Stelle, die schon von Hand oder über den MCP eingetragen ist, wird durch d
 
 Heimdall und RackPeek: den Dienst dort von Hand eintragen, mit der Adresse `http://<server>:<port>/`.
 
+## Doppelte Stellen prüfen
+
+Stellwerk fasst gleiche Stellen beim Speichern selbst zusammen. Eine Regel gilt für neue Funde, aber nie von selbst für Stellen, die schon in der Datenbank stehen: bei **gleicher Firma und gleichem (oder leerem) Ort ist der Titel der einen Stelle der Anfang des Titels der anderen**, zum Beispiel «Junior Software Engineer» und «Junior Software Engineer 80-100% - Schwerpunkt …». Gemeint ist der Anfang der Wortfolge nach Entfernen von Pensum, «(m/w/d)» und Füllwörtern; der kürzere Titel hat mindestens zwei Wörter. Es gibt keine Zusammenfassung bei einem Widerspruch: ein Stufenwort (Senior, Junior, Lead, Leiter …) oder eine Zahl steht nur im längeren Titel nach dem Anfang, oder beide Stellen haben ein Pensum und die Bereiche überschneiden sich nicht (60 % gegen 100 %; «80-100 %» und «100 %» überschneiden sich). Ein Pensum im Titel zählt, wenn die Stelle selbst keines hat; fehlt es bei einer Seite, ist das kein Widerspruch. Zwei schon beworbene Stellen bleiben immer getrennt.
+
+Für bestehende Stellen gibt es zwei Befehle. Zuerst ansehen, was zusammengefasst würde; das ändert nichts (die Datenbank wird nur lesend geöffnet):
+
+```bash
+docker compose exec stellwerk /app/stellwerk dubletten-paare
+```
+
+Pro Zeile steht `ID kurz, ID lang | Firma | Ort | Titel kurz | Titel lang | Status kurz/lang | Match kurz/lang`. In einer zweiten Liste stehen ähnliche Paare, die getrennt bleiben, mit Grund (Stufe, Pensum, beide beworben). Die Ausgabe enthält Inhalte aus deinen Stellen und geht nur ins Terminal, nicht ins Log. Dann genau die Paare zusammenführen, die du willst (die Reihenfolge der IDs im Paar ist egal, jede Stelle darf nur in einem Paar vorkommen):
+
+```bash
+docker compose exec stellwerk /app/stellwerk dubletten-zusammenfuehren -paare 3:95,7:12
+```
+
+Jedes genannte Paar muss die Regel als zusammenfassbar erkennen, sonst bricht der Befehl ab und ändert nichts. Ohne `-paare` gibt es einen Fehler; «alle» gibt es nicht. Welche Stelle bleibt, bestimmt dieselbe Regel wie bei der übrigen Zusammenführung (weiterer Status ab «passt nicht», dann Match, dann weiterer Status, dann die ältere). Fundorte, Verlauf, Dossiers, Notizen, Text und Bewertung gehen wie dort auf die behaltene über. Alles läuft in einer Transaktion mit Zählprüfung: stimmen Stellen, Verlauf, Dossiers und Fundorte hinterher nicht, wird nichts übernommen. Sichere vorher die Datenbank (Abschnitt 6).
+
 ## Aktualisieren und anhalten
 
 **Vor dem Update die Datenbank sichern** (Abschnitt 6), denn die Migration löscht doppelte Stellen: Stellen, die sich nur in Umlauten unterscheiden («Zürich» und «Zuerich»), werden zu einer zusammengefasst. Fundorte, Verlauf, Notizen und Dossiers der gelöschten gehen auf die behaltene über. Text und Bewertung (Match, «passt», «fehlt», Modell, Datum, Fingerabdruck) bleiben als Ganzes die der Stelle mit dem höheren Text-Rang, auch wenn deren Match tiefer ist; bei gleichem Rang gilt die neuere Bewertung. Hat diese Stelle noch keinen Match, bleibt der alte vorläufig und die Stelle wird neu bewertet. Der «Match bei Bewerbung» ändert sich nie. Ausserdem entfernt die Migration einmalig aus allen gespeicherten Fund-Adressen die persönlichen und wechselnden Parameter (`hash`, `profile-id`, `uid`, `mid`, `reference-date`, `utm_*`). Adressen, die danach gleich sind, werden zu einem Fundort, und Stellen, die sich nur durch «Zurich», «Zürich» oder «Stadt Zürich» unterscheiden, werden zusammengefasst.

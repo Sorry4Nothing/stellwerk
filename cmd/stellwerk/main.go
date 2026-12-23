@@ -44,6 +44,10 @@ func main() {
 		err = importieren(log, os.Args[2]) // stellwerk import <datei>: Stellenliste einlesen
 	} else if len(os.Args) >= 2 && os.Args[1] == "bewertung-vergleich" {
 		err = vergleichen(log, os.Args[2:], os.Stdout) // Modelle nebeneinander prüfen, schreibt nichts in die Datenbank
+	} else if len(os.Args) >= 2 && os.Args[1] == "dubletten-paare" {
+		err = dublettenPaare(os.Args[2:], os.Stdout) // zeigt Paare mit Titelanfang, ändert nichts
+	} else if len(os.Args) >= 2 && os.Args[1] == "dubletten-zusammenfuehren" {
+		err = dublettenZusammenfuehren(os.Args[2:], os.Stdout) // fasst genau die genannten Paare zusammen
 	} else {
 		err = run(log)
 	}
