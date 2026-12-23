@@ -31,6 +31,7 @@ type Config struct {
 	OverpassURL    string // Overpass-Dienst für die Firmenliste, leer = overpass-api.de; für einen Spiegel, wenn der öffentliche Dienst überlastet ist, oder für Tests
 	AdzunaID       string // Adzuna-API (Schweiz): App-ID, nur aus der Umgebung; leer = Quelle aus
 	AdzunaKey      string // Adzuna-API: Schlüssel, nur aus der Umgebung, nie loggen
+	Mail           Mail   // Postfach für die Job-Mails (#87), nur aus der Umgebung
 	Datei          Datei  // Inhalt der config.yaml
 
 	// Lokales Modell für die Bewertung (Ollama im Heimnetz), optional. Ohne Adresse oder ohne Modelle bleibt die Bewertung aus.
@@ -100,6 +101,7 @@ func Laden(env func(string) string) (Config, error) {
 		}
 		c.LLMZeitlimit = d
 	}
+	c.Mail = mailLaden(env)
 	if c.APIAdresse != "" {
 		if c.APIAdresse == c.Adresse {
 			return c, errors.New("STELLWERK_API_ADRESSE muss ein anderer Port sein als STELLWERK_ADDR")

@@ -91,6 +91,10 @@ func run(log *slog.Logger) error {
 			},
 		})
 	}
+	// job-mails (#87):
+	if err := mailEinrichten(ctx, st, cfg.Mail, adapter, log); err != nil {
+		return err
+	}
 	//
 	// Suchbegriffe, Stichwörter und Suchzeiten kommen aus den Einstellungen im Dashboard,
 	// dann aus config.yaml; K.o.-Wörter und Mindestpensum zusätzlich aus dem Suchprofil (STELLWERK_PROFIL). Der Vorfilter und der Runner lesen sie bei jedem Lauf neu.

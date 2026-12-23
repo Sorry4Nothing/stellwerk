@@ -248,3 +248,55 @@ func TestNachlaufLaeuftNachJedemDurchgang(t *testing.T) {
 		t.Fatalf("Nachlauf nach Abbruch: %d", n)
 	}
 }
+
+// artAdapter trägt seinen Aufruf in eine gemeinsame Liste ein.
+type artAdapter struct {
+	art     string
+	liste   *[]string
+	err     error
+	stellen []model.NeueStelle
+}
+
+func (a *artAdapter) Art() string { return a.art }
+func (a *artAdapter) Suchen(context.Context, model.Quelle, *crawler.Client, config.Suche) ([]model.NeueStelle, error) {
+	*a.liste = append(*a.liste, a.art)
+	return a.stellen, a.err
+}
+
+func TestJobMailsLaufenZuerstUndFehlerStopptNichts(t *testing.T) {
+	ctx := context.Background()
+	r, firma := neuerRunner(t, &fakeAdapter{})
+	// «Zeta» kommt im Alphabet nach der Firma: ohne Sortierung liefe die Mail zuletzt.
+	mail, _ := r.Store.QuelleAnlegen(ctx, "Zeta Job-Mails", model.ArtMail, "")
+	r.Store.QuelleAnlegen(ctx, "Alt Mails", model.ArtMail, "") // eine zweite Mail-Quelle: auch sie läuft vor der Firma
+
+	var liste []string
+	r.Adapter = map[string]crawler.Adapter{
+		model.ArtFirma: &artAdapter{art: model.ArtFirma, liste: &liste, stellen: []model.NeueStelle{stelle("Support")}},
+		model.ArtMail:  &artAdapter{art: model.ArtMail, liste: &liste, err: errors.New("Mail: Anmeldung abgelehnt")},
+	}
+	r.durchgang(ctx, 0)
+
+	// Beide Mail-Quellen kommen vor der Firma dran; die Firma läuft trotz des Mail-Fehlers.
+	if len(liste) != 3 || liste[0] != model.ArtMail || liste[1] != model.ArtMail || liste[2] != model.ArtFirma {
+		t.Fatalf("Reihenfolge: %v", liste)
+	}
+	if q, _ := r.Store.Quelle(ctx, mail.ID); q.Zustand != model.ZustandFehler || q.ZustandGrund == "" {
+		t.Errorf("Mail-Fehler muss den Zustand «fehler» setzen: %+v", q)
+	}
+	if q, _ := r.Store.Quelle(ctx, firma.ID); q.Zustand != model.ZustandOK || q.LetzteAnzahl != 1 {
+		t.Errorf("Firma: %+v", q)
+	}
+
+	// Ohne Adapter (keine Zugangsdaten) bleibt die Mail-Quelle ruhig: kein Lauf, keine Meldung.
+	delete(r.Adapter, model.ArtMail)
+	liste = nil
+	r.Store.QuelleZustandSetzen(ctx, mail.ID, model.ZustandOK, "")
+	r.durchgang(ctx, 0)
+	if len(liste) != 1 || liste[0] != model.ArtFirma {
+		t.Fatalf("ohne Mail-Adapter: %v", liste)
+	}
+	if q, _ := r.Store.Quelle(ctx, mail.ID); q.Zustand != model.ZustandOK || q.ZustandGrund != "" {
+		t.Errorf("Quelle ohne Adapter muss ruhig bleiben: %+v", q)
+	}
+}
