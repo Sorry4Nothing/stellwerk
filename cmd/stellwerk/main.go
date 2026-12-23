@@ -16,6 +16,7 @@ import (
 
 	"github.com/Sorry4Nothing/stellwerk/internal/api"
 	"github.com/Sorry4Nothing/stellwerk/internal/backup"
+	"github.com/Sorry4Nothing/stellwerk/internal/bewertung"
 	"github.com/Sorry4Nothing/stellwerk/internal/config"
 	"github.com/Sorry4Nothing/stellwerk/internal/crawler"
 	"github.com/Sorry4Nothing/stellwerk/internal/crawler/adzuna"
@@ -90,6 +91,10 @@ func run(log *slog.Logger) error {
 			},
 		})
 	}
+	// job-mails (#87):
+	if err := mailEinrichten(ctx, st, cfg.Mail, adapter, log); err != nil {
+		return err
+	}
 	//
 	// Suchbegriffe, Stichwörter und Suchzeiten kommen aus den Einstellungen im Dashboard,
 	// dann aus config.yaml; K.o.-Wörter und Mindestpensum zusätzlich aus dem Suchprofil (STELLWERK_PROFIL). Der Vorfilter und der Runner lesen sie bei jedem Lauf neu.
@@ -104,6 +109,21 @@ func run(log *slog.Logger) error {
 		Vorfilter:  pruefen,
 		Log:        log,
 	}
+	// Lokales Modell für die Bewertung (#88): ohne Adresse oder Modelle bleibt es aus, ohne Dienst und ohne Anfrage.
+	var bewerter *bewertung.Dienst
+	if cfg.LLMURL != "" && len(cfg.LLMModelle) > 0 {
+		llm, err := bewertung.NeuClient(cfg.LLMURL, cfg.LLMModelle, cfg.LLMZeitlimit)
+		if err != nil {
+			return err
+		}
+		bewerter = &bewertung.Dienst{Store: st, Client: llm, ProfilPfad: cfg.ProfilPfad, PromptPfad: cfg.BewertungPrompt, Regeln: einst.Vorfilter, Log: log}
+		lauf.Nachlauf = bewerter.Anstossen
+		bewerter.Anstossen(ctx) // Rückstand vom letzten Mal
+		log.Info("Bewertung mit lokalem Modell eingerichtet", "modelle", len(cfg.LLMModelle))
+	} else if cfg.LLMURL != "" || len(cfg.LLMModelle) > 0 {
+		log.Warn("Bewertung bleibt aus: STELLWERK_LLM_URL und STELLWERK_LLM_MODELLE müssen beide gesetzt sein")
+	}
+	defer bewerter.Warten() // beim Beenden das Modell noch entladen lassen
 	client := lauf.Client
 	entdecker := &entdecken.Dienst{Speicher: st, Firmen: &entdecken.Overpass{Basis: cfg.OverpassURL}, Client: client, Log: log}
 	// Mitte und Umkreis aus den Einstellungen; ohne Adresse und Umkreis gibt es nichts zu entdecken.
@@ -122,6 +142,9 @@ func run(log *slog.Logger) error {
 			}
 		}
 	}
+	// Fehlenden Inserat-Text holt der Lauf nach dem Durchgang bei der Karriereseite der Firma.
+	// NachText (Vorfilter neu prüfen) bleibt leer, bis der Neuprüfer des Vorfilters (#91) verdrahtet ist.
+	lauf.TextErgaenzen = (&entdecken.TextErgaenzer{Speicher: st, Client: client, Log: log}).Ergaenzen
 	go entdecker.Laufend(ctx, ort)
 	if _, err := runner.UhrzeitenLesen(cfg.Datei.Lauf.Zeiten); err != nil {
 		return err
@@ -153,6 +176,7 @@ func run(log *slog.Logger) error {
 		ProfilPfad:     cfg.ProfilPfad,
 		DatenOrdner:    cfg.DatenOrdner,
 		StammdatenPfad: cfg.StammdatenPfad,
+		Bewertung:      bewerter,
 	}
 
 	// Dashboard-Port: Oberfläche und API ohne Token. Das Netz ist hier die

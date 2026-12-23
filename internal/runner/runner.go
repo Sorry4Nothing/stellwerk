@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sort"
 	"sync"
 	"time"
 
@@ -27,7 +28,11 @@ type Runner struct {
 	SucheLesen func(context.Context) config.Suche // optional: aktuelle Suchbegriffe aus den Einstellungen, bei jedem Lauf neu
 	Vorfilter  func(model.Job) (ergebnis, grund string)
 	Entdecken  func(context.Context) // optional: holt bei Bedarf die Firmenliste im Umkreis; läuft vor jedem Durchgang über alle Quellen (die Prüfung der Firmen läuft getrennt im Hintergrund)
+	Nachlauf   func(context.Context) // optional: läuft nach jedem Durchgang und kehrt sofort zurück (z. B. die Bewertung der neuen Stellen im Hintergrund)
 	Log        *slog.Logger
+
+	// TextErgaenzen holt nach einem Durchgang über alle Quellen den fehlenden Inserat-Text bei der Karriereseite der Firma (optional).
+	TextErgaenzen func(context.Context)
 
 	mu     sync.Mutex
 	laeuft bool
@@ -78,6 +83,13 @@ func (r *Runner) Warten() { r.wg.Wait() }
 
 // durchgang sucht in einer Quelle (quelleID > 0) oder in allen aktiven.
 func (r *Runner) durchgang(ctx context.Context, quelleID int64) {
+	if r.Nachlauf != nil {
+		defer func() {
+			if ctx.Err() == nil {
+				r.Nachlauf(ctx)
+			}
+		}()
+	}
 	if quelleID == 0 && r.Entdecken != nil {
 		r.Entdecken(ctx)
 	}
@@ -86,6 +98,10 @@ func (r *Runner) durchgang(ctx context.Context, quelleID int64) {
 		r.Log.Error("Quellen lesen", "fehler", err)
 		return
 	}
+	// Job-Mails zuerst (Zeit bei den Suchzeiten), dann die anderen; sonst bleibt die Reihenfolge.
+	sort.SliceStable(quellen, func(i, j int) bool {
+		return quellen[i].Art == model.ArtMail && quellen[j].Art != model.ArtMail
+	})
 	for _, q := range quellen {
 		if quelleID != 0 && q.ID != quelleID {
 			continue
@@ -94,6 +110,9 @@ func (r *Runner) durchgang(ctx context.Context, quelleID int64) {
 			return
 		}
 		r.quelle(ctx, q)
+	}
+	if quelleID == 0 && r.TextErgaenzen != nil && ctx.Err() == nil {
+		r.TextErgaenzen(ctx)
 	}
 }
 
@@ -107,15 +126,13 @@ func (r *Runner) quelle(ctx context.Context, q model.Quelle) {
 		// Eine angehaltene Quelle bleibt still, bis sie im Dashboard fortgesetzt wird.
 		log.Info("Quelle ist angehalten, übersprungen", "grund", q.ZustandGrund)
 		return
-	case q.Art == model.ArtMail:
-		return // Job-Mails liest Claude über den MCP, nicht dieser Lauf
 	}
 	adapter, ok := r.Adapter[q.Art]
 	if !ok {
-		if q.Art != model.ArtAdzuna {
+		if q.Art != model.ArtAdzuna && q.Art != model.ArtMail {
 			log.Warn("kein Adapter für diese Art von Quelle", "art", q.Art)
 		}
-		return // Quellen mit Schlüssel haben ohne Schlüssel keinen Adapter: kein Lauf, keine Anfrage
+		return // Quellen mit Schlüssel oder Zugangsdaten (Adzuna, Job-Mails) haben ohne sie keinen Adapter: kein Lauf, keine Anfrage
 	}
 
 	lauf, err := r.Store.LaufStarten(ctx, q.ID)
@@ -175,7 +192,11 @@ func (r *Runner) speichern(ctx context.Context, q model.Quelle, stellen []model.
 		s.QuelleID = q.ID
 		job, istNeu, err := r.Store.StelleSpeichern(ctx, s)
 		if err != nil {
-			r.Log.Error("Stelle speichern", "quelle", q.Name, "titel", s.Titel, "fehler", err)
+			titel := s.Titel
+			if q.Art == model.ArtMail {
+				titel = "" // Mail-Inhalte gehören nicht ins Log
+			}
+			r.Log.Error("Stelle speichern", "quelle", q.Name, "titel", titel, "fehler", err)
 			continue
 		}
 		gefunden++
