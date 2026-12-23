@@ -36,6 +36,9 @@ func TestAdresseKey(t *testing.T) {
 		"https://MUSTER.example/jobs/42/",
 		"http://muster.example/jobs/42?utm_source=x&utm_medium=y",
 		"https://muster.example/jobs/42?gclid=abc&fbclid=def#bewerben",
+		// Persönliche und pro Mail wechselnde Parameter eines Job-Alerts.
+		"https://muster.example/jobs/42?hash=0a1b&profile-id=1111&reference-date=2026-12-23&uid=2222&mid=3333&utm_source=automail",
+		"https://muster.example/jobs/42?UID=9&Hash=ff&Reference-Date=2027-01-02",
 	}
 	for _, u := range gleich {
 		if AdresseKey(u) != AdresseKey(gleich[0]) || AdresseKey(u) == "" {
@@ -150,5 +153,45 @@ func TestMerkmaleMitUmlauten(t *testing.T) {
 	// Firma mit Ortszusatz am Ende: auch dann, wenn nur eine Seite Umlaute ausschreibt.
 	if FirmaKey("Müller Zürich AG", "Zuerich") != FirmaKey("Mueller AG", "Zürich") {
 		t.Error("Ortszusatz mit Umlaut müsste wegfallen")
+	}
+}
+
+func TestAdresseBereinigen(t *testing.T) {
+	for roh, want := range map[string]string{
+		"https://muster.example/jobs/42": "https://muster.example/jobs/42",
+		"https://muster.example/jobs/42?hash=0a&profile-id=1&uid=2&mid=3&reference-date=x": "https://muster.example/jobs/42",
+		"https://muster.example/jobs/42?utm_source=a&lang=de&uid=2&b=%C3%BC&utm_x":         "https://muster.example/jobs/42?lang=de&b=%C3%BC",
+		"https://muster.example/jobs/42?id=7&gclid=1#bewerben":                             "https://muster.example/jobs/42?id=7#bewerben",
+		"  https://muster.example/jobs/42?mid=1  ":                                         "https://muster.example/jobs/42",
+		"ftp://muster.example/jobs/42?uid=1":                                               "ftp://muster.example/jobs/42?uid=1",
+		"kein link":                                                                        "kein link",
+		"":                                                                                 "",
+	} {
+		if got := AdresseBereinigen(roh); got != want {
+			t.Errorf("%q: %q, erwartet %q", roh, got, want)
+		}
+	}
+}
+
+func TestOrtZuerichSchreibweisen(t *testing.T) {
+	ref := NeueMerkmale("Muster AG", "Entwickler", "Zürich")
+	for _, ort := range []string{"Zurich", "Zürich", "Zuerich", "Stadt Zürich", "Stadt Zurich", "8000 Zürich", "Zürich, ZH", "stadt zuerich"} {
+		m := NeueMerkmale("Muster AG", "Entwickler", ort)
+		if m.Stadt != "zuerich" || !m.GleicheStelle(ref) {
+			t.Errorf("%q: Stadt %q", ort, m.Stadt)
+		}
+	}
+	// Andere Orte bleiben andere Orte; «Stadt» allein oder in anderen Namen bleibt.
+	for _, ort := range []string{"Zug", "Winterthur", "Stadtbach"} {
+		if NeueMerkmale("Muster AG", "Entwickler", ort).GleicheStelle(ref) {
+			t.Errorf("%q ist nicht Zürich", ort)
+		}
+	}
+	if m := NeueMerkmale("Muster AG", "Entwickler", "Stadt"); m.Stadt != "stadt" {
+		t.Errorf("«Stadt» allein bleibt: %q", m.Stadt)
+	}
+	// Die Firma verliert den Ortszusatz auch bei der anderen Schreibweise.
+	if FirmaKey("Muster Zurich", "Zürich") != "muster" || FirmaKey("Muster Zürich", "Stadt Zurich") != "muster" {
+		t.Errorf("Ortszusatz: %q %q", FirmaKey("Muster Zurich", "Zürich"), FirmaKey("Muster Zürich", "Stadt Zurich"))
 	}
 }

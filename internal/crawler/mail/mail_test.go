@@ -223,7 +223,7 @@ func TestLiestNurErlaubteAbsender(t *testing.T) {
 	}
 	for _, st := range stellen {
 		if st.Titel == "Systemtechniker Büro (m/w/d)" {
-			if st.URL != "https://jobs.example.com/job/1001?utm_source=alert" || st.PensumMin != 80 || st.PensumMax != 100 || st.Firma != "" || st.Ort != "" {
+			if st.URL != "https://jobs.example.com/job/1001" || st.PensumMin != 80 || st.PensumMax != 100 || st.Firma != "" || st.Ort != "" {
 				t.Errorf("Stelle 1001: %+v", st)
 			}
 		}

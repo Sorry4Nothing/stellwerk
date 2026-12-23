@@ -205,7 +205,15 @@ Fehlt Benutzer, Passwort oder Absender, bleibt die Quelle aus: keine Verbindung,
 - Verarbeitete Mails merkt sich Stellwerk (Kennung der Mail, nicht der Inhalt). Ein zweiter Lauf legt nichts doppelt an. Mails, aus denen sich keine Stelle lesen liess, kommen beim nächsten Lauf nochmals dran, bis sie älter als 30 Tage sind.
 - Schlägt die Anmeldung oder das Netz fehl, zeigt die Quelle den Zustand «fehler». Beim nächsten Lauf gibt es einen neuen Versuch, höchstens einen pro Lauf. Ein Lauf bricht nach 3 Minuten ab.
 
-**Noch nicht an einer echten Mail geprüft.** Wie ein Job Alert aufgebaut ist, ist nicht belegt. Der Leser (`internal/crawler/mail/parser.go`) übernimmt darum nur, was eindeutig ist: Links im HTML der Mail, deren Pfad auf eine Stelle zeigt (ein Wort wie `job` oder `stelle` und danach eine Kennung); der Linktext ist der Titel. Das Pensum steht nur dabei, wenn im Block um die Stelle genau eine Prozentangabe vorkommt. Firma und Ort bleiben leer. Getestet ist er nur mit erfundenen Mails. Sobald eine echte Mail als Datei vorliegt, wird der Leser angepasst.
+**Was der Leser aus einer Mail liest.** Der Leser (`internal/crawler/mail/parser.go`) ist an einer Bestätigungsmail eines Job-Portals geprüft; der tägliche Alert kann anders aufgebaut sein. Darum übernimmt er nur, was eindeutig ist:
+
+- **Titel und Link:** Links im HTML, deren Pfad auf eine Stelle zeigt (ein Wort wie `job` oder `stelle` und danach eine Kennung). Pro Stelle gibt es dort zwei Links auf dieselbe Seite, erst das Logo ohne Text, dann den Titel; der Linktext ist der Titel.
+- **Firma und Ort:** aus dem Absatz mit der Klasse `body2` direkt nach dem Titel («Firma, Ort»), getrennt am letzten Komma. Fehlt der Absatz oder das Komma, bleiben beide leer. Liefert das HTML keine Stelle, gilt der Textteil der Mail mit Zeilen der Form «- Titel, Firma, Ort» und dem Link in der Zeile darunter. Dort lässt sich ein Komma im Firmennamen nicht vom Titel trennen.
+- **Pensum:** aus dem Titel («80%-100%», «(80–100 %)», «- 100%»), wenn dort genau eine Angabe steht, sonst nur, wenn im Block um die Stelle genau eine Prozentangabe vorkommt.
+- **Links:** die Parameter `hash`, `profile-id`, `uid`, `mid`, `reference-date` und `utm_*` sind persönlich oder wechseln mit jeder Mail. Stellwerk entfernt sie vor dem Speichern (bei jeder Quelle, nicht nur bei Mails) und beim Vergleichen von Adressen. Die Adresse wird nie abgerufen.
+- **Ort:** «Zurich», «Zürich», «Zuerich» und «Stadt Zürich» gelten als derselbe Ort.
+
+Eine Stelle, die schon von Hand oder über den MCP eingetragen ist, wird durch denselben Fund aus einer Mail kein zweiter Eintrag, sondern ein weiterer Fundort.
 
 ## 8. Weitere Einträge
 
@@ -213,7 +221,7 @@ Heimdall und RackPeek: den Dienst dort von Hand eintragen, mit der Adresse `http
 
 ## Aktualisieren und anhalten
 
-**Vor dem Update die Datenbank sichern** (Abschnitt 6), denn die Migration löscht doppelte Stellen: Stellen, die sich nur in Umlauten unterscheiden («Zürich» und «Zuerich»), werden zu einer zusammengefasst. Fundorte, Verlauf, Notizen und Dossiers der gelöschten gehen auf die behaltene über. Text und Bewertung (Match, «passt», «fehlt», Modell, Datum, Fingerabdruck) bleiben als Ganzes die der Stelle mit dem höheren Text-Rang, auch wenn deren Match tiefer ist; bei gleichem Rang gilt die neuere Bewertung. Hat diese Stelle noch keinen Match, bleibt der alte vorläufig und die Stelle wird neu bewertet. Der «Match bei Bewerbung» ändert sich nie.
+**Vor dem Update die Datenbank sichern** (Abschnitt 6), denn die Migration löscht doppelte Stellen: Stellen, die sich nur in Umlauten unterscheiden («Zürich» und «Zuerich»), werden zu einer zusammengefasst. Fundorte, Verlauf, Notizen und Dossiers der gelöschten gehen auf die behaltene über. Text und Bewertung (Match, «passt», «fehlt», Modell, Datum, Fingerabdruck) bleiben als Ganzes die der Stelle mit dem höheren Text-Rang, auch wenn deren Match tiefer ist; bei gleichem Rang gilt die neuere Bewertung. Hat diese Stelle noch keinen Match, bleibt der alte vorläufig und die Stelle wird neu bewertet. Der «Match bei Bewerbung» ändert sich nie. Ausserdem entfernt die Migration einmalig aus allen gespeicherten Fund-Adressen die persönlichen und wechselnden Parameter (`hash`, `profile-id`, `uid`, `mid`, `reference-date`, `utm_*`). Adressen, die danach gleich sind, werden zu einem Fundort, und Stellen, die sich nur durch «Zurich», «Zürich» oder «Stadt Zürich» unterscheiden, werden zusammengefasst.
 
 ```bash
 git pull

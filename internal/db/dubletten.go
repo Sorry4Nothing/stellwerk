@@ -18,6 +18,11 @@ import (
 // Datenbanken, die den alten schon tragen.
 const markerDubletten = "011_umlaute_zusammenfuehren"
 
+// markerAdressen: einmalig die gespeicherten Fund-Adressen von persönlichen und pro Mail wechselnden
+// Parametern befreien (hash, profile-id, uid, mid, reference-date, utm_*), danach die Zusammenführung
+// noch einmal, weil gleiche Adressen jetzt gleich sind und der Ort «Zurich»/«Stadt Zürich» als Zürich gilt.
+const markerAdressen = "016_adressen_bereinigen"
+
 // rangStatus sagt, wie weit eine Stelle ist. Ab rangBeworben hat der Mensch bewusst gehandelt.
 var rangStatus = map[string]int{
 	"gefunden": 0, "dossier_bereit": 1, "passt_nicht": 2,
@@ -40,8 +45,17 @@ type dublettenJob struct {
 // umgehängt und gelöscht. Danach stimmen auch die dedupe_key mit der neuen Schreibweise. Es wird nur gegen den
 // Gewinner verglichen (keine Ketten), und zwei Stellen, die beide schon beworben sind, bleiben getrennt.
 func dublettenZusammenfuehren(ctx context.Context, d *sql.DB) error {
+	if err := dublettenSchritt(ctx, d, markerDubletten, false); err != nil {
+		return err
+	}
+	return dublettenSchritt(ctx, d, markerAdressen, true)
+}
+
+// dublettenSchritt ist ein Durchgang unter einem Marker. Mit adressen werden vorher die
+// gespeicherten Adressen bereinigt (siehe markerAdressen).
+func dublettenSchritt(ctx context.Context, d *sql.DB, marker string, adressen bool) error {
 	var schon int
-	if err := d.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migration WHERE name = ?`, markerDubletten).Scan(&schon); err != nil {
+	if err := d.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migration WHERE name = ?`, marker).Scan(&schon); err != nil {
 		return err
 	}
 	if schon > 0 {
@@ -53,6 +67,11 @@ func dublettenZusammenfuehren(ctx context.Context, d *sql.DB) error {
 	}
 	defer tx.Rollback()
 
+	if adressen {
+		if err := adressenBereinigen(ctx, tx); err != nil {
+			return fmt.Errorf("adressen: %w", err)
+		}
+	}
 	if err := urlKeysFuellen(ctx, tx); err != nil {
 		return fmt.Errorf("dubletten: %w", err)
 	}
@@ -85,13 +104,71 @@ func dublettenZusammenfuehren(ctx context.Context, d *sql.DB) error {
 		nachher.dossier != vorher.dossier || nachher.fundort != vorher.fundort-verworfen {
 		return fmt.Errorf("dubletten: Zählung stimmt nicht (vorher %+v, nachher %+v, verworfen %d); nichts übernommen", vorher, nachher, verworfen)
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO schema_migration (name) VALUES (?)`, markerDubletten); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO schema_migration (name) VALUES (?)`, marker); err != nil {
 		return err
 	}
 	return tx.Commit()
 }
 
 type zaehlung struct{ job, fundort, verlauf, dossier int }
+
+// adressenBereinigen entfernt aus jeder gespeicherten Fund-Adresse die persönlichen und wechselnden
+// Parameter und führt url_key nach. Wird dadurch dieselbe Adresse an einer Stelle doppelt, bleibt der
+// älteste Fundort (erstmals_gesehen vom ältesten, zuletzt_gesehen vom neuesten).
+func adressenBereinigen(ctx context.Context, tx *sql.Tx) error {
+	type fundort struct {
+		id, job           int64
+		url, key          string
+		erstmals, zuletzt string
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT id, job_id, url, url_key, erstmals_gesehen, zuletzt_gesehen FROM fundort ORDER BY id`)
+	if err != nil {
+		return err
+	}
+	var alle []fundort
+	for rows.Next() {
+		var f fundort
+		if err := rows.Scan(&f.id, &f.job, &f.url, &f.key, &f.erstmals, &f.zuletzt); err != nil {
+			rows.Close()
+			return err
+		}
+		alle = append(alle, f)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	// Erst die doppelten weg, dann die übrigen umschreiben: (job_id, url) ist eindeutig.
+	behalten := map[[2]any]*fundort{}
+	var umschreiben []*fundort
+	for i := range alle {
+		f := &alle[i]
+		neu := model.AdresseBereinigen(f.url)
+		k := [2]any{f.job, neu}
+		if erster, doppelt := behalten[k]; doppelt {
+			if f.erstmals < erster.erstmals {
+				erster.erstmals = f.erstmals
+			}
+			if f.zuletzt > erster.zuletzt {
+				erster.zuletzt = f.zuletzt
+			}
+			if _, err := tx.ExecContext(ctx, `DELETE FROM fundort WHERE id = ?`, f.id); err != nil {
+				return err
+			}
+			continue
+		}
+		f.url = neu
+		behalten[k] = f
+		umschreiben = append(umschreiben, f)
+	}
+	for _, f := range umschreiben {
+		if _, err := tx.ExecContext(ctx, `UPDATE fundort SET url = ?, url_key = ?, erstmals_gesehen = ?, zuletzt_gesehen = ? WHERE id = ?`,
+			f.url, model.AdresseKey(f.url), f.erstmals, f.zuletzt, f.id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
 func zaehlen(ctx context.Context, tx *sql.Tx) (z zaehlung, err error) {
 	err = tx.QueryRowContext(ctx, `SELECT (SELECT COUNT(*) FROM job), (SELECT COUNT(*) FROM fundort),

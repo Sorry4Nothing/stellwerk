@@ -64,8 +64,8 @@ func TestLinkParser(t *testing.T) {
 
 func TestLinkParserEdgeFaelle(t *testing.T) {
 	lesen := func(html string) int { return len((LinkParser{}).Lesen(Mail{HTML: html})) }
-	if n := lesen(`<a href="https://jobs.example.com/job/1">A</a><a href="https://jobs.example.com/job/1?utm_x=1">Zwei Mal</a><a href="https://jobs.example.com/job/1">Beispiel Job</a>`); n != 2 {
-		t.Errorf("gleicher Link zählt einmal, kurzer Titel nicht: %d", n)
+	if n := lesen(`<a href="https://jobs.example.com/job/1">A</a><a href="https://jobs.example.com/job/1?utm_x=1">Zwei Mal</a><a href="https://jobs.example.com/job/1">Beispiel Job</a>`); n != 1 {
+		t.Errorf("gleicher Link (auch mit anderem Tracking) zählt einmal, kurzer Titel nicht: %d", n)
 	}
 	if n := lesen(`<a href="https://jobs.example.com/job/">Ohne Kennung</a><a href="ftp://jobs.example.com/job/1">ftp Stelle</a><a href="/job/1">relativ Stelle</a>`); n != 0 {
 		t.Errorf("unbrauchbare Links: %d", n)
