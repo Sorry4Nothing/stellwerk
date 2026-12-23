@@ -107,3 +107,19 @@ func TestDublettenAufDemWeg(t *testing.T) {
 		t.Fatalf("neu=%v status=%s fundorte=%d", neu, k.Status, len(k.Fundorte))
 	}
 }
+
+func TestUmlauteSindDieselbeStelle(t *testing.T) {
+	s := neuerStore(t)
+	a, neu := speichern(t, s, model.NeueStelle{Titel: "iOS Entwickler", Firma: "Müller Software AG", Ort: "Zürich", URL: "https://mueller.example/jobs/1"})
+	if !neu {
+		t.Fatal("erste Stelle muss neu sein")
+	}
+	// Anderer Link und andere Schreibweise: gleicher Schlüssel allein genügt.
+	b, neu := speichern(t, s, model.NeueStelle{Titel: "iOS Entwickler", Firma: "Mueller Software AG", Ort: "Zuerich", URL: "https://portal.example/ad/9"})
+	if neu || b.ID != a.ID {
+		t.Fatalf("Zürich/Zuerich: neu=%v, ids %d/%d", neu, a.ID, b.ID)
+	}
+	if len(b.Fundorte) != 2 {
+		t.Fatalf("%d Fundorte statt 2", len(b.Fundorte))
+	}
+}

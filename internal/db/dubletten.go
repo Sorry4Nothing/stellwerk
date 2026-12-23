@@ -12,7 +12,10 @@ import (
 // markerDubletten steht in schema_migration, wenn die einmalige Zusammenführung gelaufen ist.
 // Sie ist Go statt SQL, weil die Regeln (Rechtsformen, Wortmengen, Adressen bereinigen) in
 // model.Merkmale stehen und in SQL ein zweites Mal gepflegt werden müssten.
-const markerDubletten = "008_dubletten_zusammenfuehren"
+// Der Marker 008_dubletten_zusammenfuehren gehörte zur ersten Fassung. Seit die Schlüssel Umlaute
+// vereinheitlichen (#92) läuft die Zusammenführung unter diesem Marker noch einmal, auch auf
+// Datenbanken, die den alten schon tragen.
+const markerDubletten = "011_umlaute_zusammenfuehren"
 
 // rangStatus sagt, wie weit eine Stelle ist. Ab rangBeworben hat der Mensch bewusst gehandelt.
 var rangStatus = map[string]int{
@@ -25,14 +28,15 @@ const rangBeworben = 3
 type dublettenJob struct {
 	id     int64
 	rang   int
+	match  bool
 	m      model.Merkmale
 	urlKey []string
 }
 
 // dublettenZusammenfuehren füllt die Hilfsschlüssel (firma_key, url_key) nach und fasst Stellen
 // zusammen, die nach den Regeln aus model.Merkmale dieselbe Stelle sind. Alles in einer
-// Transaktion, einmalig. Je Gruppe gewinnt die Stelle, die weiter ist (beworben vor gefunden),
-// dann die ältere; die anderen werden auf sie umgehängt und gelöscht. Es wird nur gegen den
+// Transaktion, einmalig. Je Gruppe gewinnt die Stelle nach gewinnt(); die anderen werden auf sie
+// umgehängt und gelöscht. Danach stimmen auch die dedupe_key mit der neuen Schreibweise. Es wird nur gegen den
 // Gewinner verglichen (keine Ketten), und zwei Stellen, die beide schon beworben sind, bleiben getrennt.
 func dublettenZusammenfuehren(ctx context.Context, d *sql.DB) error {
 	var schon int
@@ -67,6 +71,9 @@ func dublettenZusammenfuehren(ctx context.Context, d *sql.DB) error {
 			return fmt.Errorf("dubletten: Stelle %d in %d: %w", p[1], p[0], err)
 		}
 		verworfen += n
+	}
+	if err := dedupeKeysNeu(ctx, tx); err != nil {
+		return fmt.Errorf("dubletten: %w", err)
 	}
 	// Nichts darf verloren gehen: Verlauf und Dossiers bleiben vollzählig, Fundorte nur um echte Doppelungen weniger.
 	nachher, err := zaehlen(ctx, tx)
@@ -120,11 +127,34 @@ func urlKeysFuellen(ctx context.Context, tx *sql.Tx) error {
 	return nil
 }
 
-// dublettenJobsLaden liest alle Stellen, schreibt firma_key und liefert sie nach Stärke sortiert
-// (weiter zuerst, dann älter, dann kleinere id).
+// rangPasstNicht: ab hier hat der Mensch entschieden. Eine solche Stelle gewinnt immer, auch gegen
+// eine mit Match, sonst ginge ihr Status verloren.
+const rangPasstNicht = 2
+
+// gewinnt sagt, ob a vor b behalten wird: erst der weitere Status ab «passt_nicht», dann die Stelle
+// mit Match, dann der weitere Status, dann die ältere (kleinere id).
+func gewinnt(a, b *dublettenJob) bool {
+	schutz := func(j *dublettenJob) int {
+		if j.rang >= rangPasstNicht {
+			return j.rang
+		}
+		return 0
+	}
+	switch {
+	case schutz(a) != schutz(b):
+		return schutz(a) > schutz(b)
+	case a.match != b.match:
+		return a.match
+	case a.rang != b.rang:
+		return a.rang > b.rang
+	}
+	return a.id < b.id
+}
+
+// dublettenJobsLaden liest alle Stellen, schreibt firma_key und liefert sie sortiert (gewinnt zuerst).
 func dublettenJobsLaden(ctx context.Context, tx *sql.Tx) ([]*dublettenJob, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT id, firma, titel, ort, status, firma_key FROM job
-		ORDER BY erstmals_gesehen, id`)
+	rows, err := tx.QueryContext(ctx, `SELECT id, firma, titel, ort, status, firma_key, match IS NOT NULL FROM job
+		ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -133,7 +163,7 @@ func dublettenJobsLaden(ctx context.Context, tx *sql.Tx) ([]*dublettenJob, error
 	for rows.Next() {
 		var firma, titel, ort, status, key string
 		j := &dublettenJob{}
-		if err := rows.Scan(&j.id, &firma, &titel, &ort, &status, &key); err != nil {
+		if err := rows.Scan(&j.id, &firma, &titel, &ort, &status, &key, &j.match); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -175,9 +205,45 @@ func dublettenJobsLaden(ctx context.Context, tx *sql.Tx) ([]*dublettenJob, error
 	if err := urls.Err(); err != nil {
 		return nil, err
 	}
-	// Stabil nach Rang absteigend; innerhalb gleichen Rangs bleibt «älter zuerst».
-	sort.SliceStable(jobs, func(a, b int) bool { return jobs[a].rang > jobs[b].rang })
+	sort.Slice(jobs, func(a, b int) bool { return gewinnt(jobs[a], jobs[b]) })
 	return jobs, nil
+}
+
+// dedupeKeysNeu berechnet job.dedupe_key mit der aktuellen Schreibweise. Trägt schon eine andere Stelle
+// den neuen Schlüssel (zwei beworbene Dubletten bleiben getrennt), behält diese ihren alten.
+func dedupeKeysNeu(ctx context.Context, tx *sql.Tx) error {
+	rows, err := tx.QueryContext(ctx, `SELECT id, firma, titel, ort, dedupe_key FROM job ORDER BY id`)
+	if err != nil {
+		return err
+	}
+	neu := map[int64]string{}
+	for rows.Next() {
+		var id int64
+		var firma, titel, ort, alt string
+		if err := rows.Scan(&id, &firma, &titel, &ort, &alt); err != nil {
+			rows.Close()
+			return err
+		}
+		if k := model.DedupeKey(firma, titel, ort); k != alt {
+			neu[id] = k
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	ids := make([]int64, 0, len(neu))
+	for id := range neu {
+		ids = append(ids, id)
+	}
+	sort.Slice(ids, func(a, b int) bool { return ids[a] < ids[b] })
+	for _, id := range ids {
+		if _, err := tx.ExecContext(ctx, `UPDATE job SET dedupe_key = ?1 WHERE id = ?2
+			AND NOT EXISTS (SELECT 1 FROM job WHERE dedupe_key = ?1 AND id != ?2)`, neu[id], id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // dublettenPaare liefert (Gewinner, Verlierer) als Stellen-IDs.
