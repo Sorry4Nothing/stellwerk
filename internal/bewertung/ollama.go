@@ -87,11 +87,27 @@ type chatAntwort struct {
 	} `json:"message"`
 	Done       bool   `json:"done"`
 	DoneReason string `json:"done_reason"`
+	Zaehler
+}
+
+// Zaehler sind die Messwerte, die Ollama in der Antwort mitgibt (Dauern in Nanosekunden).
+type Zaehler struct {
+	LadeDauer       int64 `json:"load_duration"`
+	PromptAnzahl    int64 `json:"prompt_eval_count"`
+	PromptDauer     int64 `json:"prompt_eval_duration"`
+	ErzeugungAnzahl int64 `json:"eval_count"`
+	ErzeugungDauer  int64 `json:"eval_duration"`
 }
 
 // chat stellt eine Frage und gibt den Antworttext zurück. Das Schema erzwingt die Form der Antwort.
 // keepAlive sagt, wie lange das Modell danach geladen bleibt (z. B. «2m»).
 func (c *Client) chat(ctx context.Context, modell, system, nutzer, keepAlive string) (string, error) {
+	text, _, err := c.chatMitZaehlern(ctx, modell, system, nutzer, keepAlive)
+	return text, err
+}
+
+// chatMitZaehlern wie chat, dazu die Zähler des Servers (auch bei einer abgeschnittenen Antwort).
+func (c *Client) chatMitZaehlern(ctx context.Context, modell, system, nutzer, keepAlive string) (string, Zaehler, error) {
 	var a chatAntwort
 	err := c.post(ctx, "/api/chat", chatAnfrage{
 		Model:     modell,
@@ -102,12 +118,35 @@ func (c *Client) chat(ctx context.Context, modell, system, nutzer, keepAlive str
 		KeepAlive: keepAlive,
 	}, &a)
 	if err != nil {
-		return "", err
+		return "", Zaehler{}, err
 	}
 	if !a.Done || a.DoneReason == "length" {
-		return "", fmt.Errorf("%w: Antwort abgeschnitten", ErrUnbrauchbar)
+		return "", a.Zaehler, fmt.Errorf("%w: Antwort abgeschnitten", ErrUnbrauchbar)
 	}
-	return a.Message.Content, nil
+	return a.Message.Content, a.Zaehler, nil
+}
+
+// geladen fragt, wie viel Speicher ein geladenes Modell belegt (GET /api/ps, Bytes).
+// ok ist false, wenn das Modell nicht in der Liste steht.
+func (c *Client) geladen(ctx context.Context, modell string) (gesamt, vram int64, ok bool, err error) {
+	var a struct {
+		Models []struct {
+			Name     string `json:"name"`
+			Model    string `json:"model"`
+			Size     int64  `json:"size"`
+			SizeVRAM int64  `json:"size_vram"`
+		} `json:"models"`
+	}
+	if err := c.rufen(ctx, http.MethodGet, "/api/ps", nil, &a); err != nil {
+		return 0, 0, false, err
+	}
+	for _, m := range a.Models {
+		// Ollama hängt ohne Angabe ":latest" an.
+		if m.Name == modell || m.Model == modell || m.Name == modell+":latest" {
+			return m.Size, m.SizeVRAM, true, nil
+		}
+	}
+	return 0, 0, false, nil
 }
 
 // entladen wirft das Modell sofort aus dem Speicher (leere Anfrage mit keep_alive 0).
@@ -118,17 +157,27 @@ func (c *Client) entladen(ctx context.Context, modell string) error {
 // post schickt JSON und liest die Antwort. Die Fehler sind in die drei Arten oben eingeteilt.
 // Die Adresse und Texte aus der Anfrage stehen nie in einer Fehlermeldung.
 func (c *Client) post(ctx context.Context, pfad string, anfrage, ziel any) error {
-	body, err := json.Marshal(anfrage)
-	if err != nil {
-		return err
+	return c.rufen(ctx, http.MethodPost, pfad, anfrage, ziel)
+}
+
+// rufen ist post für beide Methoden; bei GET gibt es keinen Körper (anfrage nil).
+func (c *Client) rufen(ctx context.Context, methode, pfad string, anfrage, ziel any) error {
+	var body []byte
+	if anfrage != nil {
+		var err error
+		if body, err = json.Marshal(anfrage); err != nil {
+			return err
+		}
 	}
 	ctx, abbrechen := context.WithTimeout(ctx, c.limit)
 	defer abbrechen()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.basis+pfad, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, methode, c.basis+pfad, bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Content-Type", "application/json")
+	if anfrage != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	resp, err := c.http.Do(req)
 	if err != nil {
 		switch {
