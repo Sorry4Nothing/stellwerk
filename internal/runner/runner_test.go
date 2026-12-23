@@ -223,3 +223,18 @@ func TestTeillaufLaesstStellenNichtAblaufen(t *testing.T) {
 		t.Fatalf("Teillauf hat die Stelle ablaufen lassen: %+v", jobs)
 	}
 }
+
+func TestTextErgaenzenLaeuftNurNachDurchgangUeberAlleQuellen(t *testing.T) {
+	r, q := neuerRunner(t, &fakeAdapter{})
+	var n atomic.Int32
+	r.TextErgaenzen = func(context.Context) { n.Add(1) }
+
+	r.durchgang(context.Background(), q.ID) // eine einzelne Quelle: keine Textsuche
+	if n.Load() != 0 {
+		t.Fatalf("Textsuche nach Einzelquelle: %d", n.Load())
+	}
+	r.durchgang(context.Background(), 0)
+	if n.Load() != 1 {
+		t.Fatalf("Textsuche nach dem Durchgang: %d, erwartet 1", n.Load())
+	}
+}
