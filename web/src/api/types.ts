@@ -37,7 +37,7 @@ export interface Job {
   erstmals_gesehen: string;
   zuletzt_gesehen: string;
   abgelaufen: boolean;
-  vorfilter: '' | 'ok' | 'aus';
+  vorfilter: '' | 'ok' | 'vorbehalt' | 'aus';
   vorfilter_grund: string;
   /** null = noch nicht bewertet. Nie eine Zahl erfinden. */
   match: number | null;
@@ -105,12 +105,16 @@ export interface BewertungStand {
 
 /** GET /jobs/vorfilter: Stellen im Status «gefunden» nach dem Urteil des Vorfilters. */
 export type VorfilterArt = 'abgelaufen' | 'titel' | 'pensum' | 'ort' | 'stichwort' | 'andere';
+export type VorbehaltArt = 'it_ohne_stichwort' | 'pensum';
 
 export interface VorfilterStand {
   ok: number;
+  vorbehalt: number;
   aus: number;
   /** Aussortierte nach Art des Grundes, häufigste zuerst */
   gruende: { art: VorfilterArt; anzahl: number }[];
+  /** Stellen mit Vorbehalt nach Art des Grundes, häufigste zuerst */
+  vorbehalt_gruende: { art: VorbehaltArt; anzahl: number }[];
 }
 
 /** Wie weit die Suche bei den Firmen im Umkreis ist, und der Stand der Quellen mit Schlüssel. */
@@ -161,7 +165,7 @@ export interface JobsFilter {
   status?: string;
   suche?: string;
   min_match?: number;
-  vorfilter?: 'ok' | 'aus';
+  vorfilter?: 'ok' | 'vorbehalt' | 'aus';
   offen?: '1';
   sortierung?: 'neu' | 'match' | 'titel';
   limit?: number;

@@ -180,3 +180,41 @@ func TestNeuGleichzeitigeAufrufeFallenZusammen(t *testing.T) {
 		t.Fatalf("erwartet 2 Durchgänge, bekam %d", g.lesen)
 	}
 }
+
+// Stellen, die nach der alten Regel wegen des Pensums «aus» waren, werden bei der Neuprüfung zu «vorbehalt»;
+// bearbeitete Stellen bleiben unberührt.
+func TestNeuAlteAusWegenPensumWirdVorbehalt(t *testing.T) {
+	ctx := context.Background()
+	u := neueNeuUmgebung(t, config.Vorfilter{Stichworte: []string{"Support"}, MinPensum: 80})
+	alt, _, err := u.st.StelleSpeichern(ctx, model.NeueStelle{
+		Titel: "Support", Firma: "Muster AG", Ort: "Musterstadt", Text: "Support", PensumMax: 60, URL: "https://muster.example/a",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bearbeitet, _, err := u.st.StelleSpeichern(ctx, model.NeueStelle{
+		Titel: "Support B", Firma: "Muster AG", Ort: "Musterstadt", Text: "Support", PensumMax: 60, URL: "https://muster.example/b",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Zustand der alten Regel: «aus» mit altem Grundtext.
+	for _, id := range []int64{alt.ID, bearbeitet.ID} {
+		if err := u.st.VorfilterSetzen(ctx, id, model.VorfilterAus, "Pensum 60 % liegt unter 80 %"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := u.st.StatusSetzen(ctx, bearbeitet.ID, model.StatusPasstNicht, ""); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := u.n.Lauf(ctx); err != nil || n != 1 {
+		t.Fatalf("geändert: %d, %v", n, err)
+	}
+	j, _ := u.st.Job(ctx, alt.ID)
+	if j.Vorfilter != model.VorfilterVorbehalt || j.VorfilterGrund != "Pensum 60 %, du suchst ab 80 %" {
+		t.Fatalf("alt: %q %q", j.Vorfilter, j.VorfilterGrund)
+	}
+	if u.vorfilter(bearbeitet.ID) != model.VorfilterAus {
+		t.Fatal("bearbeitete Stelle bleibt unberührt")
+	}
+}

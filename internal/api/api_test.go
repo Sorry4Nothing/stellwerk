@@ -172,6 +172,12 @@ func TestStelleAnlegenUndLesen(t *testing.T) {
 	if len(liste) != 1 {
 		t.Fatalf("Liste mit Vorfilter: %d", len(liste))
 	}
+	if rec := u.anfrage("GET", "/api/v1/jobs?vorfilter=vorbehalt", ""); rec.Code != http.StatusOK {
+		t.Fatalf("vorfilter=vorbehalt: %d", rec.Code)
+	}
+	if rec := u.anfrage("GET", "/api/v1/jobs?vorfilter=vielleicht", ""); rec.Code != http.StatusBadRequest {
+		t.Fatalf("vorfilter=vielleicht: %d", rec.Code)
+	}
 }
 
 func TestEingabenWerdenGeprueft(t *testing.T) {

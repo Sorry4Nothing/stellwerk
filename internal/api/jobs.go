@@ -33,7 +33,7 @@ func (a *API) jobsListe(w http.ResponseWriter, r *http.Request) {
 		NurOffen:   q.Get("offen") == "1",
 		Sortierung: q.Get("sortierung"),
 	}
-	if f.Vorfilter != "" && f.Vorfilter != model.VorfilterOK && f.Vorfilter != model.VorfilterAus {
+	if f.Vorfilter != "" && f.Vorfilter != model.VorfilterOK && f.Vorfilter != model.VorfilterVorbehalt && f.Vorfilter != model.VorfilterAus {
 		fehler(w, http.StatusBadRequest, "Ungültiger Vorfilter")
 		return
 	}

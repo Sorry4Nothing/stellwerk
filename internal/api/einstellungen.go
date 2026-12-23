@@ -325,13 +325,13 @@ func (a *API) karte(w http.ResponseWriter, r *http.Request) {
 	offen := map[string]bool{}
 	for _, j := range jobs {
 		// Die Regeln gelten live: eine Änderung der Stichwörter wirkt sofort auf alte Stellen.
-		if erg, _ := vorfilter.Pruefen(ohneStichwoerter, j); erg != model.VorfilterOK {
+		if erg, _ := vorfilter.Pruefen(ohneStichwoerter, j); erg == model.VorfilterAus {
 			continue
 		}
-		erg, _ := vorfilter.Pruefen(regeln, j)
+		erg, grund := vorfilter.Pruefen(regeln, j)
 		t := karteTreffer{
 			ID: j.ID, Titel: j.Titel, Firma: j.Firma, Ort: j.Ort, Match: j.Match, Passt: j.Passt, Fehlt: j.Fehlt,
-			Status: j.Status, ErstmalsGesehen: j.ErstmalsGesehen, Stichwort: erg == model.VorfilterOK,
+			Status: j.Status, ErstmalsGesehen: j.ErstmalsGesehen, Stichwort: erg == model.VorfilterOK || (erg == model.VorfilterVorbehalt && vorfilter.Art(grund) == vorfilter.ArtPensum),
 		}
 		if text := ortText(j.Ort); text != "" && a.Geo != nil {
 			p, bekannt, err := a.Geo.Zwischengespeichert(ctx, text)
