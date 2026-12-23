@@ -96,7 +96,10 @@ func migrierenBis(ctx context.Context, d *sql.DB, bis string) error {
 		}
 	}
 	// Die einmalige Zusammenführung der Dubletten braucht das Schema von 008 und läuft nach allen SQL-Dateien.
-	return dublettenZusammenfuehren(ctx, d)
+	if err := dublettenZusammenfuehren(ctx, d); err != nil {
+		return err
+	}
+	return titelKorrigieren(ctx, d)
 }
 
 // einspielen führt eine Migration in einer Transaktion aus.

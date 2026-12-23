@@ -193,7 +193,7 @@ Stellwerk kann die täglichen Job-Alert-Mails (zum Beispiel von einem Stellenpor
 | `STELLWERK_MAIL_HOST` | IMAP-Server mit Port | `imap.gmail.com:993` |
 | `STELLWERK_MAIL_ORDNER` | Ordner (bei Gmail ein Label) | `INBOX` |
 
-Fehlt Benutzer, Passwort oder Absender, bleibt die Quelle aus: keine Verbindung, im Dashboard unter «Quellen» steht «Kein Schlüssel eingerichtet». Nach dem Eintragen: `docker compose up -d`. Die Quelle «Job-Mails» erscheint unter «Quellen» und läuft zu den Suchzeiten vor den Firmenseiten. Gab es schon eine Quelle der Art «mail», nimmt Stellwerk diese.
+Fehlt Benutzer, Passwort oder Absender, bleibt die Quelle aus: keine Verbindung, im Dashboard unter «Quellen» steht «Kein Schlüssel eingerichtet». Nach dem Eintragen: `docker compose up -d`. Die Quelle «Job-Mails» erscheint unter «Quellen» und läuft zu den Suchzeiten vor den Firmenseiten. Gab es schon eine Quelle der Art «mail», nimmt Stellwerk diese. Der Leser liest in Titel, Firma und Ort das Steuerzeichen U+0096 (ein Windows-Gedankenstrich, der falsch dekodiert ankommt) als «–»; so wird aus «80–100 %» das Pensum 80–100 und nicht 100–100.
 
 **Was Stellwerk tut und lässt:**
 
@@ -221,7 +221,7 @@ Heimdall und RackPeek: den Dienst dort von Hand eintragen, mit der Adresse `http
 
 ## Aktualisieren und anhalten
 
-**Vor dem Update die Datenbank sichern** (Abschnitt 6), denn die Migration löscht doppelte Stellen: Stellen, die sich nur in Umlauten unterscheiden («Zürich» und «Zuerich»), werden zu einer zusammengefasst. Fundorte, Verlauf, Notizen und Dossiers der gelöschten gehen auf die behaltene über. Text und Bewertung (Match, «passt», «fehlt», Modell, Datum, Fingerabdruck) bleiben als Ganzes die der Stelle mit dem höheren Text-Rang, auch wenn deren Match tiefer ist; bei gleichem Rang gilt die neuere Bewertung. Hat diese Stelle noch keinen Match, bleibt der alte vorläufig und die Stelle wird neu bewertet. Der «Match bei Bewerbung» ändert sich nie. Ausserdem entfernt die Migration einmalig aus allen gespeicherten Fund-Adressen die persönlichen und wechselnden Parameter (`hash`, `profile-id`, `uid`, `mid`, `reference-date`, `utm_*`). Adressen, die danach gleich sind, werden zu einem Fundort, und Stellen, die sich nur durch «Zurich», «Zürich» oder «Stadt Zürich» unterscheiden, werden zusammengefasst.
+**Vor dem Update die Datenbank sichern** (Abschnitt 6), denn die Migration löscht doppelte Stellen: Stellen, die sich nur in Umlauten unterscheiden («Zürich» und «Zuerich»), werden zu einer zusammengefasst. Fundorte, Verlauf, Notizen und Dossiers der gelöschten gehen auf die behaltene über. Text und Bewertung (Match, «passt», «fehlt», Modell, Datum, Fingerabdruck) bleiben als Ganzes die der Stelle mit dem höheren Text-Rang, auch wenn deren Match tiefer ist; bei gleichem Rang gilt die neuere Bewertung. Hat diese Stelle noch keinen Match, bleibt der alte vorläufig und die Stelle wird neu bewertet. Der «Match bei Bewerbung» ändert sich nie. Ausserdem entfernt die Migration einmalig aus allen gespeicherten Fund-Adressen die persönlichen und wechselnden Parameter (`hash`, `profile-id`, `uid`, `mid`, `reference-date`, `utm_*`). Adressen, die danach gleich sind, werden zu einem Fundort, und Stellen, die sich nur durch «Zurich», «Zürich» oder «Stadt Zürich» unterscheiden, werden zusammengefasst. Zudem ersetzt das Update einmalig in Titel, Firma und Ort bestehender Stellen das Steuerzeichen U+0096 durch «–» und liest das Pensum neu aus dem Titel, wenn dieser eine eindeutige Angabe hat; es fasst dabei nichts zusammen und löscht nichts.
 
 ```bash
 git pull
