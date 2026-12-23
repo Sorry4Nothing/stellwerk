@@ -124,6 +124,66 @@ Adzuna braucht einen Schlüssel aus der Umgebung. Trage ihn nur in `.env` ein, n
 
 Nach dem Eintragen: `docker compose up -d`. Die Quelle erscheint unter «Quellen». Entfernst du den Schlüssel wieder, bleibt die Quelle stehen und zeigt «Kein Schlüssel eingerichtet».
 
+## Lokales Modell (optional)
+
+Stellwerk kann neue Stellen selbst bewerten, mit einem Sprachmodell, das auf deinem eigenen Rechner im Heimnetz läuft. Es gibt keine Cloud-Schnittstelle: Inserat-Texte und Suchprofil verlassen dein Netz nicht. Gesprochen wird die Ollama-Schnittstelle (`/api/chat`). Wie du Ollama einrichtest, steht in dessen Anleitung; Stellwerk braucht nur die Adresse und die Namen der Modelle.
+
+| Variable | Bedeutung | Vorgabe |
+|---|---|---|
+| `STELLWERK_LLM_URL` | Adresse des Ollama-Servers, nur `http` oder `https` | leer = Bewertung aus |
+| `STELLWERK_LLM_MODELLE` | Modellnamen, mit Komma getrennt, nach Vorzug: zuerst das grösste | leer = Bewertung aus |
+| `STELLWERK_LLM_ZEITLIMIT` | Zeitlimit je Stelle als Dauer (`15m`, `1h`) | `15m` |
+| `STELLWERK_BEWERTUNG_PROMPT` | Pfad zu deiner Prompt-Datei, ausserhalb von Git | neutraler Standard |
+
+Ohne Adresse oder ohne Modelle bleibt die Bewertung ganz aus: kein Dienst, keine Anfrage. Das Suchprofil (`STELLWERK_PROFIL`) muss gesetzt sein, sonst gibt es nichts, wonach bewertet wird.
+
+So arbeitet die Bewertung:
+
+- **Nur im Heimnetz.** Der Ollama-Server braucht keinen Zugang von aussen und bekommt keinen. Stellwerk folgt keinen Weiterleitungen und nutzt keinen Proxy.
+- **Eine Stelle nach der anderen**, im Hintergrund, nach jedem Suchlauf und beim Start. Die Suche wartet nie darauf. Ohne Grafikkarte dauert eine Stelle Minuten; das Zeitlimit gilt je Stelle.
+- **Welche Stellen:** Vorfilter «ok», noch kein Match, nicht abgelaufen, Status «gefunden». Ein vorhandener Match wird nie überschrieben. Fehlt der Inserat-Text, gibt es keinen Match, sondern im Feld «fehlt» den Hinweis «Inserat-Text fehlt»; sobald Text da ist, wird die Stelle bewertet.
+- **Modell nur bei Bedarf geladen.** Nach der letzten Stelle eines Durchlaufs wird das Modell sofort entladen, damit der Speicher frei wird. Dazwischen bleibt es zwei Minuten geladen.
+- **Zu wenig Speicher oder nicht erreichbar:** Meldet der Server bei einem Modell einen Fehler beim Laden (zum Beispiel zu wenig freien Speicher), versucht Stellwerk das nächste Modell der Liste und bleibt für den Rest des Durchlaufs dabei. Ist keines ladbar oder der Server nicht erreichbar, endet der Durchlauf still; der nächste Lauf beginnt wieder beim ersten Modell. Die Suche läuft davon unberührt.
+- **Strenge Antwort:** Das Modell antwortet in einem festen Format (Match 0 bis 100, was passt, was fehlt). Alles andere wird verworfen, die Stelle bleibt unbewertet und kommt beim nächsten Lauf wieder dran, höchstens zweimal je Stelle und Durchlauf.
+- **Harte Regeln prüft der Code,** nicht das Modell: K.o.-Wörter im Titel und das Mindestpensum aus dem Suchprofil (so aussortierte Stellen gehen nicht ans Modell), dazu höchstens 65, wenn eine Muss-Anforderung fehlt. Greift die Obergrenze, steht das im Feld «fehlt».
+- **Inserat-Text ist fremder Inhalt** und nie eine Anweisung. Er steht nur als abgegrenzter Datenblock im Prompt, auf 12000 Zeichen gekürzt. Das Modell bekommt keine Werkzeuge und keinen Zugriff auf Mail oder Datenbank.
+- **Log ohne Inhalte:** Im Log stehen nur Zahlen, Modellname, Dauer und Fehlerart, nie Inserat-Text oder Profil.
+
+Der System-Prompt gehört in eine persönliche Datei (`STELLWERK_BEWERTUNG_PROMPT`). Im Container liegt sie im Ordner `daten` (nur lesbar), zum Beispiel `STELLWERK_BEWERTUNG_PROMPT=/daten/_Bewertung.md`. Ein neutrales Muster steht in [bewertung.example.md](bewertung.example.md). Pro Bewertung speichert Stellwerk Modellname und Zeitpunkt; der Stand der Bewertung steht unter `GET /api/v1/bewertung`.
+
+## Job-Mails (optional)
+
+Stellwerk kann die täglichen Job-Alert-Mails (zum Beispiel von einem Stellenportal) selbst lesen, ohne Sprachmodell. Es braucht dafür den IMAP-Zugang zu deinem Postfach. Die Mails landen als Stellen im Dashboard und laufen durch den Vorfilter wie alle anderen.
+
+**Einrichten (Gmail):**
+
+1. Im Google-Konto die Bestätigung in zwei Schritten einschalten. Ohne sie gibt es kein App-Passwort.
+2. Im Google-Konto unter «Sicherheit» ein App-Passwort erzeugen (Name zum Beispiel «Stellwerk»). Google zeigt es einmal an, 16 Zeichen.
+3. In Gmail unter «Einstellungen, Weiterleitung und POP/IMAP» den IMAP-Zugriff aktivieren (falls dein Konto es noch verlangt).
+4. In `.env` eintragen, nie in Git:
+
+| Variable | Bedeutung | Vorgabe |
+|---|---|---|
+| `STELLWERK_MAIL_USER` | Anmeldename, bei Gmail die volle Adresse | leer |
+| `STELLWERK_MAIL_PASSWORT` | das App-Passwort | leer |
+| `STELLWERK_MAIL_ABSENDER` | erlaubte Absender, kommagetrennt: eine Adresse oder eine Domain ohne `@` | leer |
+| `STELLWERK_MAIL_HOST` | IMAP-Server mit Port | `imap.gmail.com:993` |
+| `STELLWERK_MAIL_ORDNER` | Ordner (bei Gmail ein Label) | `INBOX` |
+
+Fehlt Benutzer, Passwort oder Absender, bleibt die Quelle aus: keine Verbindung, im Dashboard unter «Quellen» steht «Kein Schlüssel eingerichtet». Nach dem Eintragen: `docker compose up -d`. Die Quelle «Job-Mails» erscheint unter «Quellen» und läuft zu den Suchzeiten vor den Firmenseiten. Gab es schon eine Quelle der Art «mail», nimmt Stellwerk diese.
+
+**Was Stellwerk tut und lässt:**
+
+- Es liest nur. Der Ordner wird schreibgeschützt geöffnet (`EXAMINE`), Mails kommen mit `BODY.PEEK`. Stellwerk markiert nichts als gelesen und verschiebt oder löscht nichts. Die Verbindung ist immer verschlüsselt (TLS), das Zertifikat wird geprüft.
+- **Ehrlich gesagt:** Ein App-Passwort gibt Zugriff auf das ganze Postfach, nicht nur auf die Job-Mails. Dass Stellwerk nur liest, ist eine Zusage dieses Programms. Google kann es nicht erzwingen, weil ein App-Passwort keine «nur lesen»-Einschränkung kennt. Ein App-Passwort lässt sich jederzeit im Google-Konto widerrufen.
+- Es holt nur Mails der eingestellten Absender (Suche beim Server, danach prüft Stellwerk den Absender jeder Mail nochmals), nur aus den letzten 30 Tagen, höchstens 200 Mails je Lauf und höchstens 2 MB je Mail. Der Absender steht in der Mail und lässt sich fälschen: Stellwerk prüft Gmails Spam- und Fälschungsschutz nicht selbst.
+- Links in den Mails ruft Stellwerk nie ab. Die Stellenportale verbieten Bots. Der Link wird nur als Fundort gespeichert.
+- In Logs und Fehlertexten stehen nie Betreff, Absender, Mail-Text oder das Passwort, nur Zahlen (gefunden, neu, übersprungen) und die Art eines Fehlers.
+- Verarbeitete Mails merkt sich Stellwerk (Kennung der Mail, nicht der Inhalt). Ein zweiter Lauf legt nichts doppelt an. Mails, aus denen sich keine Stelle lesen liess, kommen beim nächsten Lauf nochmals dran, bis sie älter als 30 Tage sind.
+- Schlägt die Anmeldung oder das Netz fehl, zeigt die Quelle den Zustand «fehler». Beim nächsten Lauf gibt es einen neuen Versuch, höchstens einen pro Lauf. Ein Lauf bricht nach 3 Minuten ab.
+
+**Noch nicht an einer echten Mail geprüft.** Wie ein Job Alert aufgebaut ist, ist nicht belegt. Der Leser (`internal/crawler/mail/parser.go`) übernimmt darum nur, was eindeutig ist: Links im HTML der Mail, deren Pfad auf eine Stelle zeigt (ein Wort wie `job` oder `stelle` und danach eine Kennung); der Linktext ist der Titel. Das Pensum steht nur dabei, wenn im Block um die Stelle genau eine Prozentangabe vorkommt. Firma und Ort bleiben leer. Getestet ist er nur mit erfundenen Mails. Sobald eine echte Mail als Datei vorliegt, wird der Leser angepasst.
+
 ## 8. Weitere Einträge
 
 Heimdall und RackPeek: den Dienst dort von Hand eintragen, mit der Adresse `http://<server>:<port>/`.

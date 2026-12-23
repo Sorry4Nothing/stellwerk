@@ -65,6 +65,8 @@ type Job struct {
 	Match           *int       `json:"match"` // nil = «noch nicht bewertet», nie eine erfundene Zahl
 	Passt           string     `json:"passt"`
 	Fehlt           string     `json:"fehlt"`
+	BewertetVon     string     `json:"bewertet_von"` // Modell oder Quelle der Bewertung, leer = unbekannt
+	BewertetAm      *time.Time `json:"bewertet_am"`
 	Status          Status     `json:"status"`
 	Notizen         string     `json:"notizen"`
 	BeworbenAm      *time.Time `json:"beworben_am"`
@@ -72,6 +74,19 @@ type Job struct {
 	GespraechAm     *time.Time `json:"gespraech_am"`
 	GespraechOrt    string     `json:"gespraech_ort"`
 	Fundorte        []Fundort  `json:"fundorte,omitempty"`
+}
+
+// HinweisTextFehlt steht im Feld «fehlt», wenn ein Inserat ohne Text nicht bewertet werden kann.
+const HinweisTextFehlt = "Inserat-Text fehlt"
+
+// BewertungLauf ist ein Durchlauf der Bewertung mit dem lokalen Modell.
+type BewertungLauf struct {
+	Start    time.Time  `json:"start"`
+	Ende     *time.Time `json:"ende"`
+	Modell   string     `json:"modell"`   // zuletzt benutztes Modell, leer = keines geladen
+	Geprueft int        `json:"geprueft"` // Stellen, die an der Reihe waren
+	Bewertet int        `json:"bewertet"`
+	Fehler   string     `json:"fehler"` // kurzer Satz, nie Inhalt von Inseraten
 }
 
 // Fundort ist eine Adresse, unter der eine Stelle gefunden wurde.
