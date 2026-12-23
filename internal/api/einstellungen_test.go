@@ -275,10 +275,10 @@ func TestKarteOhneAdresse(t *testing.T) {
 func TestKarteMitOrtenUndStichwoertern(t *testing.T) {
 	u, o, g := umgebungMitOrten(t)
 	u.anfrage("PATCH", "/api/v1/settings", `{"adresse":"Beispielweg 1, Beispieldorf"}`)
-	a := stelleMit(t, u, "ICT Support", "Musterstadt", "", 88)
-	d := stelleMit(t, u, "Support Praktikum", "Musterstadt", "", -1)    // Titelwort «Praktikum» ist ausgeschlossen
-	stelleMit(t, u, "Netzwerker", "Fernstadt, Musterstadt", "", -1)     // zu weit weg (über 100 km)
-	b := stelleMit(t, u, "Support Engineer", "Unbekannthausen", "", -1) // Ort nicht auffindbar
+	a := stelleMit(t, u, "ICT Support", "Musterstadt", "Betreuung der Arbeitsplätze.", 88) // Text nötig: ohne Text gilt «Kein Stichwort» nicht
+	d := stelleMit(t, u, "Support Praktikum", "Musterstadt", "", -1)                       // Titelwort «Praktikum» ist ausgeschlossen
+	stelleMit(t, u, "Netzwerker", "Fernstadt, Musterstadt", "", -1)                        // zu weit weg (über 100 km)
+	b := stelleMit(t, u, "Support Engineer", "Unbekannthausen", "", -1)                    // Ort nicht auffindbar
 	c := stelleMit(t, u, "Gärtner", "Musterstadt", "ohne Stichwort", -1)
 
 	// Erster Aufruf: die Orte sind noch nicht im Speicher und werden im Hintergrund gesucht.
