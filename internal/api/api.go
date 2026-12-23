@@ -57,6 +57,7 @@ type Deps struct {
 	Einstellungen   *einstellungen.Dienst // nil = nur die Datenbank, ohne Vorgaben aus config.yaml
 	Geo             *geo.Geocoder         // Adresse und Orte -> Koordinaten; nil = «501 nicht eingerichtet»
 	APIPortAktiv    bool                  // läuft der API-Port für den MCP-Server? Nur zur Anzeige
+	Bewertung       BewertungDienst       // lokales Modell für die Bewertung; nil = nicht eingerichtet
 }
 
 // API hängt alle Routen an einen Handler.
@@ -142,6 +143,7 @@ func (a *API) routen() http.Handler {
 	mux.HandleFunc("GET /api/v1/settings", a.einstellungenLesen)
 	mux.HandleFunc("PATCH /api/v1/settings", a.einstellungenAendern)
 	mux.HandleFunc("GET /api/v1/map", a.karte)
+	mux.HandleFunc("GET /api/v1/bewertung", a.bewertungLesen)
 	// Alles andere unter /api/ ist ein sauberes 404 im selben JSON-Format.
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { fehler(w, http.StatusNotFound, "Route unbekannt") })
 
