@@ -245,10 +245,17 @@ function Inhalt({ start, quellen }: { start: JobDetail; quellen: Quelle[] }) {
             <ol className="stellen-verlauf">
               {job.verlauf.map((v) => (
                 <li key={v.id}>
-                  <span>
-                    {v.von ? `${statusName(v.von)} → ` : ''}
-                    <strong>{statusName(v.nach)}</strong>
-                  </span>
+                  {/* Von und nach gleich: kein Statuswechsel, sondern eine Neubewertung (Notiz: «Match 65 → 78, Profil geändert»). */}
+                  {v.von && v.von === v.nach ? (
+                    <span>
+                      <strong>Neu bewertet</strong>
+                    </span>
+                  ) : (
+                    <span>
+                      {v.von ? `${statusName(v.von)} → ` : ''}
+                      <strong>{statusName(v.nach)}</strong>
+                    </span>
+                  )}
                   <time dateTime={v.zeit}>{datumZeitCH(v.zeit)}</time>
                   {v.notiz && v.notiz !== 'Stelle gefunden' && <span className="stellen-gedaempft">{v.notiz}</span>}
                 </li>

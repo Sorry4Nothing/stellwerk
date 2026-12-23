@@ -106,6 +106,35 @@ func TestMigration006BehaeltDatenUndErlaubtNeueArten(t *testing.T) {
 	}
 }
 
+// Die Migration 014 fügt nur Spalten an: eine bestehende Bewertung bleibt und hat danach keinen Fingerabdruck.
+func TestMigration014BehaeltBewertungOhneFingerabdruck(t *testing.T) {
+	ctx := context.Background()
+	d, err := sql.Open("sqlite", "file:"+filepath.Join(t.TempDir(), "alt.db")+"?_pragma=foreign_keys(1)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	d.SetMaxOpenConns(1)
+	if err := migrierenBis(ctx, d, "012_text_versuch.sql"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Exec(`INSERT INTO job (id, dedupe_key, titel, erstmals_gesehen, zuletzt_gesehen, match, passt)
+		VALUES (3, 'k', 'Entwickler', 'x', 'x', 65, 'passt')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrieren(ctx, d); err != nil {
+		t.Fatal(err)
+	}
+	var match int
+	var hash, teile sql.NullString
+	if err := d.QueryRow(`SELECT match, bewertung_hash, bewertung_teile FROM job WHERE id = 3`).Scan(&match, &hash, &teile); err != nil {
+		t.Fatal(err)
+	}
+	if match != 65 || hash.Valid || teile.Valid {
+		t.Fatalf("match=%d hash=%v teile=%v", match, hash, teile)
+	}
+}
+
 // Eine Datenbank auf dem Stand vor 013 (ohne Marker der Dublettenzusammenführung) wird beim Öffnen
 // angehoben: erst bekommen die Stellen den Rang ihres Textes, dann werden Dubletten zusammengefasst
 // und die Gewinnerin übernimmt Text und Rang der Verliererin.

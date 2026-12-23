@@ -47,6 +47,12 @@ export function BewertungBlock({ jetzt }: { jetzt: Date }) {
             </div>
           </dl>
           {b.ohne_text > 0 && <p className="qu-leise">Stellen ohne Inserat-Text werden nicht bewertet.</p>}
+          {b.neu_bewerten > 0 && (
+            <p className="qu-leise">
+              {zahl(b.neu_bewerten)} {b.neu_bewerten === 1 ? 'Stelle wird' : 'Stellen werden'} neu bewertet, weil sich Profil,
+              Fähigkeiten, Prompt oder Text geändert haben.
+            </p>
+          )}
           {lauf ? (
             <p className="qu-leise">
               {lauf.modell ? `Mit «${lauf.modell}»` : 'Ohne geladenes Modell'}: {zahl(lauf.bewertet)} von {zahl(lauf.geprueft)}{' '}

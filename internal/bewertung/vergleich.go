@@ -58,6 +58,10 @@ func (v *Vergleich) Ausfuehren(ctx context.Context, ids []int64, aus io.Writer) 
 	if err != nil {
 		v.log().Warn("Prompt-Datei nicht lesbar, der Standard gilt", "fehler", err)
 	}
+	faehig, err := faehigkeitenLesen(ctx, v.Store)
+	if err != nil {
+		return errors.New("Fähigkeiten im Profil nicht lesbar")
+	}
 	jobs := make([]model.Job, len(ids))
 	for i, id := range ids {
 		if jobs[i], err = v.Store.Job(ctx, id); err != nil {
@@ -73,7 +77,7 @@ func (v *Vergleich) Ausfuehren(ctx context.Context, ids []int64, aus io.Writer) 
 		if ctx.Err() != nil {
 			break
 		}
-		erg = append(erg, v.modell(ctx, name, profil, system, jobs))
+		erg = append(erg, v.modell(ctx, name, profil, faehig, system, jobs))
 	}
 	v.ausgeben(aus, jobs, erg)
 	return ctx.Err()
@@ -87,7 +91,7 @@ func (v *Vergleich) log() *slog.Logger {
 }
 
 // modell fragt alle Stellen bei einem Modell ab und entlädt es danach, bevor das nächste kommt.
-func (v *Vergleich) modell(ctx context.Context, name, profil, system string, jobs []model.Job) modellErgebnis {
+func (v *Vergleich) modell(ctx context.Context, name, profil, faehig, system string, jobs []model.Job) modellErgebnis {
 	e := modellErgebnis{Name: name, Zellen: make([]zelle, len(jobs))}
 	moeglicherweiseGeladen, ersteAntwort := false, true
 	for i, j := range jobs {
@@ -102,7 +106,7 @@ func (v *Vergleich) modell(ctx context.Context, name, profil, system string, job
 		}
 
 		start := time.Now()
-		roh, zaehler, err := v.Client.chatMitZaehlern(ctx, name, system, nutzerText(profil, j), keepAliveZwischen)
+		roh, zaehler, err := v.Client.chatMitZaehlern(ctx, name, system, neueEingabe(profil, faehig, system, j).nutzerText(), keepAliveZwischen)
 		z.Dauer, z.Angefragt = time.Since(start), true
 
 		if errors.Is(err, ErrNichtLadbar) && ersteAntwort {

@@ -434,6 +434,7 @@ components:
         laeuft: {type: boolean}
         offen: {type: integer, description: "Stellen mit Vorfilter ok, Text und ohne Match: warten auf das Modell"}
         ohne_text: {type: integer, description: "Stellen, denen der Inserat-Text fehlt: werden nicht bewertet"}
+        neu_bewerten: {type: integer, description: "Stellen mit Match im Status gefunden oder dossier_bereit, die neu bewertet werden: Suchprofil, Fähigkeiten, Prompt oder Inserat haben sich geändert (Stellen ohne Fingerabdruck nur mit STELLWERK_LLM_ALTE_NEU=ja)"}
         letzter_lauf:
           nullable: true
           type: object

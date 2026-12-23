@@ -104,3 +104,12 @@ func TestLadenLokalesModell(t *testing.T) {
 		}
 	}
 }
+
+func TestLadenAlteNeu(t *testing.T) {
+	for wert, soll := range map[string]bool{"": false, "nein": false, "1": false, "ja": true, " JA ": true} {
+		c, err := Laden(envAus(map[string]string{"STELLWERK_LLM_ALTE_NEU": wert}))
+		if err != nil || c.LLMAlteNeu != soll {
+			t.Errorf("%q: %v %v", wert, c.LLMAlteNeu, err)
+		}
+	}
+}

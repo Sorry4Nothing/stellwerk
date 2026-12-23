@@ -61,6 +61,20 @@ describe('Stelle: Detail', () => {
     expect(document.title).toBe('Junior Softwareentwickler/-in · Stellwerk');
   });
 
+  it('zeigt eine Neubewertung im Verlauf, ohne Statuswechsel', async () => {
+    const d = detail({});
+    d.verlauf = [
+      ...d.verlauf,
+      { id: 5, job_id: 1, von: 'gefunden', nach: 'gefunden', zeit: '2026-12-21T08:00:00Z', notiz: 'Match 65 → 78, Profil geändert' },
+    ];
+    server(d);
+    zeige(routen, '/stellen/1');
+    const verlauf = within(await screen.findByRole('region', { name: 'Verlauf' }));
+    expect(verlauf.getByText('Neu bewertet')).toBeInTheDocument();
+    expect(verlauf.getByText('Match 65 → 78, Profil geändert')).toBeInTheDocument();
+    expect(verlauf.queryByText(/Gefunden → Gefunden/)).not.toBeInTheDocument();
+  });
+
   it('zeigt ohne Match «noch nicht bewertet» statt einer Zahl', async () => {
     server(detail({ match: null, passt: '', fehlt: '' }));
     zeige(routen, '/stellen/1');

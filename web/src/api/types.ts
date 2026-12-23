@@ -91,6 +91,8 @@ export interface BewertungStand {
   laeuft: boolean;
   offen: number;
   ohne_text: number;
+  /** Stellen mit Match, die neu bewertet werden, weil sich Profil, Fähigkeiten, Prompt oder Text geändert haben */
+  neu_bewerten: number;
   letzter_lauf: {
     start: string;
     ende: string | null;

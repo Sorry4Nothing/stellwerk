@@ -87,17 +87,17 @@ func TestBewertungSetzenUeberschreibtNie(t *testing.T) {
 	s.jetzt = func() time.Time { return time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC) }
 	j := bewertungStelle(t, s, "Offen", "Text", model.VorfilterOK)
 
-	if _, err := s.BewertungSetzen(ctx, j.ID, 101, "a", "b", "modell"); err == nil {
+	if _, err := s.BewertungSetzen(ctx, j.ID, BewertungErgebnis{Match: 101, Passt: "a", Fehlt: "b", Modell: "modell"}); err == nil {
 		t.Fatal("Match 101 müsste abgelehnt werden")
 	}
-	if gesetzt, err := s.BewertungSetzen(ctx, j.ID, 77, "passt", "fehlt", "klein"); err != nil || !gesetzt {
+	if gesetzt, err := s.BewertungSetzen(ctx, j.ID, BewertungErgebnis{Match: 77, Passt: "passt", Fehlt: "fehlt", Modell: "klein"}); err != nil || !gesetzt {
 		t.Fatalf("erste Bewertung: %v %v", gesetzt, err)
 	}
 	got, _ := s.Job(ctx, j.ID)
 	if *got.Match != 77 || got.BewertetVon != "klein" || got.BewertetAm == nil || !got.BewertetAm.Equal(s.jetzt()) {
 		t.Fatalf("gespeichert: %+v", got)
 	}
-	if gesetzt, err := s.BewertungSetzen(ctx, j.ID, 10, "x", "y", "gross"); err != nil || gesetzt {
+	if gesetzt, err := s.BewertungSetzen(ctx, j.ID, BewertungErgebnis{Match: 10, Passt: "x", Fehlt: "y", Modell: "gross"}); err != nil || gesetzt {
 		t.Fatalf("zweite Bewertung darf nicht schreiben: %v %v", gesetzt, err)
 	}
 	if got, _ := s.Job(ctx, j.ID); *got.Match != 77 || got.BewertetVon != "klein" {
