@@ -151,6 +151,14 @@ So arbeitet die Bewertung:
 
 Der System-Prompt gehört in eine persönliche Datei (`STELLWERK_BEWERTUNG_PROMPT`). Im Container liegt sie im Ordner `daten` (nur lesbar), zum Beispiel `STELLWERK_BEWERTUNG_PROMPT=/daten/_Bewertung.md`. Ein neutrales Muster steht in [bewertung.example.md](bewertung.example.md). Pro Bewertung speichert Stellwerk Modellname und Zeitpunkt; der Stand der Bewertung steht unter `GET /api/v1/bewertung`.
 
+**Modelle vergleichen.** Vor der Modellwahl kannst du dieselben Stellen mit mehreren Modellen bewerten lassen und die Ergebnisse nebeneinander ansehen:
+
+```bash
+docker compose exec stellwerk /app/stellwerk bewertung-vergleich -modelle modell-a,modell-b -stellen 1,5,16 -erwartet 1=91,5=80
+```
+
+`-modelle` ersetzt die Liste aus `STELLWERK_LLM_MODELLE`; `-erwartet` ist optional und zeigt die Abweichung vom Match, den du erwartest. Adresse, Suchprofil, Prompt und Zeitlimit kommen aus derselben Konfiguration wie im Betrieb, ebenso Anfrage, Antwortprüfung und harte Regeln. Es läuft ein Modell nach dem anderen, jedes wird danach entladen. Die Ausgabe sind Markdown-Tabellen im Terminal (Match und Dauer je Stelle, Begründungen auf 160 Zeichen gekürzt, Speicher, Ladezeit und Token pro Sekunde je Modell). Es wird nichts gespeichert: keine Bewertung, kein Lauf, kein Status. Die Tabellen enthalten Inhalte aus deinen Stellen; sie landen nicht im Log. Strg+C bricht sauber ab und entlädt das Modell.
+
 ## Job-Mails (optional)
 
 Stellwerk kann die täglichen Job-Alert-Mails (zum Beispiel von einem Stellenportal) selbst lesen, ohne Sprachmodell. Es braucht dafür den IMAP-Zugang zu deinem Postfach. Die Mails landen als Stellen im Dashboard und laufen durch den Vorfilter wie alle anderen.

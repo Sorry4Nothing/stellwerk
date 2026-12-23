@@ -42,6 +42,8 @@ func main() {
 		err = healthcheck() // für den Docker-Healthcheck: das Image hat kein curl
 	} else if len(os.Args) == 3 && os.Args[1] == "import" {
 		err = importieren(log, os.Args[2]) // stellwerk import <datei>: Stellenliste einlesen
+	} else if len(os.Args) >= 2 && os.Args[1] == "bewertung-vergleich" {
+		err = vergleichen(log, os.Args[2:], os.Stdout) // Modelle nebeneinander prüfen, schreibt nichts in die Datenbank
 	} else {
 		err = run(log)
 	}
