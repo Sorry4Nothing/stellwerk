@@ -111,6 +111,16 @@ describe('Liste', () => {
     expect(within(zeile('Albisblick Versicherung')).getByText('Ausgeschaltet')).toBeInTheDocument();
   });
 
+  it('zeigt «Wöchentlich: keine passenden Stellen» mit Datum nur bei Firmen im wöchentlichen Takt', async () => {
+    daten[0] = { ...daten[0]!, takt: 'woechentlich', naechster_lauf: new Date(2026, 11, 29, 6, 0).toISOString() };
+    daten[3] = { ...daten[3]!, takt: 'normal' };
+    zeige();
+    await screen.findByRole('heading', { name: 'Tannrain Software GmbH' });
+    expect(within(zeile('Tannrain Software GmbH')).getByText('Wöchentlich: keine passenden Stellen, wieder dran ab 29.12.2026')).toBeInTheDocument();
+    expect(screen.getAllByText(/^Wöchentlich/)).toHaveLength(1);
+    expect(within(zeile('Marchwerk AG')).queryByText(/Wöchentlich/)).not.toBeInTheDocument();
+  });
+
   it('Fortsetzen steht nur bei der angehaltenen Quelle und ruft nur /resume', async () => {
     const user = userEvent.setup();
     zeige();

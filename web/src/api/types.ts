@@ -144,6 +144,10 @@ export interface Quelle {
   zustand_grund: string;
   letzter_lauf: string | null;
   letzte_anzahl: number;
+  /** Nur in der Liste: «woechentlich» bei Firmen ohne passende Stellen, sonst «normal». */
+  takt?: 'normal' | 'woechentlich';
+  /** Bei «woechentlich»: ab wann die Quelle wieder gelesen wird. */
+  naechster_lauf?: string;
 }
 
 export interface Lauf {
