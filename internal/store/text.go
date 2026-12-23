@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"time"
 
 	"github.com/Sorry4Nothing/stellwerk/internal/model"
@@ -56,4 +58,23 @@ func (s *Store) FirmenMitKarriereseite(ctx context.Context) ([]FirmaSeite, error
 		out = append(out, f)
 	}
 	return out, rows.Err()
+}
+
+// textUebernehmen schreibt neuText in die Stelle, wenn er den vorhandenen nach model.TextErsetzt ersetzt.
+// Text und Rang gehören zusammen und werden nur zusammen geändert. Ein Rang unter 1 gilt als 1.
+func textUebernehmen(ctx context.Context, tx *sql.Tx, id int64, neuText string, neuRang int) error {
+	var alt string
+	var altRang int
+	if err := tx.QueryRowContext(ctx, `SELECT text, text_rang FROM job WHERE id = ?`, id).Scan(&alt, &altRang); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNichtGefunden
+		}
+		return err
+	}
+	neuRang = max(neuRang, model.TextRangZusammenfassung)
+	if !model.TextErsetzt(alt, altRang, neuText, neuRang) || neuText == alt {
+		return nil
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE job SET text = ?, text_rang = ? WHERE id = ?`, neuText, neuRang, id)
+	return err
 }

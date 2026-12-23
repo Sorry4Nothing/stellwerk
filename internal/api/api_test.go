@@ -320,3 +320,33 @@ func TestBewerbungenEnthaltenVorgemerkte(t *testing.T) {
 		t.Fatalf("vorgemerkt: %+v", apps)
 	}
 }
+
+func TestTextRangUndPatchText(t *testing.T) {
+	u := neueUmgebung(t, nil)
+	// Der Client kann den Rang nicht vorgeben: unbekanntes Feld, und der Server setzt Rang 1.
+	if rec := u.anfrage("POST", "/api/v1/jobs", `{"titel":"Dev","text":"x","text_rang":3}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("text_rang im POST muss abgelehnt werden: %d", rec.Code)
+	}
+	rec := u.anfrage("POST", "/api/v1/jobs", `{"titel":"Dev","firma":"Muster AG","ort":"Musterstadt","text":"Von aussen eingetragen."}`)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("anlegen: %d %s", rec.Code, rec.Body)
+	}
+	if j := lies[model.Job](t, rec); j.TextRang != model.TextRangZusammenfassung {
+		t.Fatalf("Rang vom Client übernommen: %d", j.TextRang)
+	}
+	// Der Originaltext der Firmenseite steht schon: PATCH mit Text ersetzt ihn nicht.
+	if _, _, err := u.store.StelleSpeichern(context.Background(), model.NeueStelle{Titel: "Dev", Firma: "Muster AG", Ort: "Musterstadt",
+		Text: "Originaltext der Firmenseite, deutlich länger als der Text von aussen.", TextRang: model.TextRangFirmenseite}); err != nil {
+		t.Fatal(err)
+	}
+	rec = u.anfrage("PATCH", "/api/v1/jobs/1", `{"text":"Anderer Text von aussen, ebenfalls ziemlich lang geraten."}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("patch: %d %s", rec.Code, rec.Body)
+	}
+	if d := lies[jobDetail](t, rec); d.Text != "Originaltext der Firmenseite, deutlich länger als der Text von aussen." || d.TextRang != model.TextRangFirmenseite {
+		t.Fatalf("PATCH hat den Originaltext ersetzt: %q (%d)", d.Text, d.TextRang)
+	}
+	if rec := u.anfrage("PATCH", "/api/v1/jobs/1", `{"text_rang":1}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("text_rang im PATCH muss abgelehnt werden: %d", rec.Code)
+	}
+}

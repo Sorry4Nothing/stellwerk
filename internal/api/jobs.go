@@ -113,7 +113,7 @@ func (a *API) jobAnlegen(w http.ResponseWriter, r *http.Request) {
 	}
 	job, neu, err := a.Store.StelleSpeichern(r.Context(), model.NeueStelle{
 		Titel: strings.TrimSpace(e.Titel), Firma: strings.TrimSpace(e.Firma), IstVermittler: e.IstVermittler,
-		Ort: strings.TrimSpace(e.Ort), PensumMin: e.PensumMin, PensumMax: e.PensumMax, Text: e.Text,
+		Ort: strings.TrimSpace(e.Ort), PensumMin: e.PensumMin, PensumMax: e.PensumMax, Text: e.Text, TextRang: model.TextRangZusammenfassung,
 		Kontakt: e.Kontakt, Bewerbungsweg: e.Bewerbungsweg, URL: e.URL,
 	})
 	if err != nil {
@@ -177,6 +177,7 @@ type jobPatch struct {
 	Notizen       *string       `json:"notizen"`
 	Kontakt       *string       `json:"kontakt"`
 	Bewerbungsweg *string       `json:"bewerbungsweg"`
+	Text          *string       `json:"text"` // Rang 1: ersetzt nur schwächeren oder fehlenden Text
 	BeworbenAm    *time.Time    `json:"beworben_am"`
 	AntwortAm     *time.Time    `json:"antwort_am"`
 	GespraechAm   *time.Time    `json:"gespraech_am"`
@@ -204,6 +205,10 @@ func (a *API) jobAendern(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if p.Text != nil && utf8.RuneCountInString(*p.Text) > 100_000 {
+		fehler(w, http.StatusUnprocessableEntity, "Text zu lang")
+		return
+	}
 	// Ein Bewerbungsdatum in der Zukunft ist ein Tippfehler (die Oberfläche zeigt «Datum liegt in der Zukunft»).
 	if p.BeworbenAm != nil && p.BeworbenAm.After(a.Jetzt().Add(24*time.Hour)) {
 		fehler(w, http.StatusUnprocessableEntity, "Bewerbungsdatum liegt in der Zukunft")
@@ -214,7 +219,7 @@ func (a *API) jobAendern(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	err := a.Store.JobAendern(r.Context(), id, store.JobAenderung{
-		Notizen: p.Notizen, Kontakt: p.Kontakt, Bewerbungsweg: p.Bewerbungsweg,
+		Notizen: p.Notizen, Kontakt: p.Kontakt, Bewerbungsweg: p.Bewerbungsweg, Text: p.Text,
 		BeworbenAm: p.BeworbenAm, AntwortAm: p.AntwortAm, GespraechAm: p.GespraechAm, GespraechOrt: p.GespraechOrt,
 	})
 	if err == nil && p.Abgelaufen != nil {
@@ -222,6 +227,13 @@ func (a *API) jobAendern(w http.ResponseWriter, r *http.Request) {
 	}
 	if err == nil && p.Status != nil {
 		err = a.Store.StatusSetzen(r.Context(), id, *p.Status, p.StatusNotiz)
+	}
+	if err == nil && p.Text != nil && a.Vorfilter != nil {
+		// Ein nachgetragener Text kann das Ergebnis des Vorfilters ändern.
+		var job model.Job
+		if job, err = a.Store.Job(r.Context(), id); err == nil && job.Status == model.StatusGefunden {
+			_, err = vorfilter.Anwenden(r.Context(), a.Store, a.Vorfilter, job)
+		}
 	}
 	if err != nil {
 		a.intern(w, r, err)

@@ -296,6 +296,7 @@ func stellenZusammenfuehren(ctx context.Context, tx *sql.Tx, w, l int64) (verwor
 		pensum_min = CASE WHEN job.pensum_min = 0 AND job.pensum_max = 0 THEN l.pensum_min ELSE job.pensum_min END,
 		pensum_max = CASE WHEN job.pensum_min = 0 AND job.pensum_max = 0 THEN l.pensum_max ELSE job.pensum_max END,
 		text = CASE WHEN job.text = '' THEN l.text ELSE job.text END,
+		text_rang = CASE WHEN job.text = '' THEN l.text_rang ELSE job.text_rang END,
 		kontakt = CASE WHEN job.kontakt = '' THEN l.kontakt ELSE job.kontakt END,
 		bewerbungsweg = CASE WHEN job.bewerbungsweg = '' THEN l.bewerbungsweg ELSE job.bewerbungsweg END,
 		erstmals_gesehen = MIN(job.erstmals_gesehen, l.erstmals_gesehen),

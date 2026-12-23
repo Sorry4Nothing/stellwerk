@@ -195,6 +195,7 @@ func (r *Runner) quelle(ctx context.Context, q model.Quelle) {
 func (r *Runner) speichern(ctx context.Context, q model.Quelle, stellen []model.NeueStelle) (gefunden, neu int) {
 	for _, s := range stellen {
 		s.QuelleID = q.ID
+		s.TextRang = model.TextRangAusArt(q.Art)
 		job, istNeu, err := r.Store.StelleSpeichern(ctx, s)
 		if err != nil {
 			titel := s.Titel

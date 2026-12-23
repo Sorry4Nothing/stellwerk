@@ -69,7 +69,7 @@ func (u *textUmgebung) mailStelle(t *testing.T, firma, titel, text string) model
 	if err != nil {
 		t.Fatal(err)
 	}
-	j, _, err := u.st.StelleSpeichern(context.Background(), model.NeueStelle{Titel: titel, Firma: firma, Ort: "Musterstadt", Text: text,
+	j, _, err := u.st.StelleSpeichern(context.Background(), model.NeueStelle{Titel: titel, Firma: firma, Ort: "Musterstadt", Text: text, TextRang: model.TextRangPortal,
 		URL: "https://mail-link.example/x/" + strings.ReplaceAll(titel, " ", "-"), QuelleID: q.ID})
 	if err != nil {
 		t.Fatal(err)
@@ -97,8 +97,8 @@ func TestTextWirdErgaenzt(t *testing.T) {
 	u.e.Ergaenzen(context.Background())
 
 	got := u.job(t, j.ID)
-	if got.Text != "Du buchst Rechnungen." {
-		t.Fatalf("Text = %q", got.Text)
+	if got.Text != "Du buchst Rechnungen." || got.TextRang != model.TextRangFirmenseite {
+		t.Fatalf("Text = %q, Rang %d", got.Text, got.TextRang)
 	}
 	if len(got.Fundorte) != 2 || got.Fundorte[1].URL != "https://karriere.beispiel.example/stelle/1" {
 		t.Errorf("Fundorte = %+v", got.Fundorte)
@@ -158,8 +158,8 @@ func TestTextVorhandenerTextBleibt(t *testing.T) {
 	if got := u.job(t, j.ID); got.Text != "Eigener Text" || len(a.abgerufen) != 0 {
 		t.Errorf("Text %q, Abrufe %v", got.Text, a.abgerufen)
 	}
-	// Auch beim Speichern selbst gewinnt der vorhandene Text (Stelle bekommt Text zwischen Auswahl und Speichern).
-	if _, _, err := u.st.StelleSpeichern(context.Background(), model.NeueStelle{Titel: j.Titel, Firma: j.Firma, Ort: j.Ort, Text: "Fremder Text"}); err != nil {
+	// Auch beim Speichern selbst gewinnt der Text mit dem höheren Rang (Stelle bekommt Text zwischen Auswahl und Speichern).
+	if _, _, err := u.st.StelleSpeichern(context.Background(), model.NeueStelle{Titel: j.Titel, Firma: j.Firma, Ort: j.Ort, Text: "Fremder Text", TextRang: model.TextRangZusammenfassung}); err != nil {
 		t.Fatal(err)
 	}
 	if got := u.job(t, j.ID); got.Text != "Eigener Text" {

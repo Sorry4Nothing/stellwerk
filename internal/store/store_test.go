@@ -277,3 +277,103 @@ func TestGefundeneStellen(t *testing.T) {
 		t.Fatalf("erwartet A und C (auch abgelaufen), bekam %+v (%v)", got, err)
 	}
 }
+
+func TestTextRangNeueStelleUndErsetzen(t *testing.T) {
+	ctx := context.Background()
+	s := neuerStore(t)
+	mail, _ := s.QuelleAnlegen(ctx, "Job-Mail", model.ArtMail, "")
+	firma, _ := s.QuelleAnlegen(ctx, "Muster-Firma", model.ArtFirma, "")
+
+	n := beispiel()
+	n.QuelleID, n.Text, n.TextRang = mail.ID, "Text aus der Mail.", model.TextRangPortal
+	j, neu, err := s.StelleSpeichern(ctx, n)
+	if err != nil || !neu || j.TextRang != model.TextRangPortal {
+		t.Fatalf("neue Stelle: neu=%v rang=%d err=%v", neu, j.TextRang, err)
+	}
+
+	// Die Firmenseite hat denselben Text im Original: er ersetzt den Mail-Text (Rang 2 -> 3).
+	f := beispiel()
+	f.QuelleID, f.URL, f.Text, f.TextRang = firma.ID, "https://muster.example/karriere/1", "Originaltext der Firmenseite.", model.TextRangFirmenseite
+	j, neu, err = s.StelleSpeichern(ctx, f)
+	if err != nil || neu || j.Text != f.Text || j.TextRang != model.TextRangFirmenseite || len(j.Fundorte) != 2 {
+		t.Fatalf("Firmentext: neu=%v text=%q rang=%d fundorte=%d err=%v", neu, j.Text, j.TextRang, len(j.Fundorte), err)
+	}
+
+	// Ein tieferer Rang ersetzt nie, auch nicht, wenn er länger ist.
+	m := beispiel()
+	m.QuelleID, m.Text, m.TextRang = mail.ID, "Ein viel längerer Text aus der Mail, der trotzdem nichts ersetzt.", model.TextRangPortal
+	if j, _, _ = s.StelleSpeichern(ctx, m); j.Text != f.Text || j.TextRang != model.TextRangFirmenseite {
+		t.Fatalf("tieferer Rang hat ersetzt: %q (%d)", j.Text, j.TextRang)
+	}
+	// Leerer Text ersetzt nie.
+	m.Text = ""
+	if j, _, _ = s.StelleSpeichern(ctx, m); j.Text != f.Text {
+		t.Fatalf("leerer Text hat ersetzt: %q", j.Text)
+	}
+	// Gleicher Rang: der neuere gilt, ausser er ist klar unvollständig.
+	g := beispiel()
+	g.URL, g.Text, g.TextRang = "https://muster.example/karriere/1b", "Neuere Fassung der Firmenseite.", model.TextRangFirmenseite
+	if j, _, _ = s.StelleSpeichern(ctx, g); j.Text != g.Text {
+		t.Fatalf("neuerer Text gleichen Rangs gilt nicht: %q", j.Text)
+	}
+	g.Text = "Neuere Fassung der Firmenseite, aber abgeschnitten …"
+	if j, _, _ = s.StelleSpeichern(ctx, g); j.Text != "Neuere Fassung der Firmenseite." {
+		t.Fatalf("unvollständiger Text hat ersetzt: %q", j.Text)
+	}
+	g.Text = "Kurz."
+	if j, _, _ = s.StelleSpeichern(ctx, g); j.Text != "Neuere Fassung der Firmenseite." {
+		t.Fatalf("viel kürzerer Text hat ersetzt: %q", j.Text)
+	}
+}
+
+func TestTextRangOhneAngabeIstTiefster(t *testing.T) {
+	ctx := context.Background()
+	s := neuerStore(t)
+	n := beispiel() // TextRang 0: Zusammenfassung oder von aussen
+	j, _, err := s.StelleSpeichern(ctx, n)
+	if err != nil || j.TextRang != model.TextRangZusammenfassung {
+		t.Fatalf("Rang %d, err %v", j.TextRang, err)
+	}
+	// Eine Stelle ohne Text bekommt Rang 1, auch wenn die Quelle einen höheren angibt;
+	// der erste Text setzt dann seinen Rang.
+	o := model.NeueStelle{Titel: "Ohne Text", Firma: "Muster AG", Ort: "Musterstadt", TextRang: model.TextRangFirmenseite}
+	j, _, _ = s.StelleSpeichern(ctx, o)
+	if j.TextRang != model.TextRangZusammenfassung {
+		t.Fatalf("ohne Text: Rang %d", j.TextRang)
+	}
+	o.Text, o.TextRang = "Jetzt mit Text.", model.TextRangPortal
+	if j, _, _ = s.StelleSpeichern(ctx, o); j.Text != o.Text || j.TextRang != model.TextRangPortal {
+		t.Fatalf("erster Text: %q Rang %d", j.Text, j.TextRang)
+	}
+}
+
+func TestJobAendernTextFolgtDerRangfolge(t *testing.T) {
+	ctx := context.Background()
+	s := neuerStore(t)
+	firma, _ := s.QuelleAnlegen(ctx, "Muster-Firma", model.ArtFirma, "")
+	n := beispiel()
+	n.QuelleID, n.TextRang = firma.ID, model.TextRangFirmenseite
+	j, _, _ := s.StelleSpeichern(ctx, n)
+
+	fremd := "Zusammenfassung von aussen, die den Originaltext nicht ersetzen darf."
+	if err := s.JobAendern(ctx, j.ID, JobAenderung{Text: &fremd}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.Job(ctx, j.ID); got.Text != n.Text || got.TextRang != model.TextRangFirmenseite {
+		t.Fatalf("Text von aussen hat den Originaltext ersetzt: %q (%d)", got.Text, got.TextRang)
+	}
+
+	// Ohne Text (Rang 1) nimmt die Stelle den Text von aussen und behält Rang 1.
+	o := model.NeueStelle{Titel: "Ohne Text", Firma: "Muster AG", Ort: "Musterstadt"}
+	j2, _, _ := s.StelleSpeichern(ctx, o)
+	notiz := "Neue Notiz"
+	if err := s.JobAendern(ctx, j2.ID, JobAenderung{Text: &fremd, Notizen: &notiz}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.Job(ctx, j2.ID); got.Text != fremd || got.TextRang != model.TextRangZusammenfassung || got.Notizen != notiz {
+		t.Fatalf("Text von aussen: %+v", got)
+	}
+	if err := s.JobAendern(ctx, 9999, JobAenderung{Text: &fremd}); !errors.Is(err, ErrNichtGefunden) {
+		t.Fatalf("unbekannte Stelle: %v", err)
+	}
+}
