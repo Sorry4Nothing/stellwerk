@@ -56,6 +56,8 @@ func (s *Store) StelleSpeichern(ctx context.Context, n model.NeueStelle) (job mo
 	if strings.TrimSpace(n.Titel) == "" {
 		return job, false, errors.New("Titel fehlt")
 	}
+	// Persönliche und pro Mail wechselnde Parameter kommen nie in die Datenbank.
+	n.URL = model.AdresseBereinigen(n.URL)
 	key := model.DedupeKey(n.Firma, n.Titel, n.Ort)
 	jetzt := zeitText(s.jetzt())
 

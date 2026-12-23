@@ -58,7 +58,7 @@ func FirmaKey(firma, ort string) string {
 	var w []string
 	for _, t := range strings.Fields(normal(firma)) {
 		if !firmaZusaetze[t] {
-			w = append(w, t)
+			w = append(w, zuerich(t))
 		}
 	}
 	stadt, _ := ortTeile(ort)
@@ -68,8 +68,16 @@ func FirmaKey(firma, ort string) string {
 	return strings.Join(w, " ")
 }
 
+// zuerich schreibt «zurich» wie «zuerich» (Zürich nach normal()), damit beide Schreibweisen gleich sind.
+func zuerich(wort string) string {
+	if wort == "zurich" {
+		return "zuerich"
+	}
+	return wort
+}
+
 // ortTeile trennt den Ort in Ortsname und Kanton («8000 Zürich, ZH» wird «zuerich», «zh»).
-// Postleitzahl, «Kanton», «Schweiz» fallen weg.
+// Postleitzahl, «Kanton», «Schweiz» und ein vorangestelltes «Stadt» fallen weg; «Zurich» ist «Zürich».
 func ortTeile(ort string) (stadt, kanton string) {
 	var w []string
 	for _, t := range strings.Fields(normal(ort)) {
@@ -77,8 +85,12 @@ func ortTeile(ort string) (stadt, kanton string) {
 		case nurZiffern(t) && len(t) >= 4:
 		case t == "kanton" || t == "schweiz" || t == "switzerland" || t == "ch":
 		default:
-			w = append(w, t)
+			w = append(w, zuerich(t))
 		}
+	}
+	// «Stadt Zürich» ist Zürich.
+	if len(w) > 1 && w[0] == "stadt" {
+		w = w[1:]
 	}
 	if n := len(w); n > 1 && kantone[w[n-1]] {
 		kanton, w = w[n-1], w[:n-1]
@@ -86,9 +98,42 @@ func ortTeile(ort string) (stadt, kanton string) {
 	return strings.Join(w, " "), kanton
 }
 
-// AdresseKey bereinigt eine Fund-Adresse: ohne Tracking-Parameter (utm_*, gclid, fbclid), Fragment,
-// abschliessenden Schrägstrich, Gross/Klein beim Host und ohne http/https. Leer, wenn es keine
-// brauchbare Stellenadresse ist (keine http-Adresse, oder nur eine Startseite).
+// persoenlicheParameter wechseln pro Mail oder gehören einer Person (Job-Alerts): sie gehören weder
+// in die Fund-Adresse noch in die Datenbank.
+var persoenlicheParameter = wortMenge("gclid", "fbclid", "hash", "profile-id", "uid", "mid", "reference-date")
+
+// istTracking sagt, ob ein Abfrageparameter entfernt wird: utm_* und die persönlichen Parameter.
+func istTracking(name string) bool {
+	l := strings.ToLower(name)
+	return strings.HasPrefix(l, "utm_") || persoenlicheParameter[l]
+}
+
+// AdresseBereinigen entfernt Tracking- und persönliche Parameter (utm_*, gclid, fbclid, hash, profile-id,
+// uid, mid, reference-date) aus der Adresse. Der Rest bleibt unverändert, auch die Reihenfolge der
+// übrigen Parameter. Was keine http-Adresse ist, kommt unverändert zurück.
+func AdresseBereinigen(roh string) string {
+	roh = strings.TrimSpace(roh)
+	u, err := url.Parse(roh)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.RawQuery == "" {
+		return roh
+	}
+	var bleibt []string
+	for _, teil := range strings.Split(u.RawQuery, "&") {
+		name, _, _ := strings.Cut(teil, "=")
+		if n, err := url.QueryUnescape(name); err != nil || !istTracking(n) {
+			if teil != "" {
+				bleibt = append(bleibt, teil)
+			}
+		}
+	}
+	u.RawQuery = strings.Join(bleibt, "&")
+	return u.String()
+}
+
+// AdresseKey bereinigt eine Fund-Adresse: ohne Tracking- und persönliche Parameter (siehe
+// AdresseBereinigen), Fragment, abschliessenden Schrägstrich, Gross/Klein beim Host und ohne
+// http/https. Leer, wenn es keine brauchbare Stellenadresse ist (keine http-Adresse, oder nur eine
+// Startseite).
 func AdresseKey(roh string) string {
 	u, err := url.Parse(strings.TrimSpace(roh))
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
@@ -96,8 +141,7 @@ func AdresseKey(roh string) string {
 	}
 	q := u.Query()
 	for k := range q {
-		l := strings.ToLower(k)
-		if strings.HasPrefix(l, "utm_") || l == "gclid" || l == "fbclid" {
+		if istTracking(k) {
 			q.Del(k)
 		}
 	}
