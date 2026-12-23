@@ -1,0 +1,31 @@
+From: Job Alert <alerts@example.com>
+To: empfaenger@example.net
+Subject: Neue Stellen fuer dich
+Message-ID: <alert-qp-1@example.com>
+Date: Mon, 21 Dec 2026 06:00:00 +0100
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="grenze1"
+
+--grenze1
+Content-Type: text/plain; charset=iso-8859-1
+Content-Transfer-Encoding: quoted-printable
+
+Neue Stellen: Systemtechniker B=FCro (m/w/d) https://jobs.example.com/job/1001
+
+--grenze1
+Content-Type: text/html; charset=iso-8859-1
+Content-Transfer-Encoding: quoted-printable
+
+<html><body>
+<p>Hallo, das sind deine neuen Stellen:</p>
+<table>
+<tr><td><a href=3D"https://jobs.example.com/job/1001?utm_source=3Dalert">Systemtechniker B=FCro (m/w/d)</a><br>
+Beispiel AG, Z=FCrich<br>80 - 100 %</td></tr>
+<tr><td><a href=3D"https://jobs.example.com/job/1002">Applikationsentwickler
+ Java</a><br>Muster GmbH, Bern<br>100 %</td></tr>
+</table>
+<p><a href=3D"https://jobs.example.com/jobs/">Alle Jobs anzeigen</a>
+<a href=3D"https://jobs.example.com/alert/verwalten">Alert verwalten</a>
+Weitere Stellen mit 100 % Einsatz.</p>
+</body></html>
+--grenze1--

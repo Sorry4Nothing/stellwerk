@@ -3,7 +3,9 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
+	"time"
 )
 
 func TestLadenVorgaben(t *testing.T) {
@@ -81,5 +83,24 @@ func TestLadenFirmenUndZeitzone(t *testing.T) {
 	})
 	if err != nil || c.FirmenPfad != "firmen.yaml" || c.Zeitzone != "Europe/Zurich" {
 		t.Fatalf("%+v %v", c, err)
+	}
+}
+
+func TestLadenLokalesModell(t *testing.T) {
+	// Ohne Angaben: aus, Zeitlimit mit Vorgabe.
+	c, err := Laden(envAus(nil))
+	if err != nil || c.LLMURL != "" || len(c.LLMModelle) != 0 || c.LLMZeitlimit != 15*time.Minute {
+		t.Fatalf("Vorgaben: %+v, %v", c, err)
+	}
+	c, err = Laden(envAus(map[string]string{
+		"STELLWERK_LLM_URL": "http://llm.example:11434", "STELLWERK_LLM_MODELLE": " gross , klein,,", "STELLWERK_LLM_ZEITLIMIT": "20m",
+	}))
+	if err != nil || !slices.Equal(c.LLMModelle, []string{"gross", "klein"}) || c.LLMZeitlimit != 20*time.Minute {
+		t.Fatalf("gelesen: %+v, %v", c, err)
+	}
+	for _, z := range []string{"viel", "0s", "-5m"} {
+		if _, err := Laden(envAus(map[string]string{"STELLWERK_LLM_ZEITLIMIT": z})); err == nil {
+			t.Errorf("Zeitlimit %q müsste abgelehnt werden", z)
+		}
 	}
 }
