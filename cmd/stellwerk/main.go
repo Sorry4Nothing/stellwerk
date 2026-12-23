@@ -100,6 +100,9 @@ func run(log *slog.Logger) error {
 	// dann aus config.yaml; K.o.-Wörter und Mindestpensum zusätzlich aus dem Suchprofil (STELLWERK_PROFIL). Der Vorfilter und der Runner lesen sie bei jedem Lauf neu.
 	einst := &einstellungen.Dienst{Store: st, Datei: cfg.Datei, Log: log, Profil: &vorfilter.ProfilDatei{Pfad: cfg.ProfilPfad, Log: log}}
 	pruefen := einst.VorfilterFunc()
+	// Der Vorfilter läuft sonst nur beim Anlegen: nach geänderten Regeln, Profil oder Text prüft dieser Teil alle neuen Stellen nochmals.
+	neu := &vorfilter.Neupruefer{Speicher: st, Pruefen: pruefen, Log: log}
+	neuPruefen := func(ctx context.Context) { _, _ = neu.Lauf(ctx) }
 	lauf := &runner.Runner{
 		Store:      st,
 		Client:     crawler.NewClient(),
@@ -109,6 +112,7 @@ func run(log *slog.Logger) error {
 		Vorfilter:  pruefen,
 		Log:        log,
 	}
+	lauf.VorfilterNeu = neuPruefen
 	// Lokales Modell für die Bewertung (#88): ohne Adresse oder Modelle bleibt es aus, ohne Dienst und ohne Anfrage.
 	var bewerter *bewertung.Dienst
 	if cfg.LLMURL != "" && len(cfg.LLMModelle) > 0 {
@@ -142,8 +146,9 @@ func run(log *slog.Logger) error {
 			}
 		}
 	}
+	go neuPruefen(ctx) // einmal beim Start: Regeln oder Profil können sich seit dem letzten Lauf geändert haben
 	// Fehlenden Inserat-Text holt der Lauf nach dem Durchgang bei der Karriereseite der Firma.
-	// NachText (Vorfilter neu prüfen) bleibt leer, bis der Neuprüfer des Vorfilters (#91) verdrahtet ist.
+	// Der Vorfilter prüft die Stellen am Ende des Durchgangs ohnehin neu (VorfilterNeu), darum bleibt NachText leer.
 	lauf.TextErgaenzen = (&entdecken.TextErgaenzer{Speicher: st, Client: client, Log: log}).Ergaenzen
 	go entdecker.Laufend(ctx, ort)
 	if _, err := runner.UhrzeitenLesen(cfg.Datei.Lauf.Zeiten); err != nil {
@@ -168,6 +173,7 @@ func run(log *slog.Logger) error {
 		Log:            log,
 		Token:          cfg.Token,
 		Vorfilter:      pruefen,
+		NeuPruefen:     neuPruefen,
 		Laeufe:         lauf,
 		Dossier:        dossier.Neu(st, cfg.DatenOrdner),
 		Einstellungen:  einst,

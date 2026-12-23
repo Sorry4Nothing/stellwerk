@@ -257,3 +257,23 @@ func TestJobsMitDossierFilter(t *testing.T) {
 		t.Fatalf("nur die Stelle mit Dossier-Text: %v %+v", err, liste)
 	}
 }
+
+func TestGefundeneStellen(t *testing.T) {
+	ctx := context.Background()
+	s := neuerStore(t)
+	var ids []int64
+	for _, titel := range []string{"A", "B", "C"} {
+		n := beispiel()
+		n.Titel, n.URL = titel, "https://muster.example/jobs/"+titel
+		j, _, _ := s.StelleSpeichern(ctx, n)
+		ids = append(ids, j.ID)
+	}
+	if err := s.StatusSetzen(ctx, ids[1], model.StatusBeworben, ""); err != nil {
+		t.Fatal(err)
+	}
+	_ = s.AbgelaufenSetzen(ctx, ids[2], true)
+	got, err := s.GefundeneStellen(ctx)
+	if err != nil || len(got) != 2 || got[0].ID != ids[0] || got[1].ID != ids[2] {
+		t.Fatalf("erwartet A und C (auch abgelaufen), bekam %+v (%v)", got, err)
+	}
+}

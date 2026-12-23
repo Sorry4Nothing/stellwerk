@@ -31,6 +31,7 @@ type Runner struct {
 	Nachlauf   func(context.Context) // optional: läuft nach jedem Durchgang und kehrt sofort zurück (z. B. die Bewertung der neuen Stellen im Hintergrund)
 	Log        *slog.Logger
 
+	VorfilterNeu func(context.Context) // optional: prüft nach jedem Durchgang alle Stellen im Status «gefunden» neu
 	// TextErgaenzen holt nach einem Durchgang über alle Quellen den fehlenden Inserat-Text bei der Karriereseite der Firma (optional).
 	TextErgaenzen func(context.Context)
 
@@ -83,12 +84,16 @@ func (r *Runner) Warten() { r.wg.Wait() }
 
 // durchgang sucht in einer Quelle (quelleID > 0) oder in allen aktiven.
 func (r *Runner) durchgang(ctx context.Context, quelleID int64) {
+	// defer läuft rückwärts: erst der Vorfilter neu, dann die Bewertung, damit sie die neuen Ergebnisse sieht.
 	if r.Nachlauf != nil {
 		defer func() {
 			if ctx.Err() == nil {
 				r.Nachlauf(ctx)
 			}
 		}()
+	}
+	if r.VorfilterNeu != nil {
+		defer r.VorfilterNeu(ctx) // auch nach Fehlern: Text oder Ablauf können sich trotzdem geändert haben
 	}
 	if quelleID == 0 && r.Entdecken != nil {
 		r.Entdecken(ctx)
