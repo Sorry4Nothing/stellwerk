@@ -44,8 +44,10 @@ func Pruefen(c config.Vorfilter, j model.Job) (ergebnis, grund string) {
 		}
 	}
 
+	// Ohne Inserat-Text (z. B. Stelle aus einer Job-Mail) sagt der Titel allein zu wenig:
+	// «Kein Stichwort» gilt erst, wenn es etwas zu durchsuchen gibt. K.-o.-Wörter im Titel gelten oben weiter.
 	stichworte := bereinigt(c.Stichworte)
-	if len(stichworte) > 0 && !enthaeltEines(j.Titel+"\n"+j.Text, stichworte) {
+	if len(stichworte) > 0 && strings.TrimSpace(j.Text) != "" && !enthaeltEines(j.Titel+"\n"+j.Text, stichworte) {
 		return model.VorfilterAus, "Kein Stichwort aus dem Suchprofil im Inserat"
 	}
 
