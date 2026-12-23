@@ -24,7 +24,7 @@ paths:
         - {name: status, in: query, description: "Kommagetrennte Status", schema: {type: string}}
         - {name: suche, in: query, description: "Teilwort in Titel, Firma, Ort, Text", schema: {type: string}}
         - {name: min_match, in: query, schema: {type: integer, minimum: 0, maximum: 100}}
-        - {name: vorfilter, in: query, schema: {type: string, enum: [ok, aus]}}
+        - {name: vorfilter, in: query, schema: {type: string, enum: [ok, vorbehalt, aus]}}
         - {name: offen, in: query, description: "1 = ohne abgelaufene", schema: {type: string, enum: ["1"]}}
         - {name: sortierung, in: query, schema: {type: string, enum: [neu, match, titel]}}
         - {name: limit, in: query, schema: {type: integer, maximum: 500}}
@@ -47,7 +47,7 @@ paths:
         "422": {$ref: "#/components/responses/Fehler"}
   /jobs/vorfilter:
     get:
-      summary: Wie viele Stellen im Status «gefunden» der Vorfilter durchgelassen oder aussortiert hat, und warum
+      summary: Wie viele Stellen im Status «gefunden» der Vorfilter durchgelassen, mit Vorbehalt durchgelassen oder aussortiert hat, und warum
       description: Die Gründe sind nach Art zusammengefasst, nie mit dem Einzeltext (Wörter aus dem Profil, Orte). Stellen, die der Vorfilter noch nicht gesehen hat, fehlen.
       operationId: vorfilterLesen
       responses:
@@ -349,7 +349,7 @@ components:
         erstmals_gesehen: {type: string, format: date-time}
         zuletzt_gesehen: {type: string, format: date-time}
         abgelaufen: {type: boolean}
-        vorfilter: {type: string, enum: ["", ok, aus]}
+        vorfilter: {type: string, enum: ["", ok, vorbehalt, aus], description: "vorbehalt: nicht ausgeschlossen, aber mit einem Haken; vorfilter_grund nennt ihn"}
         vorfilter_grund: {type: string}
         match: {type: integer, nullable: true, minimum: 0, maximum: 100, description: "null = noch nicht bewertet"}
         passt: {type: string}
@@ -449,6 +449,7 @@ components:
       type: object
       properties:
         ok: {type: integer, description: "Durchgelassen"}
+        vorbehalt: {type: integer, description: "Durchgelassen mit Vorbehalt (IT-Titel ohne Stichwort, Pensum zu tief)"}
         aus: {type: integer, description: "Aussortiert"}
         gruende:
           type: array
@@ -457,6 +458,14 @@ components:
             type: object
             properties:
               art: {type: string, enum: [abgelaufen, titel, pensum, ort, stichwort, andere]}
+              anzahl: {type: integer}
+        vorbehalt_gruende:
+          type: array
+          description: "Stellen mit Vorbehalt nach Art des Grundes, häufigste zuerst. Bei beiden Gründen zugleich zählt die Stelle als it_ohne_stichwort."
+          items:
+            type: object
+            properties:
+              art: {type: string, enum: [it_ohne_stichwort, pensum]}
               anzahl: {type: integer}
     Quelle:
       type: object

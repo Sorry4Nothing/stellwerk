@@ -49,9 +49,9 @@ func TestPruefen(t *testing.T) {
 		{"ko: Umlaut als Teil eines Worts", c, ok(func(j *model.Job) { j.Titel = "Äbtissinnenhilfe Support" }), model.VorfilterOK, ""},
 		{"ko: Treffer nach Fehlversuch", c, ok(func(j *model.Job) { j.Titel = "Seniorenbetreuer, später Senior" }), model.VorfilterAus, "«Senior»"},
 
-		{"pensum: darunter", c, ok(func(j *model.Job) { j.PensumMin, j.PensumMax = 40, 60 }), model.VorfilterAus, "Pensum 60 % liegt unter 80 %"},
+		{"pensum: darunter", c, ok(func(j *model.Job) { j.PensumMin, j.PensumMax = 40, 60 }), model.VorfilterVorbehalt, "Pensum 60 %, du suchst ab 80 %"},
 		{"pensum: genau an der Grenze", c, ok(func(j *model.Job) { j.PensumMin, j.PensumMax = 80, 80 }), model.VorfilterOK, ""},
-		{"pensum: knapp darunter", c, ok(func(j *model.Job) { j.PensumMin, j.PensumMax = 79, 79 }), model.VorfilterAus, "79 %"},
+		{"pensum: knapp darunter", c, ok(func(j *model.Job) { j.PensumMin, j.PensumMax = 79, 79 }), model.VorfilterVorbehalt, "79 %"},
 		{"pensum: Spanne bis darüber", c, ok(func(j *model.Job) { j.PensumMin, j.PensumMax = 60, 100 }), model.VorfilterOK, ""},
 		{"pensum: unbekannt", c, ok(func(j *model.Job) { j.PensumMin, j.PensumMax = 0, 0 }), model.VorfilterOK, ""},
 
@@ -77,7 +77,7 @@ func TestPruefen(t *testing.T) {
 		{"leere Einträge in der Konfiguration", config.Vorfilter{KoTitel: []string{"", " "}, Regionen: []string{""}, Stichworte: []string{""}}, ok(nil), model.VorfilterOK, ""},
 
 		{"Reihenfolge: ko vor pensum", c, ok(func(j *model.Job) { j.Titel = "Praktikum Support"; j.PensumMax = 20; j.Ort = "Fernstadt" }), model.VorfilterAus, "Titel enthält"},
-		{"Reihenfolge: pensum vor region", c, ok(func(j *model.Job) { j.PensumMax = 20; j.Ort = "Fernstadt" }), model.VorfilterAus, "Pensum"},
+		{"Reihenfolge: region vor pensum", c, ok(func(j *model.Job) { j.PensumMax = 20; j.Ort = "Fernstadt" }), model.VorfilterAus, "Ort"},
 		{"Reihenfolge: region vor stichwort", c, ok(func(j *model.Job) { j.Titel = "Lager"; j.Ort = "Fernstadt" }), model.VorfilterAus, "Ort"},
 	}
 
@@ -93,8 +93,8 @@ func TestPruefen(t *testing.T) {
 			if !strings.Contains(g, tt.grund) {
 				t.Fatalf("Grund %q enthält nicht %q", g, tt.grund)
 			}
-			if tt.ergeb == model.VorfilterAus && g == "" {
-				t.Fatal("aus ohne Grund")
+			if tt.ergeb != model.VorfilterOK && g == "" {
+				t.Fatal("aus und vorbehalt brauchen einen Grund")
 			}
 		})
 	}
@@ -117,7 +117,6 @@ func TestArt(t *testing.T) {
 	}{
 		{ArtAbgelaufen, func(j *model.Job) { j.Abgelaufen = true }},
 		{ArtTitel, func(j *model.Job) { j.Titel = "Praktikum Support" }},
-		{ArtPensum, func(j *model.Job) { j.PensumMax = 40 }},
 		{ArtOrt, func(j *model.Job) { j.Ort = "Fernstadt" }},
 		{ArtStichwort, func(j *model.Job) { j.Titel, j.Text = "Lager", "Pakete packen" }},
 	}
@@ -127,6 +126,23 @@ func TestArt(t *testing.T) {
 		erg, grund := Pruefen(c, j)
 		if erg != model.VorfilterAus || Art(grund) != f.art {
 			t.Errorf("%q: Art %q, erwartet %q", grund, Art(grund), f.art)
+		}
+	}
+	// Vorbehalt: zu tiefes Pensum, IT-Titel ohne Stichwort, beides zusammen (zählt als IT).
+	vorbehalt := []struct {
+		art string
+		job func(*model.Job)
+	}{
+		{ArtPensum, func(j *model.Job) { j.PensumMax = 40 }},
+		{ArtITOhneStichwort, func(j *model.Job) { j.Titel, j.Text = "Cloud Engineer", "Pakete packen" }},
+		{ArtITOhneStichwort, func(j *model.Job) { j.Titel, j.Text, j.PensumMax = "Cloud Engineer", "Pakete packen", 40 }},
+	}
+	for _, f := range vorbehalt {
+		j := basis
+		f.job(&j)
+		erg, grund := Pruefen(c, j)
+		if erg != model.VorfilterVorbehalt || Art(grund) != f.art {
+			t.Errorf("%q: Ergebnis %q, Art %q, erwartet %q", grund, erg, Art(grund), f.art)
 		}
 	}
 	if Art("") != ArtAndere || Art("etwas Neues") != ArtAndere {

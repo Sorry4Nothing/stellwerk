@@ -11,6 +11,7 @@ const routen = { '/stellen': <StellenSeite />, '/stellen/:id': <p>Detailseite</p
 
 const STAND: VorfilterStand = {
   ok: 14,
+  vorbehalt: 0,
   aus: 12,
   gruende: [
     { art: 'ort', anzahl: 6 },
@@ -18,6 +19,7 @@ const STAND: VorfilterStand = {
     { art: 'pensum', anzahl: 2 },
     { art: 'stichwort', anzahl: 1 },
   ],
+  vorbehalt_gruende: [],
 };
 
 /** Liste und Vorfilter-Zahlen; `vorfilter` darf eine fertige Antwort oder eine Funktion sein. */
