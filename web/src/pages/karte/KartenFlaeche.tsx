@@ -360,13 +360,15 @@ export function KartenFlaeche({ zuhause, umkreisKm, treffer, gewaehlt = null, on
                 'kf-punkt',
                 t.match === null && 'kf-punkt-offen',
                 (t.match ?? 100) < 60 && 'kf-punkt-schwach',
+                t.vorfilter === 'vorbehalt' && 'kf-punkt-vorbehalt',
                 t.id === gewaehlt && 'kf-punkt-gewaehlt',
                 e?.neu && (ueberstrichen?.has(t.id) ? 'kf-punkt-neu' : 'kf-punkt-ein'),
                 geht && 'kf-punkt-geht',
               ]
                 .filter(Boolean)
                 .join(' ');
-              const beschreibung = `${t.titel}, ${t.firma || 'Firma unbekannt'}, ${matchWort(t.match)}, ${t.distanz_km ?? '?'} Kilometer`;
+              const vorbehalt = t.vorfilter === 'vorbehalt';
+              const beschreibung = `${t.titel}, ${t.firma || 'Firma unbekannt'}, ${matchWort(t.match)}, ${t.distanz_km ?? '?'} Kilometer${vorbehalt ? `, Vorbehalt${t.vorfilter_grund ? `: ${t.vorfilter_grund}` : ''}` : ''}`;
               return (
                 <g
                   key={t.id}
@@ -395,6 +397,12 @@ export function KartenFlaeche({ zuhause, umkreisKm, treffer, gewaehlt = null, on
                     <text textAnchor="middle" dy="0.35em">
                       {t.match ?? '?'}
                     </text>
+                    {vorbehalt && (
+                      <g className="kf-vorbehalt" transform="translate(11 -19)">
+                        <path className="kf-vorbehalt-flaeche" d="M0-9 10 8H-10Z" />
+                        <path className="kf-vorbehalt-strich" d="M0-3.5v6M0 5.4v.1" />
+                      </g>
+                    )}
                   </g>
                 </g>
               );

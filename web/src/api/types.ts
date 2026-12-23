@@ -105,16 +105,18 @@ export interface BewertungStand {
 
 /** GET /jobs/vorfilter: Stellen im Status «gefunden» nach dem Urteil des Vorfilters. */
 export type VorfilterArt = 'abgelaufen' | 'titel' | 'pensum' | 'ort' | 'stichwort' | 'andere';
-export type VorbehaltArt = 'it_ohne_stichwort' | 'pensum';
+
+export type VorfilterVorbehaltArt = 'it_ohne_stichwort' | 'pensum';
 
 export interface VorfilterStand {
   ok: number;
+  /** Stellen mit Vorbehalt: bleiben in der Liste, der Grund steht dabei. */
   vorbehalt: number;
   aus: number;
+  /** Vorbehalte nach Art des Grundes, häufigste zuerst */
+  vorbehalt_gruende: { art: VorfilterVorbehaltArt; anzahl: number }[];
   /** Aussortierte nach Art des Grundes, häufigste zuerst */
   gruende: { art: VorfilterArt; anzahl: number }[];
-  /** Stellen mit Vorbehalt nach Art des Grundes, häufigste zuerst */
-  vorbehalt_gruende: { art: VorbehaltArt; anzahl: number }[];
 }
 
 /** Wie weit die Suche bei den Firmen im Umkreis ist, und der Stand der Quellen mit Schlüssel. */
@@ -371,6 +373,9 @@ export interface KarteTreffer {
   distanz_km: number | null;
   /** false: nur wegen der Stichwörter ausgeblendet */
   stichwort: boolean;
+  /** Urteil des Vorfilters; fehlt, solange der Server es nicht mitschickt. */
+  vorfilter?: '' | 'ok' | 'vorbehalt' | 'aus';
+  vorfilter_grund?: string;
 }
 
 export interface Karte {

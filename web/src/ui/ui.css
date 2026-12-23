@@ -214,6 +214,10 @@
 .chip-gruen { color: var(--gruen); }
 .chip-blau { color: var(--blau); }
 
+/* Vorbehalt: Warnzeichen und Text in der Akzentfarbe (Kontrast wie der Akzent-Chip, getestet in tokens.test.ts) */
+.vorbehalt { display: inline-flex; align-items: flex-start; gap: var(--abstand-2); color: var(--akzent-text); font-size: var(--schrift-s); font-weight: 650; overflow-wrap: anywhere; }
+.vorbehalt-zeichen { flex: none; margin-top: 0.15rem; }
+
 /* Match */
 .match { font-size: var(--schrift-xxl); font-weight: 400; line-height: 1; font-variant-numeric: tabular-nums; }
 .match-leer { font-size: var(--schrift-s); font-weight: 400; color: var(--gedaempft); }

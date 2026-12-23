@@ -14,7 +14,7 @@
 }
 .stellen-filter-weitere {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
   gap: var(--abstand-3) var(--abstand-3);
   align-items: end;
 }
@@ -68,6 +68,9 @@
   border-radius: var(--radius-m);
   border-left: 4px solid var(--rahmen);
 }
+
+.stellen-hinweisbox-vorbehalt { display: grid; gap: var(--abstand-2); border-left-color: var(--akzent-text); }
+.stellen-hinweisbox-vorbehalt p { margin: 0; }
 
 .stellen-dialogfehler {
   padding: var(--abstand-3) var(--abstand-4);
@@ -175,4 +178,6 @@
 .stellen-vorfilter-gruende[hidden] { display: none; }
 .stellen-vorfilter-gruende ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--abstand-1); width: 100%; max-width: 32rem; font-size: var(--schrift-s); }
 .stellen-vorfilter-gruende li { display: flex; justify-content: space-between; gap: var(--abstand-4); }
+.stellen-vorfilter-gruppe { display: grid; gap: var(--abstand-2); width: 100%; max-width: 32rem; }
+.stellen-vorfilter-gruppe .stellen-klein { margin: 0; }
 .stellen-vorfilter-zahl { font-variant-numeric: tabular-nums; color: var(--gedaempft); }

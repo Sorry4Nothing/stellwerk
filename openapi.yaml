@@ -758,3 +758,5 @@ components:
               lon: {type: number, nullable: true}
               distanz_km: {type: number, nullable: true}
               stichwort: {type: boolean}
+              vorfilter: {type: string, enum: [ok, vorbehalt, aus], description: "Urteil des Vorfilters nach den heutigen Regeln; aus nur, wenn allein die Stichwörter die Stelle ausschliessen"}
+              vorfilter_grund: {type: string}
