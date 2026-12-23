@@ -51,6 +51,38 @@ describe('Stellenliste', () => {
     expect(within(screen.getByRole('link', { name: /ICT-Techniker/ })).getByText('Beworben')).toBeInTheDocument();
   });
 
+  it('zeigt Stellen mit Vorbehalt normal, mit Warnzeichen und dem Grund als Text', async () => {
+    listeMit([
+      stelle({ id: 1, titel: 'Systemtechniker/-in', match: 80 }),
+      stelle({ id: 2, titel: 'Cloud Solution Engineer', match: 80, vorfilter: 'vorbehalt', vorfilter_grund: 'IT, aber kein Stichwort' }),
+    ]);
+    zeige(routen, '/stellen');
+    expect(await screen.findByText('2 von 2 Stellen')).toBeInTheDocument();
+    // gleicher Match: «ok» zuerst
+    expect(zeilen()).toEqual(['Systemtechniker/-in', 'Cloud Solution Engineer']);
+    const zeile = screen.getByRole('link', { name: /Cloud Solution Engineer/ });
+    expect(within(zeile).getByText('Vorbehalt: IT, aber kein Stichwort')).toBeInTheDocument();
+    expect(zeile.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    expect(within(screen.getByRole('link', { name: /Systemtechniker/ })).queryByText(/Vorbehalt/)).not.toBeInTheDocument();
+  });
+
+  it('der Filter «Vorbehalt» zeigt nur diese Stellen oder blendet sie aus', async () => {
+    listeMit([
+      stelle({ id: 1, titel: 'Systemtechniker/-in', match: 80 }),
+      stelle({ id: 2, titel: 'Cloud Solution Engineer', match: 75, vorfilter: 'vorbehalt', vorfilter_grund: 'IT, aber kein Stichwort' }),
+    ]);
+    const nutzer = userEvent.setup();
+    zeige(routen, '/stellen');
+    await screen.findByText('2 von 2 Stellen');
+    await nutzer.click(screen.getByRole('button', { name: 'Weitere Filter' }));
+    await waehle(nutzer, 'Vorbehalt', 'Nur mit Vorbehalt');
+    expect(zeilen()).toEqual(['Cloud Solution Engineer']);
+    expect(screen.getByTestId('ort')).toHaveTextContent('vorbehalt=nur');
+    await waehle(nutzer, 'Vorbehalt', 'Ausblenden');
+    expect(zeilen()).toEqual(['Systemtechniker/-in']);
+    expect(screen.getByRole('button', { name: 'Weniger Filter' })).toBeInTheDocument();
+  });
+
   it('filtert nach Text und schreibt den Filter in die Adresse', async () => {
     listeMit(SAMMLUNG);
     const nutzer = userEvent.setup();

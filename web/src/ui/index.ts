@@ -7,6 +7,7 @@ export * from './NeueStellen';
 export * from './Zustaende';
 export * from './StatusChip';
 export * from './MatchAnzeige';
+export * from './Vorbehalt';
 export * from './Felder';
 export * from './Auswahl';
 export * from './Haken';

@@ -60,6 +60,30 @@ describe('Karte mit Adresse', () => {
     expect(screen.queryByText('Zu weit weg')).toBeNull();
   });
 
+  it('zeigt eine Stelle mit Vorbehalt mit Zeichen und Grund als Text, auch wenn kein Stichwort passt', async () => {
+    const user = userEvent.setup();
+    start({
+      karte: karte([
+        treffer(1, { titel: 'Systemtechniker/-in', match: 80 }),
+        treffer(2, { titel: 'Cloud Solution Engineer', match: 80, stichwort: false, vorfilter: 'vorbehalt', vorfilter_grund: 'IT, aber kein Stichwort' }),
+        treffer(3, { titel: 'Lehrperson', match: 90, stichwort: false }),
+      ]),
+    });
+    expect(await screen.findByRole('heading', { level: 1, name: /2\s*Stellen in 18 km/ })).toBeInTheDocument();
+    const liste = screen.getAllByRole('listitem').filter((li) => li.id.startsWith('liste-'));
+    // gleicher Match: «ok» vor «Vorbehalt»; die Stelle ohne Stichwort und ohne Vorbehalt bleibt weg
+    expect(liste.map((li) => li.querySelector('.liste-titel')?.textContent)).toEqual(['Systemtechniker/-in', 'Cloud Solution Engineer']);
+    expect(liste[1]!).toHaveTextContent('Vorbehalt: IT, aber kein Stichwort');
+    expect(liste[1]!.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    expect(liste[0]!).not.toHaveTextContent('Vorbehalt');
+    // der Punkt auf der Karte trägt Zeichen und nennt den Grund im Namen
+    const punkt = screen.getByRole('button', { name: /Cloud Solution Engineer.*Vorbehalt: IT, aber kein Stichwort/, pressed: false });
+    expect(punkt.querySelector('.kf-vorbehalt')).not.toBeNull();
+    expect(screen.getByRole('button', { name: /Systemtechniker/, pressed: false }).querySelector('.kf-vorbehalt')).toBeNull();
+    await user.click(punkt);
+    expect(punkt).toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('Match ohne Bewertung steht nie als Zahl da', async () => {
     const user = userEvent.setup();
     start({ karte: karte([treffer(3, { titel: 'Web-Entwickler/-in', match: null })]) });

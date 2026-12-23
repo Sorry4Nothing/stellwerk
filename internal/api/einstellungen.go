@@ -284,6 +284,8 @@ type karteTreffer struct {
 	Lon             *float64     `json:"lon"`
 	DistanzKm       *float64     `json:"distanz_km"` // Luftlinie zum Zuhause
 	Stichwort       bool         `json:"stichwort"`  // passt zu den Stichwörtern (false: nur wegen ihnen ausgeblendet)
+	Vorfilter       string       `json:"vorfilter"`  // Urteil des Vorfilters nach den heutigen Regeln: ok, vorbehalt oder aus (aus nur wegen der Stichwörter)
+	VorfilterGrund  string       `json:"vorfilter_grund"`
 }
 
 type karteAntwort struct {
@@ -332,6 +334,7 @@ func (a *API) karte(w http.ResponseWriter, r *http.Request) {
 		t := karteTreffer{
 			ID: j.ID, Titel: j.Titel, Firma: j.Firma, Ort: j.Ort, Match: j.Match, Passt: j.Passt, Fehlt: j.Fehlt,
 			Status: j.Status, ErstmalsGesehen: j.ErstmalsGesehen, Stichwort: erg == model.VorfilterOK || (erg == model.VorfilterVorbehalt && vorfilter.Art(grund) == vorfilter.ArtPensum),
+			Vorfilter: erg, VorfilterGrund: grund,
 		}
 		if text := ortText(j.Ort); text != "" && a.Geo != nil {
 			p, bekannt, err := a.Geo.Zwischengespeichert(ctx, text)

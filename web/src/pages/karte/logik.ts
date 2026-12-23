@@ -115,7 +115,8 @@ export function sortieren(treffer: readonly KarteTreffer[], art: Sortierung): Ka
   const l = [...treffer];
   switch (art) {
     case 'match':
-      return l.sort((a, b) => (b.match ?? -1) - (a.match ?? -1) || neuer(a, b));
+      // Bei gleichem Match steht «ok» vor «Vorbehalt».
+      return l.sort((a, b) => (b.match ?? -1) - (a.match ?? -1) || Number(a.vorfilter === 'vorbehalt') - Number(b.vorfilter === 'vorbehalt') || neuer(a, b));
     case 'naehe':
       return l.sort((a, b) => (a.distanz_km ?? Infinity) - (b.distanz_km ?? Infinity) || neuer(a, b));
     case 'neu':
@@ -124,12 +125,15 @@ export function sortieren(treffer: readonly KarteTreffer[], art: Sortierung): Ka
 }
 const neuer = (a: KarteTreffer, b: KarteTreffer) => b.erstmals_gesehen.localeCompare(a.erstmals_gesehen);
 
+/** Stellen zu den Stichwörtern, dazu solche mit Vorbehalt: «IT, aber kein Stichwort» bleibt sichtbar. */
+export const passtZurSuche = (t: KarteTreffer) => t.stichwort || t.vorfilter === 'vorbehalt';
+
 export const imUmkreis = (t: KarteTreffer, umkreisKm: number) => t.distanz_km !== null && t.distanz_km <= umkreisKm;
 
 /** Die nächste Stelle ausserhalb des Umkreises (nur solche, die zu den Stichwörtern passen). */
 export function naechsteAusserhalb(treffer: readonly KarteTreffer[], umkreisKm: number): KarteTreffer | undefined {
   return treffer
-    .filter((t) => t.stichwort && t.distanz_km !== null && t.distanz_km > umkreisKm)
+    .filter((t) => passtZurSuche(t) && t.distanz_km !== null && t.distanz_km > umkreisKm)
     .sort((a, b) => a.distanz_km! - b.distanz_km!)[0];
 }
 

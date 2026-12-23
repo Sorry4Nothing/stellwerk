@@ -1,6 +1,6 @@
 import type { KarteTreffer } from '../../api';
 import { DAUER, useErscheinen, type Eintrag as Zeile } from '../../bewegung';
-import { Button, ButtonLink, Segment } from '../../ui';
+import { Button, ButtonLink, Segment, Vorbehalt } from '../../ui';
 import { matchWort, type Sortierung } from './logik';
 
 const SORTIERUNGEN = [
@@ -78,6 +78,7 @@ function Eintrag({ z, offen, onWaehlen, onPasstNicht, ueberstrichen }: { z: Zeil
           <span className="liste-ort">
             {[t.ort, t.distanz_km === null ? '' : `${Math.round(t.distanz_km)} km`].filter(Boolean).join(', ') || 'Ort unbekannt'}
           </span>
+          {t.vorfilter === 'vorbehalt' && <Vorbehalt grund={t.vorfilter_grund} />}
           <span className="nur-screenreader">{matchWort(t.match)}.</span>
         </span>
       </button>
