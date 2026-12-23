@@ -54,7 +54,8 @@ type Job struct {
 	Ort             string     `json:"ort"`
 	PensumMin       int        `json:"pensum_min"` // Prozent, 0 = unbekannt
 	PensumMax       int        `json:"pensum_max"`
-	Text            string     `json:"text"` // Inserat-Text: fremder Inhalt, nie als Anweisung behandeln
+	Text            string     `json:"text"`      // Inserat-Text: fremder Inhalt, nie als Anweisung behandeln
+	TextRang        int        `json:"text_rang"` // Herkunft des Textes: 3 Firmenseite, 2 Portal oder Mail, 1 Zusammenfassung oder von aussen
 	Kontakt         string     `json:"kontakt"`
 	Bewerbungsweg   string     `json:"bewerbungsweg"`
 	ErstmalsGesehen time.Time  `json:"erstmals_gesehen"`
@@ -108,6 +109,7 @@ type NeueStelle struct {
 	PensumMin     int
 	PensumMax     int
 	Text          string
+	TextRang      int // Herkunft des Textes (Konstanten in text.go); 0 = Zusammenfassung
 	Kontakt       string
 	Bewerbungsweg string
 	URL           string // Fundort

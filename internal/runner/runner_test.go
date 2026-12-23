@@ -327,3 +327,15 @@ func TestJobMailsLaufenZuerstUndFehlerStopptNichts(t *testing.T) {
 		t.Errorf("Quelle ohne Adapter muss ruhig bleiben: %+v", q)
 	}
 }
+
+// Der Rang des Textes folgt der Art der Quelle (Firmenseite 3), egal was der Adapter setzt.
+func TestLaufSetztTextRangAusDerArtDerQuelle(t *testing.T) {
+	s := stelle("Support")
+	s.Text, s.TextRang = "Originaltext", model.TextRangZusammenfassung
+	r, _ := neuerRunner(t, &fakeAdapter{stellen: []model.NeueStelle{s}})
+	r.durchgang(context.Background(), 0)
+	jobs, _ := r.Store.Jobs(context.Background(), store.JobFilter{})
+	if len(jobs) != 1 || jobs[0].TextRang != model.TextRangFirmenseite {
+		t.Fatalf("Rang: %+v", jobs)
+	}
+}
