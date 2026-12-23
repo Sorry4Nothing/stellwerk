@@ -1,29 +1,33 @@
 // Die Karte: unten das Kartenbild von swisstopo (MapLibre, KartenBild), darüber die eigene SVG-Zeichnung
 // mit Umkreisring, Zuhause und Treffern. Das Raster ist die Rückfallebene, solange das Bild lädt oder fehlt.
-// Datenschutz: swisstopo sieht den ungefähren Kartenausschnitt (die Kacheln, die wir anfordern), nie die
-// Adresse; Zuhause und Treffer werden nur im Browser gezeichnet. Die Liste neben der Karte ist die Textalternative.
-import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+// Man kann sie ziehen, zoomen und mit der Tastatur bedienen (useKartenBedienung); die Gesten setzen die gemeinsame Kamera.
+// Datenschutz: swisstopo sieht den ungefähren Kartenausschnitt (die Kacheln, die wir anfordern, auch die, die man selbst
+// ansteuert), nie die Adresse; Zuhause und Treffer werden nur im Browser gezeichnet. Die Liste neben der Karte ist die Textalternative.
+import { Suspense, lazy, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import type { KarteTreffer, Punkt } from '../../api';
 import { DAUER, animiere, fahre, useErscheinen, useReduziert } from '../../bewegung';
 import {
   MAX_KM,
   MIN_KM,
   VORGABE_GROESSE,
-  abstandZurMitte,
+  abstandZuPunkt,
   begrenzen,
   geometrie,
   kmText,
+  massstab,
   matchWort,
   mischen,
   projiziere,
-  rasterKm,
+  rasterPfad,
   ringFaktor,
   ruheKamera,
   stellenKamera,
   verteilen,
+  zoomGrenzen,
   type Geometrie,
   type Kamera,
 } from './logik';
+import { useKartenBedienung } from './useKartenBedienung';
 import type { BildSteuerung, BildZustand } from './KartenBild';
 
 // Erst laden, wenn eine Seite die Karte wirklich zeigt.
@@ -46,6 +50,8 @@ interface Props {
   suche?: Suche;
   /** Stellen, die der Strahl gerade gezeigt hat: sie ploppen mit Ring auf, die übrigen blenden nur ein. */
   ueberstrichen?: ReadonlySet<number>;
+  /** Das Mausrad zoomt nur mit Strg oder Cmd, damit die Seite weiter scrollt (Einstellungsseite). */
+  radNurMitStrg?: boolean;
 }
 
 export interface Suche {
@@ -66,9 +72,10 @@ interface Lage {
 
 const ZWEI_PI = 2 * Math.PI;
 
-export function KartenFlaeche({ zuhause, umkreisKm, treffer, gewaehlt = null, onWaehlen, onUmkreis, suche, ueberstrichen }: Props) {
+export function KartenFlaeche({ zuhause, umkreisKm, treffer, gewaehlt = null, onWaehlen, onUmkreis, suche, ueberstrichen, radNurMitStrg = false }: Props) {
   const svg = useRef<SVGSVGElement>(null);
-  const ziehen = useRef<number | null>(null); // Umkreis beim Anfassen
+  const ziehen = useRef<{ km: number; px: number } | null>(null); // Umkreis und Ringradius (Bildpunkte) beim Anfassen
+  const hilfeId = useId();
   const reduziert = useReduziert();
 
   // Die Zeichnung nutzt die echte Grösse der Fläche, damit Schrift und Punkte nicht mitskaliert werden.
@@ -89,37 +96,39 @@ export function KartenFlaeche({ zuhause, umkreisKm, treffer, gewaehlt = null, on
   const [bild, setBild] = useState<BildZustand>(webglDa() ? 'laedt' : 'fehlt');
   const mitBild = zuhause !== null && bild !== 'fehlt';
   const bildDa = zuhause !== null && bild === 'da';
-  const raster = rasterKm(umkreisKm);
-  const schritt = (ring / umkreisKm) * raster;
-  const linien: string[] = [];
-  for (let k = -Math.floor(mitte.x / schritt); k <= Math.floor(mitte.x / schritt); k++) {
-    linien.push(`M${mitte.x + k * schritt} 0V${g.hoehe}`);
-  }
-  for (let k = -Math.floor(mitte.y / schritt); k <= Math.floor(mitte.y / schritt); k++) {
-    linien.push(`M0 ${mitte.y + k * schritt}H${g.breite}`);
-  }
+  // Erste Zeichnung des Rasters im Ruhestand; ab der ersten Kamera schreibt `zeichne` ihn für jedes Bild neu.
+  const ruheRaster = zuhause ? massstab(ruheKamera(g, zuhause, umkreisKm)).px : ring / 4;
+  const linien = rasterPfad(g, mitte, ruheRaster);
 
   // Stellen, die gerade verschwinden, bleiben für das Ausblenden noch kurz stehen.
   const eintraege = useErscheinen(treffer, DAUER.erscheinen);
   const zustand = new Map(eintraege.map((e) => [e.t.id, e]));
   const alle = eintraege.map((e) => e.t);
-  const { markierungen, beschriftungen } = zuhause ? verteilen(g, zuhause, umkreisKm, alle) : { markierungen: [], beschriftungen: [] };
   const interaktiv = onWaehlen !== undefined;
+
+  // --- gemeinsame Kamera: Kartenbild und Zeichnung folgen ihr in jedem Bild der Bewegung ---------------------
+  const ruhe = zuhause ? ruheKamera(g, zuhause, umkreisKm) : null;
+  // Hat der Mensch die Karte bewegt, gilt sein Ausschnitt (`frei`, nach jeder Bewegung neu gesetzt); sonst der Ruhestand.
+  // Haufen und Namen werden für diesen Ausschnitt verteilt, nie während einer Geste.
+  const [frei, setFrei] = useState<{ kamera: Kamera; lat: number; lon: number } | null>(null);
+  const bewegt = useRef(false);
+  const zurueck = useRef<Kamera | null>(null); // Ausschnitt des Menschen vor einer Auswahl, dorthin geht es beim Abwählen zurück
+  const vk = frei && zuhause && frei.lat === zuhause.lat && frei.lon === zuhause.lon ? frei.kamera : ruhe; // gilt nur für das Zuhause, bei dem er entstand
+  const { markierungen, beschriftungen } = zuhause && vk ? verteilen(g, zuhause, umkreisKm, alle, vk) : { markierungen: [], beschriftungen: [] };
 
   // Der Weg bleibt nach dem Abwählen noch stehen (und blendet aus), bis die nächste Stelle gewählt wird.
   const [wegId, setWegId] = useState(gewaehlt);
   if (gewaehlt !== null && gewaehlt !== wegId) setWegId(gewaehlt);
+  const heim = zuhause && vk ? projiziere(g, vk, zuhause.lat, zuhause.lon) : mitte; // im Ruhestand die Mitte
   const wegMarke = markierungen.find((m) => m.treffer.id === wegId);
 
-  // --- gemeinsame Kamera: Kartenbild und Zeichnung folgen ihr in jedem Bild der Bewegung ---------------------
-  const ruhe = zuhause ? ruheKamera(g, zuhause, umkreisKm) : null;
   const stelle = alle.find((t) => t.id === gewaehlt);
   const ziel = zuhause ? stellenKamera(g, zuhause, umkreisKm, stelle && stelle.lat !== null && stelle.lon !== null ? { lat: stelle.lat, lon: stelle.lon } : null) : null;
   const kamera = useRef<Kamera | null>(null); // wie gerade gezeichnet
   const fahrt = useRef<{ abbrechen: () => void } | null>(null);
   const lage = useRef<Lage[]>([]);
-  const kontext = useRef<{ g: Geometrie; ruhe: Kamera | null; zuhause: Punkt | null }>({ g, ruhe, zuhause });
-  const vorher = useRef<{ gewaehlt: number | null; ruhe: Kamera; mitte: { x: number; y: number } } | null>(null);
+  const kontext = useRef<{ g: Geometrie; ruhe: Kamera | null; zuhause: Punkt | null; gewaehlt: number | null; bildDa: boolean }>({ g, ruhe, zuhause, gewaehlt, bildDa });
+  const vorher = useRef<{ gewaehlt: number | null; ruhe: Kamera; mitte: { x: number; y: number }; zuhause: Punkt } | null>(null);
   const bildSteuerung = useRef<BildSteuerung>(null);
   const ringEl = useRef<SVGCircleElement>(null);
   const ringHalbEl = useRef<SVGCircleElement>(null);
@@ -128,11 +137,14 @@ export function KartenFlaeche({ zuhause, umkreisKm, treffer, gewaehlt = null, on
   const wegEl = useRef<SVGPathElement>(null);
   const griffEl = useRef<SVGGElement>(null);
   const rasterEl = useRef<SVGPathElement>(null);
-  const massstabEl = useRef<SVGGElement>(null);
+  const massstabPfad = useRef<SVGPathElement>(null);
+  const massstabText = useRef<SVGTextElement>(null);
+  const plusEl = useRef<HTMLButtonElement>(null);
+  const minusEl = useRef<HTMLButtonElement>(null);
 
   /** Bringt jedes Element an den Ort, an dem es für diese Kamera stehen muss. Nur Attribute, kein React-Zeichnen. */
   function zeichne(k: Kamera) {
-    const { g: gg, ruhe: r, zuhause: z } = kontext.current;
+    const { g: gg, ruhe: r, zuhause: z, bildDa: mitKarte } = kontext.current;
     if (!r || !z) return;
     const h = projiziere(gg, k, z.lat, z.lon);
     const f = ringFaktor(k, r);
@@ -149,8 +161,19 @@ export function KartenFlaeche({ zuhause, umkreisKm, treffer, gewaehlt = null, on
     }
     strahlEl.current?.setAttribute('transform', `translate(${h.x} ${h.y}) scale(${f})`);
     griffEl.current?.setAttribute('transform', `translate(${h.x + radius} ${h.y})`);
-    rasterEl.current?.setAttribute('transform', `translate(${h.x} ${h.y}) scale(${f}) translate(${-gg.mitte.x} ${-gg.mitte.y})`);
-    massstabEl.current?.setAttribute('opacity', Math.abs(k.zoom - r.zoom) < 0.02 ? '1' : '0');
+    // Massstab und Ersatzraster teilen sich die Strecke, bei jedem Zoom; das Raster füllt die ganze Fläche.
+    const m = massstab(k);
+    rasterEl.current?.setAttribute('d', rasterPfad(gg, h, m.px));
+    massstabPfad.current?.setAttribute('d', `M${-m.px} -8V0H0V-8`);
+    const text = massstabText.current;
+    if (text) {
+      const wort = `${kmText(m.km)}${mitKarte ? '' : ' je Raster'}`;
+      text.setAttribute('x', String(-m.px - 10));
+      if (text.textContent !== wort) text.textContent = wort;
+    }
+    const grenzen = zoomGrenzen(r.zoom);
+    schalte(plusEl.current, k.zoom >= grenzen.max - 1e-6);
+    schalte(minusEl.current, k.zoom <= grenzen.min + 1e-6);
     const weg = wegEl.current;
     if (weg?.dataset.wlat) {
       const p = projiziere(gg, k, Number(weg.dataset.wlat), Number(weg.dataset.wlon));
@@ -158,6 +181,17 @@ export function KartenFlaeche({ zuhause, umkreisKm, treffer, gewaehlt = null, on
       const y = p.y + Number(weg.dataset.wdy);
       weg.setAttribute('d', `M${h.x} ${h.y}Q${(h.x + x) / 2 + (y - h.y) * 0.22} ${(h.y + y) / 2 - (x - h.x) * 0.22} ${x} ${y}`);
     }
+  }
+  /** Haufen und Namen für diesen Ausschnitt verteilen (null: für den Ruhestand). */
+  function festhalten(k: Kamera | null) {
+    const z = kontext.current.zuhause;
+    setFrei(k && z ? { kamera: k, lat: z.lat, lon: z.lon } : null);
+  }
+  /** Knopf sperren oder freigeben; hatte er den Fokus, geht der auf die Karte über, damit die Tastatur nicht ins Leere läuft. */
+  function schalte(knopf: HTMLButtonElement | null, aus: boolean) {
+    if (!knopf || knopf.disabled === aus) return;
+    knopf.disabled = aus;
+    if (aus && document.activeElement === knopf) svg.current?.focus();
   }
   function setzeKamera(k: Kamera) {
     kamera.current = k;
@@ -180,7 +214,7 @@ export function KartenFlaeche({ zuhause, umkreisKm, treffer, gewaehlt = null, on
 
   // Nach jedem Zeichnen: Elemente einsammeln und an die aktuelle Kamera setzen (React schreibt nur den Ruhestand).
   useLayoutEffect(() => {
-    kontext.current = { g, ruhe, zuhause };
+    kontext.current = { g, ruhe, zuhause, gewaehlt, bildDa };
     lage.current = [...(svg.current?.querySelectorAll<SVGElement>('[data-lat]') ?? [])].map((el) => ({
       el,
       lat: Number(el.dataset.lat),
@@ -191,17 +225,24 @@ export function KartenFlaeche({ zuhause, umkreisKm, treffer, gewaehlt = null, on
     if (kamera.current) zeichne(kamera.current);
   });
 
-  // Ziel der Kamera ändert sich: bei Auswahl fliegt sie, sonst (Umkreis, Grösse, Zuhause) springt sie ohne Verzögerung.
+  // Ziel der Kamera ändert sich. Hat der Mensch die Karte nicht bewegt: bei Auswahl fliegt sie, sonst (Umkreis, Grösse,
+  // Zuhause) springt sie ohne Verzögerung. Hat er sie bewegt, gilt sein Ausschnitt: nur eine Auswahl fliegt (vom aktuellen
+  // Ausschnitt aus), alles andere ändert nur den Ring und die Zeichnung (siehe `zeichne`).
   useLayoutEffect(() => {
-    if (!ruhe || !ziel) {
+    if (!ruhe || !ziel || !zuhause) {
       kamera.current = null;
       vorher.current = null;
+      bewegt.current = false;
+      zurueck.current = null;
       return;
     }
     const alt = vorher.current;
-    vorher.current = { gewaehlt, ruhe, mitte: g.mitte };
-    fahrt.current?.abbrechen();
-    fahrt.current = null;
+    vorher.current = { gewaehlt, ruhe, mitte: g.mitte, zuhause };
+    if (alt && (alt.zuhause.lat !== zuhause.lat || alt.zuhause.lon !== zuhause.lon)) {
+      // Anderes Zuhause: der Ausschnitt des Menschen gehörte zum alten
+      bewegt.current = false;
+      zurueck.current = null;
+    }
     const nurAuswahl =
       alt !== null &&
       kamera.current !== null &&
@@ -212,20 +253,46 @@ export function KartenFlaeche({ zuhause, umkreisKm, treffer, gewaehlt = null, on
       alt.mitte.x === g.mitte.x &&
       alt.mitte.y === g.mitte.y;
     if (!nurAuswahl) {
+      if (bewegt.current) return;
+      fahrt.current?.abbrechen();
+      fahrt.current = null;
       setzeKamera(ziel);
       wegZeigen(gewaehlt !== null);
       return;
     }
+    fahrt.current?.abbrechen();
+    fahrt.current = null;
     const von = kamera.current!;
+    let nach = ziel;
+    if (gewaehlt !== null) {
+      // Wer schon bewegt hatte, kehrt beim Abwählen zu diesem Ausschnitt zurück.
+      if (bewegt.current) zurueck.current = von;
+      else if (alt.gewaehlt === null) zurueck.current = null;
+      bewegt.current = false;
+    } else {
+      if (bewegt.current) {
+        // Seit der Auswahl bewegt: der Ausschnitt bleibt, wie er ist.
+        wegZeigen(false);
+        zurueck.current = null;
+        return;
+      }
+      if (zurueck.current) {
+        nach = zurueck.current;
+        bewegt.current = true;
+        zurueck.current = null;
+      }
+    }
     wegZeigen(false);
-    const f = fahre(gewaehlt !== null ? DAUER.flug : DAUER.rueckflug, (e) => setzeKamera(mischen(von, ziel, e)));
+    const f = fahre(gewaehlt !== null ? DAUER.flug : DAUER.rueckflug, (e) => setzeKamera(mischen(von, nach, e)));
     fahrt.current = f;
+    const zurueckKamera = nach !== ziel ? nach : null; // der Ausschnitt des Menschen gilt wieder, wenn der Flug ankommt
     void f.fertig.then((fertig) => {
       if (fertig && gewaehlt !== null) wegZeichnen();
+      if (fertig && zurueckKamera) festhalten(zurueckKamera);
     });
     // setzeKamera, wegZeigen und wegZeichnen lesen nur Refs; die Kamera folgt dem Ziel und dem Ruhestand.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gewaehlt, ziel?.lat, ziel?.lon, ziel?.zoom, ruhe?.lat, ruhe?.lon, ruhe?.zoom, g.mitte.x, g.mitte.y]);
+  }, [gewaehlt, ziel?.lat, ziel?.lon, ziel?.zoom, ruhe?.lat, ruhe?.lon, ruhe?.zoom, g.mitte.x, g.mitte.y, zuhause?.lat, zuhause?.lon]);
 
   useEffect(() => () => fahrt.current?.abbrechen(), []);
 
@@ -265,18 +332,68 @@ export function KartenFlaeche({ zuhause, umkreisKm, treffer, gewaehlt = null, on
     return () => cancelAnimationFrame(id);
   }, [dreht]);
 
+  // --- Bedienung der Karte selbst: Ziehen, Rad, Pinch, Doppelklick, Tasten, Knöpfe ----------------------------
+  /** Der Mensch ändert den Ausschnitt: jeder Flug endet sofort, sein Ausschnitt gilt ab jetzt. */
+  function beginnt() {
+    if (fahrt.current) {
+      fahrt.current.abbrechen();
+      fahrt.current = null;
+      wegZeigen(kontext.current.gewaehlt !== null);
+    }
+    if (!bewegt.current) {
+      bewegt.current = true;
+      festhalten(kamera.current);
+    }
+  }
+  /** «Auf Zuhause zentrieren»: zurück in den Ruhestand, danach gilt wieder das gewohnte Verhalten. */
+  function zentrieren() {
+    const von = kamera.current;
+    const { ruhe: r, gewaehlt: gw } = kontext.current;
+    if (!von || !r) return;
+    fahrt.current?.abbrechen();
+    bewegt.current = false;
+    zurueck.current = null;
+    festhalten(null);
+    wegZeigen(gw !== null);
+    fahrt.current = fahre(DAUER.rueckflug, (e) => setzeKamera(mischen(von, r, e)));
+  }
+  const bedienung = useKartenBedienung({
+    aktiv: zuhause !== null,
+    radNurMitStrg,
+    svg,
+    kamera,
+    kontext,
+    fahrt,
+    setzeKamera,
+    beginnt,
+    fertig: () => festhalten(kamera.current),
+    zentrieren,
+  });
+
   function anfassen(e: PointerEvent<SVGGElement>) {
-    e.currentTarget.setPointerCapture(e.pointerId);
-    ziehen.current = umkreisKm;
+    e.stopPropagation(); // sonst finge die Karte an zu ziehen
+    const k = kamera.current ?? ruhe;
+    ziehen.current = k && ruhe ? { km: umkreisKm, px: ring * ringFaktor(k, ruhe) } : null;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Zeiger schon weg: dann kommt auch nichts mehr
+    }
   }
   function bewegen(e: PointerEvent<SVGGElement>) {
-    if (ziehen.current === null || !svg.current || !onUmkreis) return;
-    const d = abstandZurMitte(svg.current.getBoundingClientRect(), e.clientX, e.clientY);
-    onUmkreis(begrenzen((ziehen.current * d) / ring));
+    const k = kamera.current;
+    if (ziehen.current === null || !svg.current || !onUmkreis || !k || !zuhause) return;
+    // Abstand zum Zuhause, wo es gerade im Bild liegt, im Verhältnis zum Ringradius beim Anfassen.
+    const d = abstandZuPunkt(svg.current.getBoundingClientRect(), g, projiziere(g, k, zuhause.lat, zuhause.lon), e.clientX, e.clientY);
+    onUmkreis(begrenzen((ziehen.current.km * d) / ziehen.current.px));
   }
   function loslassen(e: PointerEvent<SVGGElement>) {
     ziehen.current = null;
-    e.currentTarget.releasePointerCapture(e.pointerId);
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // schon freigegeben
+    }
   }
   function taste(e: KeyboardEvent<SVGGElement>) {
     if (!onUmkreis) return;
@@ -290,7 +407,7 @@ export function KartenFlaeche({ zuhause, umkreisKm, treffer, gewaehlt = null, on
 
   /** Ort und Ruhelage eines Elements: die Kamera setzt es später an die richtige Stelle (siehe `zeichne`). */
   const ort = (lat: number, lon: number, x: number, y: number) => {
-    const p = projiziere(g, ruhe!, lat, lon);
+    const p = projiziere(g, vk!, lat, lon);
     return { 'data-lat': lat, 'data-lon': lon, 'data-dx': x - p.x, 'data-dy': y - p.y, transform: `translate(${x} ${y})` };
   };
 
@@ -311,9 +428,18 @@ export function KartenFlaeche({ zuhause, umkreisKm, treffer, gewaehlt = null, on
             ? `Karte mit deinem Zuhause und ${treffer.length} ${treffer.length === 1 ? 'Stelle' : 'Stellen'} im Umkreis von ${umkreisKm} Kilometern. Die Liste daneben nennt alle Stellen.`
             : 'Leere Karte. Sie erscheint, sobald dein Zuhause gesetzt ist.'
         }
+        aria-describedby={zuhause ? hilfeId : undefined}
+        tabIndex={zuhause ? 0 : undefined}
+        onPointerDown={bedienung.onPointerDown}
+        onPointerMove={bedienung.onPointerMove}
+        onPointerUp={bedienung.onPointerUp}
+        onPointerCancel={bedienung.onPointerUp}
+        onClickCapture={bedienung.onClickCapture}
+        onDoubleClick={bedienung.onDoubleClick}
+        onKeyDown={bedienung.onKeyDown}
       >
         <rect className="kf-grund" width={g.breite} height={g.hoehe} />
-        <path ref={rasterEl} className="kf-raster" d={linien.join('')} />
+        <path ref={rasterEl} className="kf-raster" d={linien} />
 
         {zuhause && ruhe && (
           <>
@@ -333,8 +459,8 @@ export function KartenFlaeche({ zuhause, umkreisKm, treffer, gewaehlt = null, on
                 className="kf-weg"
                 data-wlat={wegMarke.treffer.lat ?? undefined}
                 data-wlon={wegMarke.treffer.lon ?? undefined}
-                data-wdx={wegMarke.x - projiziere(g, ruhe, wegMarke.treffer.lat!, wegMarke.treffer.lon!).x}
-                data-wdy={wegMarke.y - projiziere(g, ruhe, wegMarke.treffer.lat!, wegMarke.treffer.lon!).y}
+                data-wdx={wegMarke.x - projiziere(g, vk!, wegMarke.treffer.lat!, wegMarke.treffer.lon!).x}
+                data-wdy={wegMarke.y - projiziere(g, vk!, wegMarke.treffer.lat!, wegMarke.treffer.lon!).y}
                 d={`M${mitte.x} ${mitte.y}L${wegMarke.x} ${wegMarke.y}`}
               />
             )}
@@ -345,7 +471,7 @@ export function KartenFlaeche({ zuhause, umkreisKm, treffer, gewaehlt = null, on
               </text>
             ))}
 
-            <g className="kf-zuhause" {...ort(zuhause.lat, zuhause.lon, mitte.x, mitte.y)}>
+            <g className="kf-zuhause" {...ort(zuhause.lat, zuhause.lon, heim.x, heim.y)}>
               <circle r="16" />
               <path d="M-8 1 0-7 8 1M-5.5-1V7h11V-1" />
               <text y="34" textAnchor="middle">
@@ -435,17 +561,38 @@ export function KartenFlaeche({ zuhause, umkreisKm, treffer, gewaehlt = null, on
           </>
         )}
 
-        {/* Massstab unten rechts: so lang wie eine Rasterweite */}
+        {/* Massstab unten rechts: Länge und Beschriftung schreibt `zeichne` bei jedem Zoom (auch ohne Kartenbild) */}
         {zuhause && (
-          <g ref={massstabEl} className="kf-massstab" transform={`translate(${g.breite - 32 - schritt} ${g.hoehe - 32})`} aria-hidden="true">
-            <path d={`M0 0V-8M0 0H${schritt}M${schritt} 0V-8`} />
-            <text x="-10" y="0" textAnchor="end">
-              {kmText(raster)}
-              {bildDa ? '' : ' je Raster'}
-            </text>
+          <g className="kf-massstab" transform={`translate(${g.breite - 32} ${g.hoehe - 32})`} aria-hidden="true">
+            <path ref={massstabPfad} d={`M${-ruheRaster} -8V0H0V-8`} />
+            <text ref={massstabText} x={-ruheRaster - 10} y="0" textAnchor="end" />
           </g>
         )}
       </svg>
+      {zuhause && ruhe && (
+        <>
+          <p id={hilfeId} hidden>
+            Pfeiltasten verschieben die Karte. Plus und Minus zoomen. Null zentriert auf dein Zuhause. Mit der Maus ziehst du die Karte und zoomst mit dem Mausrad.
+          </p>
+          <div className="kf-knoepfe" role="group" aria-label="Kartenausschnitt">
+            <button ref={plusEl} type="button" className="kf-knopf" aria-label="Vergrössern" title="Vergrössern" onClick={() => bedienung.zoomSchritt(1)}>
+              <svg viewBox="-12 -12 24 24" aria-hidden="true">
+                <path d="M-7 0H7M0-7V7" />
+              </svg>
+            </button>
+            <button ref={minusEl} type="button" className="kf-knopf" aria-label="Verkleinern" title="Verkleinern" onClick={() => bedienung.zoomSchritt(-1)}>
+              <svg viewBox="-12 -12 24 24" aria-hidden="true">
+                <path d="M-7 0H7" />
+              </svg>
+            </button>
+            <button type="button" className="kf-knopf" aria-label="Auf Zuhause zentrieren" title="Auf Zuhause zentrieren" onClick={zentrieren}>
+              <svg viewBox="-12 -12 24 24" aria-hidden="true">
+                <path d="M-8 1 0-7 8 1M-5.5-1V7h11V-1" />
+              </svg>
+            </button>
+          </div>
+        </>
+      )}
       {bildDa && <p className="kf-quelle">© swisstopo</p>}
       {zuhause && bild === 'fehlt' && (
         <p className="kf-bild-fehlt" role="status">

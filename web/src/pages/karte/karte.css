@@ -105,7 +105,27 @@
 .liste-aktionen { display: flex; flex-wrap: wrap; gap: var(--abstand-2); }
 
 /* Zeichnung */
-.kf { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+/* touch-action: none: Ziehen und Pinch gehören der Karte; user-select: none: ein Doppelklick markiert keinen Text */
+.kf { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; user-select: none; cursor: grab; }
+.kf.kf-zieht, .kf.kf-zieht * { cursor: grabbing; }
+/* Die Karte ist per Tastatur erreichbar; der Ring liegt innen, weil die Bühne ausserhalb abschneidet. */
+.kf:focus-visible { outline: 3px solid var(--fokus); outline-offset: -3px; }
+/* Knöpfe am rechten Rand, in der Mitte: unten stehen Regler, Massstab und Quelle, oben die Leiste. */
+.kf-knoepfe { position: absolute; z-index: 1; right: var(--abstand-3); top: 50%; transform: translateY(-50%); display: grid; gap: var(--abstand-2); }
+.kf-knopf {
+  display: grid;
+  place-items: center;
+  width: var(--ziel);
+  height: var(--ziel);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: var(--flaeche);
+  color: var(--text);
+}
+.kf-knopf:hover:not(:disabled) { background: var(--aktiv); }
+.kf-knopf:disabled { opacity: 0.5; cursor: not-allowed; }
+.kf-knopf svg { width: 1.5rem; height: 1.5rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .kf-bild.maplibregl-map { position: absolute; inset: 0; width: 100%; height: 100%; background: var(--bg); }
 .kf-bild canvas { outline: none; }
 .kf-mit-bild .kf-grund { fill: transparent; }
@@ -239,6 +259,6 @@
 .speicher-anzeige[data-stand='gespeichert'] { color: var(--gruen); }
 
 @media (forced-colors: active) {
-  .stichwort, .umkreis-knopf { border: 1px solid ButtonText; }
+  .stichwort, .umkreis-knopf, .kf-knopf { border: 1px solid ButtonText; }
   .kf-ring, .kf-weg { stroke: Highlight; }
 }
