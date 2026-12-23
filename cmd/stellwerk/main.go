@@ -142,6 +142,9 @@ func run(log *slog.Logger) error {
 			}
 		}
 	}
+	// Fehlenden Inserat-Text holt der Lauf nach dem Durchgang bei der Karriereseite der Firma.
+	// NachText (Vorfilter neu prüfen) bleibt leer, bis der Neuprüfer des Vorfilters (#91) verdrahtet ist.
+	lauf.TextErgaenzen = (&entdecken.TextErgaenzer{Speicher: st, Client: client, Log: log}).Ergaenzen
 	go entdecker.Laufend(ctx, ort)
 	if _, err := runner.UhrzeitenLesen(cfg.Datei.Lauf.Zeiten); err != nil {
 		return err

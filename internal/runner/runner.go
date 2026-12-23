@@ -31,6 +31,9 @@ type Runner struct {
 	Nachlauf   func(context.Context) // optional: läuft nach jedem Durchgang und kehrt sofort zurück (z. B. die Bewertung der neuen Stellen im Hintergrund)
 	Log        *slog.Logger
 
+	// TextErgaenzen holt nach einem Durchgang über alle Quellen den fehlenden Inserat-Text bei der Karriereseite der Firma (optional).
+	TextErgaenzen func(context.Context)
+
 	mu     sync.Mutex
 	laeuft bool
 	basis  context.Context // gilt für Läufe, die per Knopf starten (die Anfrage ist dann längst fertig)
@@ -107,6 +110,9 @@ func (r *Runner) durchgang(ctx context.Context, quelleID int64) {
 			return
 		}
 		r.quelle(ctx, q)
+	}
+	if quelleID == 0 && r.TextErgaenzen != nil && ctx.Err() == nil {
+		r.TextErgaenzen(ctx)
 	}
 }
 
