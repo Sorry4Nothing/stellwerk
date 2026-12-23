@@ -8,6 +8,7 @@ export type MatchFilter = 'alle' | '50' | '70' | '80' | 'ohne';
 export type VermittlerFilter = 'alle' | 'direkt' | 'vermittler';
 export type PensumFilter = 'alle' | '60' | '80' | '100';
 export type Sortierung = 'match' | 'neu' | 'titel';
+export type VorbehaltFilter = 'zeigen' | 'nur' | 'ausblenden';
 
 export interface Filter {
   suche: string;
@@ -18,6 +19,8 @@ export interface Filter {
   pensum: PensumFilter;
   sortierung: Sortierung;
   aussortierte: boolean;
+  /** Stellen mit Vorbehalt: normal gezeigt, nur diese oder ausgeblendet. */
+  vorbehalt: VorbehaltFilter;
   abgelaufene: boolean;
 }
 
@@ -30,6 +33,7 @@ export const STANDARD: Filter = {
   pensum: 'alle',
   sortierung: 'match',
   aussortierte: false,
+  vorbehalt: 'zeigen',
   abgelaufene: false,
 };
 
@@ -62,6 +66,7 @@ export function filterAusAdresse(p: URLSearchParams): Filter {
     pensum: eins(p.get('pensum'), ['alle', '60', '80', '100'], STANDARD.pensum),
     sortierung: eins(p.get('sort'), ['match', 'neu', 'titel'], STANDARD.sortierung),
     aussortierte: p.get('aussortierte') === '1',
+    vorbehalt: eins(p.get('vorbehalt'), ['zeigen', 'nur', 'ausblenden'], STANDARD.vorbehalt),
     abgelaufene: p.get('abgelaufene') === '1',
   };
 }
@@ -77,6 +82,7 @@ export function filterInAdresse(f: Filter): URLSearchParams {
   if (f.pensum !== STANDARD.pensum) p.set('pensum', f.pensum);
   if (f.sortierung !== STANDARD.sortierung) p.set('sort', f.sortierung);
   if (f.aussortierte) p.set('aussortierte', '1');
+  if (f.vorbehalt !== STANDARD.vorbehalt) p.set('vorbehalt', f.vorbehalt);
   if (f.abgelaufene) p.set('abgelaufene', '1');
   return p;
 }
@@ -89,6 +95,8 @@ const pensumOben = (j: Job) => Math.max(j.pensum_max, j.pensum_min);
 export function passt(j: Job, f: Filter): boolean {
   if (f.status === 'offen' ? !OFFEN.includes(j.status) : f.status !== 'alle' && j.status !== f.status) return false;
   if (!f.aussortierte && j.vorfilter === 'aus') return false;
+  if (f.vorbehalt === 'nur' && j.vorfilter !== 'vorbehalt') return false;
+  if (f.vorbehalt === 'ausblenden' && j.vorfilter === 'vorbehalt') return false;
   if (!f.abgelaufene && j.abgelaufen) return false;
   if (f.firma && j.firma !== f.firma) return false;
   if (f.vermittler === 'direkt' && j.ist_vermittler) return false;
@@ -111,12 +119,13 @@ export function sortiert(liste: readonly Job[], s: Sortierung): Job[] {
   const kopie = [...liste];
   if (s === 'titel') return kopie.sort(nachTitel);
   if (s === 'neu') return kopie.sort((a, b) => b.erstmals_gesehen.localeCompare(a.erstmals_gesehen) || b.id - a.id);
-  // Match: hoch zuerst, nicht bewertete am Ende (nie als 0 gezählt).
+  // Match: hoch zuerst, nicht bewertete am Ende (nie als 0 gezählt). Bei gleichem Match steht «ok» vor «Vorbehalt».
+  const nachVorbehalt = (a: Job, b: Job) => Number(a.vorfilter === 'vorbehalt') - Number(b.vorfilter === 'vorbehalt');
   return kopie.sort((a, b) => {
-    if (a.match === null && b.match === null) return nachTitel(a, b);
+    if (a.match === null && b.match === null) return nachVorbehalt(a, b) || nachTitel(a, b);
     if (a.match === null) return 1;
     if (b.match === null) return -1;
-    return b.match - a.match || nachTitel(a, b);
+    return b.match - a.match || nachVorbehalt(a, b) || nachTitel(a, b);
   });
 }
 

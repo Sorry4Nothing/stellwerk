@@ -242,8 +242,10 @@ func (d *Dienst) stapel(ctx context.Context, v vorlage, aufgaben []aufgabe, lauf
 		}
 		lauf.Geprueft++
 		// Harte Regeln prüft der Code, bevor das Modell etwas sieht, und nie danach dem Modell zuliebe.
+		// Nur ein hartes «aus» (K.-o.-Wort im Titel) überspringt die Stelle. «vorbehalt» (etwa Pensum zu tief)
+		// wird bewertet und bleibt «vorbehalt»: nie in «aus» umschreiben, sonst kippt sie nach jeder Neuprüfung.
 		if erg, grund := vorfilter.Pruefen(hart, j); erg == model.VorfilterAus {
-			if err := d.Store.VorfilterSetzen(ctx, j.ID, erg, grund); err != nil {
+			if err := d.Store.VorfilterSetzen(ctx, j.ID, model.VorfilterAus, grund); err != nil {
 				log.Error("Vorfilter speichern", "stelle", j.ID, "fehler", err)
 			}
 			continue

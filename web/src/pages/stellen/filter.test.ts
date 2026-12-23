@@ -5,6 +5,39 @@ import { SAMMLUNG, stelle } from './testdaten';
 const mit = (teil: Partial<Filter>): Filter => ({ ...STANDARD, ...teil });
 const ids = (f: Filter) => filtern(SAMMLUNG, f).map((j) => j.id);
 
+const MIT_VORBEHALT = [
+  stelle({ id: 11, titel: 'Cloud Solution Engineer', match: 70, vorfilter: 'vorbehalt', vorfilter_grund: 'IT, aber kein Stichwort' }),
+  stelle({ id: 12, titel: 'Systemtechniker/-in', match: 70 }),
+  stelle({ id: 13, titel: 'Applikationsbetreuer/-in', match: 70 }),
+  stelle({ id: 14, titel: 'Network DevOps Engineer', match: null, vorfilter: 'vorbehalt', vorfilter_grund: 'IT, aber kein Stichwort' }),
+  stelle({ id: 15, titel: 'Support Engineer', match: null }),
+  stelle({ id: 16, titel: 'Projektleiter/-in IT', match: 88, vorfilter: 'vorbehalt', vorfilter_grund: 'Pensum 60 %, du suchst ab 80 %' }),
+];
+
+describe('Vorbehalt', () => {
+  it('zeigt Stellen mit Vorbehalt standardmässig wie «ok»', () => {
+    expect(filtern(MIT_VORBEHALT, STANDARD)).toHaveLength(6);
+    expect(filterAusAdresse(new URLSearchParams()).vorbehalt).toBe('zeigen');
+  });
+
+  it('«nur» zeigt nur Vorbehalte, «ausblenden» alle anderen', () => {
+    expect(filtern(MIT_VORBEHALT, mit({ vorbehalt: 'nur' })).map((j) => j.id)).toEqual([16, 11, 14]);
+    expect(filtern(MIT_VORBEHALT, mit({ vorbehalt: 'ausblenden' })).map((j) => j.id)).toEqual([13, 12, 15]);
+  });
+
+  it('sortiert bei gleichem Match «ok» vor «Vorbehalt», sonst zählt der Match', () => {
+    // 88 vorne, dann 70: ok (Applikation, Systemtechniker) vor Vorbehalt (Cloud), dann unbewertet: ok vor Vorbehalt
+    expect(filtern(MIT_VORBEHALT, STANDARD).map((j) => j.id)).toEqual([16, 13, 12, 11, 15, 14]);
+  });
+
+  it('steht in der Adresse und kommt von dort zurück; Unbekanntes fällt auf den Standard', () => {
+    expect(filterInAdresse(mit({ vorbehalt: 'nur' })).get('vorbehalt')).toBe('nur');
+    expect(filterAusAdresse(new URLSearchParams('vorbehalt=ausblenden')).vorbehalt).toBe('ausblenden');
+    expect(filterAusAdresse(new URLSearchParams('vorbehalt=quatsch')).vorbehalt).toBe('zeigen');
+    expect(istStandard(mit({ vorbehalt: 'nur' }))).toBe(false);
+  });
+});
+
 describe('Filter', () => {
   it('zeigt standardmässig nur offene, nicht aussortierte, nicht abgelaufene Stellen', () => {
     expect(ids(STANDARD).sort()).toEqual([1, 2, 3]);

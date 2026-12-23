@@ -18,8 +18,8 @@ type VorfilterGruppe struct {
 // die Art des Grundes bestimmt der Aufrufer.
 func (s *Store) VorfilterGruppen(ctx context.Context) ([]VorfilterGruppe, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT vorfilter, vorfilter_grund, COUNT(*) FROM job
-		WHERE status = ? AND vorfilter IN (?, ?) GROUP BY vorfilter, vorfilter_grund`,
-		string(model.StatusGefunden), model.VorfilterOK, model.VorfilterAus)
+		WHERE status = ? AND vorfilter IN (?, ?, ?) GROUP BY vorfilter, vorfilter_grund`,
+		string(model.StatusGefunden), model.VorfilterOK, model.VorfilterVorbehalt, model.VorfilterAus)
 	if err != nil {
 		return nil, err
 	}

@@ -136,3 +136,86 @@ func TestBewertungLaeufeBleibenBegrenzt(t *testing.T) {
 		t.Fatalf("letzter Lauf: %+v", l)
 	}
 }
+
+func TestBewertungOffenOkVorVorbehalt(t *testing.T) {
+	ctx := context.Background()
+	s := neuerStore(t)
+	// Reihenfolge des Anlegens: vorbehalt zuerst, dann ok; innerhalb der Gruppe gilt «neueste zuerst».
+	v1 := bewertungStelle(t, s, "Vorbehalt eins", "Text", model.VorfilterVorbehalt)
+	o1 := bewertungStelle(t, s, "Ok eins", "Text", model.VorfilterOK)
+	v2 := bewertungStelle(t, s, "Vorbehalt zwei", "Text", model.VorfilterVorbehalt)
+	o2 := bewertungStelle(t, s, "Ok zwei", "Text", model.VorfilterOK)
+	bewertungStelle(t, s, "Aus", "Text", model.VorfilterAus)
+
+	ids := func(limit int) []int64 {
+		jobs, err := s.BewertungOffen(ctx, limit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []int64
+		for _, j := range jobs {
+			out = append(out, j.ID)
+		}
+		return out
+	}
+	gleich := func(got, want []int64) bool {
+		if len(got) != len(want) {
+			return false
+		}
+		for i := range got {
+			if got[i] != want[i] {
+				return false
+			}
+		}
+		return true
+	}
+	if got, want := ids(10), []int64{o2.ID, o1.ID, v2.ID, v1.ID}; !gleich(got, want) {
+		t.Fatalf("Reihenfolge: %v, erwartet %v", got, want)
+	}
+	// Das Limit schneidet bei «vorbehalt» ab: erst wenn keine «ok» mehr warten, kommen sie dran.
+	if got, want := ids(1), []int64{o2.ID}; !gleich(got, want) {
+		t.Fatalf("Limit 1: %v, erwartet %v", got, want)
+	}
+	if got, want := ids(3), []int64{o2.ID, o1.ID, v2.ID}; !gleich(got, want) {
+		t.Fatalf("Limit 3: %v, erwartet %v", got, want)
+	}
+	if n, _, err := s.BewertungZaehlen(ctx); err != nil || n != 4 {
+		t.Fatalf("zählen: %d %v", n, err)
+	}
+	// Ist keine «ok» mehr offen, kommt «vorbehalt» dran.
+	_ = s.MatchSetzen(ctx, o1.ID, 50, "a", "b")
+	_ = s.MatchSetzen(ctx, o2.ID, 50, "a", "b")
+	if got, want := ids(1), []int64{v2.ID}; !gleich(got, want) {
+		t.Fatalf("nur vorbehalt: %v, erwartet %v", got, want)
+	}
+}
+
+func TestBewertungNeuKandidatenOkVorVorbehalt(t *testing.T) {
+	ctx := context.Background()
+	s := neuerStore(t)
+	alle := func(NeuKandidat) bool { return true }
+	// Die vorbehalt-Stelle hat die älteste Bewertung, die ok-Stellen kommen trotzdem zuerst.
+	v := bewertungStelle(t, s, "Vorbehalt", "Text", model.VorfilterVorbehalt)
+	o1 := bewertungStelle(t, s, "Ok eins", "Text", model.VorfilterOK)
+	o2 := bewertungStelle(t, s, "Ok zwei", "Text", model.VorfilterOK)
+	aus := bewertungStelle(t, s, "Aus", "Text", model.VorfilterAus)
+	for i, j := range []model.Job{v, o1, o2, aus} {
+		_ = s.MatchSetzen(ctx, j.ID, 50, "a", "b")
+		if _, err := s.db.ExecContext(ctx, `UPDATE job SET bewertung_hash = 'x', bewertet_am = ? WHERE id = ?`,
+			fmt.Sprintf("2026-01-0%dT00:00:00Z", i+1), j.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	k, err := s.BewertungNeuKandidaten(ctx, false, -1, alle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(k) != 3 || k[0].Job.ID != o1.ID || k[1].Job.ID != o2.ID || k[2].Job.ID != v.ID {
+		t.Fatalf("Reihenfolge: %+v", k)
+	}
+	// Limit 2: nur die «ok».
+	k, _ = s.BewertungNeuKandidaten(ctx, false, 2, alle)
+	if len(k) != 2 || k[1].Job.ID != o2.ID {
+		t.Fatalf("Limit 2: %+v", k)
+	}
+}
