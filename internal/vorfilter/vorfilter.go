@@ -117,3 +117,31 @@ func buchstabeNach(s string, pos int) bool {
 	}
 	return false
 }
+
+// Arten der Gründe, nach denen das Dashboard gruppiert. Der Grundtext enthält Wörter aus dem
+// Profil und Ortsnamen und taugt nicht als Schlüssel.
+const (
+	ArtAbgelaufen = "abgelaufen"
+	ArtTitel      = "titel"
+	ArtPensum     = "pensum"
+	ArtOrt        = "ort"
+	ArtStichwort  = "stichwort"
+	ArtAndere     = "andere"
+)
+
+// Art ordnet den Grundtext von Pruefen einer Art zu; alles Unbekannte (auch ein leerer Grund) ist «andere».
+func Art(grund string) string {
+	switch {
+	case grund == "Inserat abgelaufen":
+		return ArtAbgelaufen
+	case strings.HasPrefix(grund, "Titel enthält"):
+		return ArtTitel
+	case strings.HasPrefix(grund, "Pensum "):
+		return ArtPensum
+	case strings.HasPrefix(grund, "Ort «"):
+		return ArtOrt
+	case strings.HasPrefix(grund, "Kein Stichwort"):
+		return ArtStichwort
+	}
+	return ArtAndere
+}

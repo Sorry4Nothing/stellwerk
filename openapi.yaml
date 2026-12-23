@@ -45,6 +45,13 @@ paths:
         "200": {description: Bekannte Stelle, content: {application/json: {schema: {$ref: "#/components/schemas/Job"}}}}
         "400": {$ref: "#/components/responses/Fehler"}
         "422": {$ref: "#/components/responses/Fehler"}
+  /jobs/vorfilter:
+    get:
+      summary: Wie viele Stellen im Status «gefunden» der Vorfilter durchgelassen oder aussortiert hat, und warum
+      description: Die Gründe sind nach Art zusammengefasst, nie mit dem Einzeltext (Wörter aus dem Profil, Orte). Stellen, die der Vorfilter noch nicht gesehen hat, fehlen.
+      operationId: vorfilterLesen
+      responses:
+        "200": {description: Zahlen, content: {application/json: {schema: {$ref: "#/components/schemas/Vorfilter"}}}}
   /jobs/{id}:
     parameters: [{$ref: "#/components/parameters/Id"}]
     get:
@@ -436,6 +443,19 @@ components:
             geprueft: {type: integer}
             bewertet: {type: integer}
             fehler: {type: string, description: "Kurzer Satz, leer = ohne Fehler"}
+    Vorfilter:
+      type: object
+      properties:
+        ok: {type: integer, description: "Durchgelassen"}
+        aus: {type: integer, description: "Aussortiert"}
+        gruende:
+          type: array
+          description: "Aussortierte nach Art des Grundes, häufigste zuerst"
+          items:
+            type: object
+            properties:
+              art: {type: string, enum: [abgelaufen, titel, pensum, ort, stichwort, andere]}
+              anzahl: {type: integer}
     Quelle:
       type: object
       properties:

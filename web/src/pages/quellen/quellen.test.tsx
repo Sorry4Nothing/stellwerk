@@ -1,10 +1,10 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { FirmenFortschritt, Quelle } from '../../api';
+import type { BewertungStand, FirmenFortschritt, Quelle } from '../../api';
 import { ToastProvider } from '../../ui';
 import QuellenSeite from './index';
-import { zeilenText, zeitText } from './logik';
+import { fehlerText, zeilenText, zeitText } from './logik';
 
 // Feste Uhr: 22.12.2026, 12:00 Uhr (UTC).
 const JETZT = new Date('2026-12-22T12:00:00Z');
@@ -32,7 +32,16 @@ function quelle(id: number, ueber: Partial<Quelle> = {}): Quelle {
 let daten: Quelle[];
 let fetchMock: ReturnType<typeof vi.fn>;
 let fortschritt: FirmenFortschritt | null;
+let bewertung: BewertungStand | null;
 let aufrufe: [string, string, unknown][];
+
+const BEWERTUNG: BewertungStand = {
+  eingerichtet: true,
+  laeuft: false,
+  offen: 7,
+  ohne_text: 3,
+  letzter_lauf: { start: lokal(6, 10), ende: lokal(6, 12), modell: 'modell-klein', geprueft: 9, bewertet: 8, fehler: '' },
+};
 
 const FORTSCHRITT: FirmenFortschritt = {
   firmen: { gesamt: 1380, geprueft: 412, offen: 968, mit_stellen: 57, keine: 340, nicht_gelesen: 15, stellen: 130, passend: 12 },
@@ -43,6 +52,7 @@ const FORTSCHRITT: FirmenFortschritt = {
 
 beforeEach(() => {
   fortschritt = FORTSCHRITT;
+  bewertung = BEWERTUNG;
   aufrufe = [];
   daten = [
     quelle(1, { name: 'Tannrain Software GmbH', adresse: 'https://tannrain.example/jobs', letzte_anzahl: 9 }),
@@ -71,6 +81,7 @@ beforeEach(() => {
     }
     if (url === '/api/v1/runs') return json(202, { status: 'gestartet' });
     if (url === '/api/v1/firmen/fortschritt') return fortschritt ? json(200, fortschritt) : json(500, { fehler: 'kaputt' });
+    if (url === '/api/v1/bewertung') return bewertung ? json(200, bewertung) : json(500, { fehler: 'kaputt' });
     return json(404, { fehler: 'Nicht gefunden' });
   });
   vi.stubGlobal('fetch', fetchMock);
@@ -273,5 +284,145 @@ describe('Quellen: Firmen im Umkreis', () => {
     zeige();
     expect(await screen.findByText(/Fortschritt der Firmensuche ist gerade nicht lesbar/)).toBeInTheDocument();
     expect(await screen.findByText('Tannrain Software GmbH')).toBeInTheDocument();
+  });
+});
+
+describe('Quellen: Job-Mails', () => {
+  const mail = (ueber: Partial<Quelle> = {}) => quelle(9, { name: 'Job-Mails', art: 'mail', adresse: '', ...ueber });
+
+  it('zeigt Name, Lauf und Anzahl wie jede Quelle', async () => {
+    daten = [mail({ letzte_anzahl: 5 })];
+    zeige();
+    await screen.findByRole('heading', { name: 'Job-Mails' });
+    expect(within(zeile('Job-Mails')).getByText('Heute 06:10, alles gut')).toBeInTheDocument();
+    expect(within(zeile('Job-Mails')).getByLabelText('5 Stellen beim letzten Lauf')).toBeInTheDocument();
+  });
+
+  it('ohne Zugang: ruhiger Satz, kein Fehler, kein «Nochmals suchen»', async () => {
+    daten = [mail({ zustand: 'fehler', zustand_grund: 'Kein Schlüssel eingerichtet', letzter_lauf: null, letzte_anzahl: 0 })];
+    zeige();
+    await screen.findByRole('heading', { name: 'Job-Mails' });
+    const z = zeile('Job-Mails');
+    expect(within(z).getByText('Nicht eingerichtet: Stellwerk liest keine Job-Mails')).toBeInTheDocument();
+    expect(within(z).queryByText(/Fehler/)).not.toBeInTheDocument();
+    expect(within(z).queryByRole('button', { name: /Nochmals suchen/ })).not.toBeInTheDocument();
+    expect(z.querySelector('.qu-status-warn')).toBeNull();
+  });
+
+  it('zeigt bei einem Fehler nur die Art, nie den Rohtext mit Server oder Adresse', async () => {
+    daten = [mail({ zustand: 'fehler', zustand_grund: 'Mail: Verbindung fehlgeschlagen: dial tcp mail.beispiel.example:993: i/o timeout' })];
+    zeige();
+    await screen.findByRole('heading', { name: 'Job-Mails' });
+    expect(within(zeile('Job-Mails')).getByText('Fehler beim letzten Lauf: Das Postfach ist nicht erreichbar.')).toBeInTheDocument();
+    expect(screen.queryByText(/beispiel\.example/)).not.toBeInTheDocument();
+  });
+
+  it('Fehlertexte: bekannte Arten, alles andere allgemein; andere Quellen unverändert', () => {
+    expect(fehlerText('mail', 'Mail: Anmeldung abgelehnt (Benutzer und App-Passwort prüfen)')).toMatch(/Anmeldung abgelehnt/);
+    expect(fehlerText('mail', 'Mail: Suche fehlgeschlagen: leute@beispiel.example')).toBe('Das Postfach konnte nicht gelesen werden');
+    expect(fehlerText('mail', '')).toBe('');
+    expect(fehlerText('firma', 'HTTP 429')).toBe('HTTP 429');
+  });
+
+  it('Fehlender Zugang ist auch bei Adzuna kein Fehler', () => {
+    const q = quelle(8, { name: 'Adzuna', art: 'adzuna', zustand: 'fehler', zustand_grund: 'Kein Schlüssel eingerichtet' });
+    expect(zeilenText(q, JETZT)).toEqual({ text: 'Nicht eingerichtet', ton: 'ruhig' });
+  });
+
+  it('die Läufe zeigen bei Job-Mails ebenfalls nur die Art des Fehlers', async () => {
+    daten = [mail()];
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url === '/api/v1/sources') return json(200, daten);
+      if (url.endsWith('/runs?limit=5')) {
+        return json(200, [{ id: 1, quelle_id: 9, start: lokal(6, 10), ende: lokal(6, 11), gefunden: 0, neu: 0, fehler: 'Mail: Ordner nicht lesbar: Posteingang von x@beispiel.example' }]);
+      }
+      return json(404, { fehler: 'Nicht gefunden' });
+    });
+    const user = userEvent.setup();
+    zeige();
+    await user.click(await screen.findByRole('button', { name: 'Letzte Läufe von Job-Mails' }));
+    expect(await screen.findByText(/Fehler: Der Ordner im Postfach ist nicht lesbar/)).toBeInTheDocument();
+    expect(screen.queryByText(/beispiel\.example/)).not.toBeInTheDocument();
+  });
+});
+
+describe('Quellen: Bewertung', () => {
+  const block = () => screen.findByRole('region', { name: 'Bewertung' });
+
+  it('eingerichtet mit Lauf: Wartende, ohne Text, letzter Lauf mit Modell', async () => {
+    zeige();
+    const b = await block();
+    expect(within(b).getByText('Die Bewertung ist eingerichtet.')).toBeInTheDocument();
+    expect(within(b).getByText('Warten').nextSibling).toHaveTextContent('7');
+    expect(within(b).getByText('Ohne Text').nextSibling).toHaveTextContent('3');
+    expect(within(b).getByText('Letzter Lauf').nextSibling).toHaveTextContent('Heute 06:10');
+    expect(within(b).getByText(/Mit «modell-klein»: 8 von 9 Stellen bewertet\./)).toBeInTheDocument();
+    expect(within(b).getByText('Stellen ohne Inserat-Text werden nicht bewertet.')).toBeInTheDocument();
+    expect(within(b).queryByText(/Fehler/)).not.toBeInTheDocument();
+  });
+
+  it('läuft gerade', async () => {
+    bewertung = { ...BEWERTUNG, laeuft: true };
+    zeige();
+    expect(within(await block()).getByText('Die Bewertung läuft gerade.')).toBeInTheDocument();
+  });
+
+  it('alles bewertet, noch nie gelaufen', async () => {
+    bewertung = { ...BEWERTUNG, offen: 0, ohne_text: 0, letzter_lauf: null };
+    zeige();
+    const b = await block();
+    expect(within(b).getByText('Warten').nextSibling).toHaveTextContent('0');
+    expect(within(b).queryByText(/ohne Inserat-Text/)).not.toBeInTheDocument();
+    expect(within(b).getByText('Noch nie gelaufen.')).toBeInTheDocument();
+  });
+
+  it('Fehler des letzten Laufs im Klartext', async () => {
+    bewertung = { ...BEWERTUNG, letzter_lauf: { ...BEWERTUNG.letzter_lauf!, bewertet: 0, fehler: 'Modell-Server nicht erreichbar' } };
+    zeige();
+    const b = await block();
+    expect(within(b).getByText('Fehler: Modell-Server nicht erreichbar.')).toBeInTheDocument();
+    expect(within(b).getByText(/0 von 9 Stellen bewertet/)).toBeInTheDocument();
+  });
+
+  it('nicht eingerichtet: ein ruhiger Satz, keine Zahlen, keine Adresse', async () => {
+    bewertung = { ...BEWERTUNG, eingerichtet: false, offen: 4 };
+    zeige();
+    const b = await block();
+    expect(within(b).getByText(/Die Bewertung mit dem lokalen Modell ist aus\. Zum Einschalten fehlen auf dem Server der Modell-Server und mindestens ein Modell\./)).toBeInTheDocument();
+    expect(within(b).queryByRole('term')).not.toBeInTheDocument();
+    expect(b.textContent).not.toMatch(/https?:|:\d{4}/);
+  });
+
+  it('Ladefehler stört die Liste nicht', async () => {
+    bewertung = null;
+    zeige();
+    expect(await screen.findByText('Der Stand der Bewertung ist gerade nicht lesbar.')).toBeInTheDocument();
+    expect(await screen.findByText('Tannrain Software GmbH')).toBeInTheDocument();
+  });
+
+  it('eine unerwartete Antwort wird wie ein Ladefehler behandelt', async () => {
+    bewertung = { oops: true } as unknown as BewertungStand;
+    zeige();
+    expect(await screen.findByText('Der Stand der Bewertung ist gerade nicht lesbar.')).toBeInTheDocument();
+  });
+
+  it('lädt im 15-s-Takt nach, aber nicht im verdeckten Tab', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const verdeckt = vi.spyOn(document, 'hidden', 'get');
+    try {
+      verdeckt.mockReturnValue(false);
+      zeige();
+      await screen.findByRole('region', { name: 'Bewertung' });
+      const abrufe = () => aufrufe.filter(([, u]) => u === '/api/v1/bewertung').length;
+      expect(abrufe()).toBe(1);
+      await act(() => vi.advanceTimersByTimeAsync(15_000));
+      expect(abrufe()).toBe(2);
+      verdeckt.mockReturnValue(true);
+      await act(() => vi.advanceTimersByTimeAsync(45_000));
+      expect(abrufe()).toBe(2);
+    } finally {
+      verdeckt.mockRestore();
+      vi.useRealTimers();
+    }
   });
 });

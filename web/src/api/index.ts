@@ -2,6 +2,8 @@
 import { anfrage, anfrageDatei, liste } from './client';
 import type {
   Bewerbung,
+  BewertungStand,
+  VorfilterStand,
   Dossier,
   Einstellungen,
   EinstellungenPatch,
@@ -53,6 +55,8 @@ export const quelleFortsetzen = (id: number) => anfrage<Quelle>(`/sources/${id}/
 export const quelleLaeufe = async (id: number, limit?: number, o: Signal = {}) =>
   liste(await anfrage<Lauf[] | null>(`/sources/${id}/runs`, { query: { limit }, ...o }));
 export const firmenFortschritt = (o: Signal = {}) => anfrage<FirmenFortschritt>('/firmen/fortschritt', o);
+export const bewertungStand = (o: Signal = {}) => anfrage<BewertungStand>('/bewertung', o);
+export const vorfilterStand = (o: Signal = {}) => anfrage<VorfilterStand>('/jobs/vorfilter', o);
 export const laufStarten = (quelleId?: number) =>
   anfrage<{ status: string }>('/runs', { methode: 'POST', body: quelleId ? { quelle_id: quelleId } : {} });
 /** Läuft gerade eine Suche? */

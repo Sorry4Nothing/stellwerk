@@ -57,3 +57,4 @@
 .qu-schluessel-name { color: var(--text); }
 .qu-aus { color: var(--gedaempft); }
 .qu-leise { color: var(--gedaempft); font-size: var(--schrift-s); }
+.qu-zahlen-text { font-size: var(--schrift-m); }

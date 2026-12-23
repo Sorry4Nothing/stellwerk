@@ -31,6 +31,7 @@ import {
   type StatusFilter,
   type VermittlerFilter,
 } from './filter';
+import { VorfilterBlock } from './VorfilterBlock';
 import './stellen.css';
 
 /** So viele Stellen holt die Liste auf einmal (Obergrenze der API). */
@@ -184,6 +185,8 @@ export default function StellenSeite() {
               </div>
             </div>
           </form>
+
+          <VorfilterBlock aussortierteZeigen={filter.aussortierte} onAussortierteZeigen={(aussortierte) => aendern({ aussortierte })} />
 
           <div className="stellen-anzahl-zeile">
             <p className="stellen-anzahl" role="status">
