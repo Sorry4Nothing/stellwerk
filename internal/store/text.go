@@ -62,6 +62,8 @@ func (s *Store) FirmenMitKarriereseite(ctx context.Context) ([]FirmaSeite, error
 
 // textUebernehmen schreibt neuText in die Stelle, wenn er den vorhandenen nach model.TextErsetzt ersetzt.
 // Text und Rang gehören zusammen und werden nur zusammen geändert. Ein Rang unter 1 gilt als 1.
+// Ersetzt ein Text höheren Rangs den einer bewerteten Stelle, wird sie zur Neubewertung vorgemerkt (neu_bewerten):
+// die alte Bewertung bleibt bis dahin stehen.
 func textUebernehmen(ctx context.Context, tx *sql.Tx, id int64, neuText string, neuRang int) error {
 	var alt string
 	var altRang int
@@ -75,6 +77,7 @@ func textUebernehmen(ctx context.Context, tx *sql.Tx, id int64, neuText string, 
 	if !model.TextErsetzt(alt, altRang, neuText, neuRang) || neuText == alt {
 		return nil
 	}
-	_, err := tx.ExecContext(ctx, `UPDATE job SET text = ?, text_rang = ? WHERE id = ?`, neuText, neuRang, id)
+	_, err := tx.ExecContext(ctx, `UPDATE job SET text = ?1, text_rang = ?2,
+		neu_bewerten = CASE WHEN match IS NOT NULL AND ?2 > text_rang THEN 1 ELSE neu_bewerten END WHERE id = ?3`, neuText, neuRang, id)
 	return err
 }

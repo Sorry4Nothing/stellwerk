@@ -374,7 +374,7 @@ func (s *Store) MatchSetzen(ctx context.Context, id int64, match int, passt, feh
 		return errors.New("match muss zwischen 0 und 100 liegen")
 	}
 	res, err := s.db.ExecContext(ctx, `UPDATE job SET match = ?, passt = ?, fehlt = ?, bewertet_von = 'extern', bewertet_am = ?,
-		bewertung_hash = NULL, bewertung_teile = NULL WHERE id = ?`,
+		bewertung_hash = NULL, bewertung_teile = NULL, neu_bewerten = 0 WHERE id = ?`,
 		match, passt, fehlt, zeitText(s.jetzt()), id)
 	return gefunden(res, err)
 }

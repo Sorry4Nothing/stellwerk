@@ -154,9 +154,9 @@ So arbeitet die Bewertung:
 
 - **Wann:** Ändert sich einer der vier Teile, wird die Stelle beim nächsten Durchlauf neu bewertet. Das ersetzt die frühere Regel «vorhandene Bewertungen nie überschreiben». Ein Match von aussen (MCP) hat keinen Fingerabdruck: das lokale Modell ersetzt ihn erst mit `STELLWERK_LLM_ALTE_NEU=ja` (siehe «Alte Bewertungen»), und danach wie jeden anderen.
 - **Welche Stellen:** Status «gefunden» oder «dossier_bereit», Vorfilter «ok», nicht abgelaufen, mit Text. Ab «beworben» bleibt der Match stehen; `match_bei_bewerbung` wird nie geändert.
-- **Reihenfolge und Limit:** Zuerst alle neuen Stellen (ohne Match), danach höchstens 20 Neubewertungen pro Durchlauf, die älteste Bewertung zuerst. Der Rest kommt beim nächsten Durchlauf dran. Wie viele warten, zeigt das Dashboard unter «Quellen» (`neu_bewerten` in `GET /api/v1/bewertung`).
+- **Reihenfolge und Limit:** Zuerst alle neuen Stellen (ohne Match), danach höchstens 20 Neubewertungen pro Durchlauf, die älteste Bewertung zuerst. Der Rest kommt beim nächsten Durchlauf dran. Ersetzt ein Text mit höherem Rang (etwa der Originaltext) den Text einer bewerteten Stelle, wird sie vorgemerkt (Spalte `neu_bewerten`) und auch ohne Fingerabdruck und ohne `STELLWERK_LLM_ALTE_NEU` neu bewertet; der alte Match bleibt bis dahin stehen, danach wird die Vormerkung gelöscht. Wie viele warten, zeigt das Dashboard unter «Quellen» (`neu_bewerten` in `GET /api/v1/bewertung`).
 - **Der alte Match bleibt, bis die neue Bewertung gültig vorliegt.** Bei Fehler, unbrauchbarer Antwort, Abbruch oder ausgeschaltetem Server ändert sich nichts. Erst eine gültige Antwort ersetzt Match, Begründung, Modell, Zeitpunkt und Fingerabdruck in einem Schritt. Auch ein tieferer Match wird gespeichert.
-- **Verlauf:** Jede Neubewertung (nicht die erste) steht im Verlauf der Stelle, zum Beispiel «Match 65 → 78, Profil geändert». Gründe: «Profil geändert», «Fähigkeiten geändert», «Prompt geändert», «Text geändert» (mehrere werden aufgezählt) und «noch nie mit Fingerabdruck bewertet». Der Eintrag ist kein Statuswechsel (von und nach sind gleich); Statistik und Bewerbungs-Zeitachse zählen ihn nicht.
+- **Verlauf:** Jede Neubewertung (nicht die erste) steht im Verlauf der Stelle, zum Beispiel «Match 65 → 78, Profil geändert». Gründe: «Profil geändert», «Fähigkeiten geändert», «Prompt geändert», «Text geändert» oder, wenn der Text von der Firmenseite stammt, «Originaltext gefunden» (mehrere werden aufgezählt) und «noch nie mit Fingerabdruck bewertet». Der Eintrag ist kein Statuswechsel (von und nach sind gleich); Statistik und Bewerbungs-Zeitachse zählen ihn nicht.
 - **Alte Bewertungen:** Bewertungen ohne Fingerabdruck (alle bisherigen, auch von aussen gesetzte) bleiben unberührt, bis du `STELLWERK_LLM_ALTE_NEU=ja` in `.env` setzt und `docker compose up -d` ausführst. Tu das erst, wenn du das Modell gewählt hast. Dann bewertet Stellwerk sie nach und nach neu (höchstens 20 pro Durchlauf); danach haben sie einen Fingerabdruck und das Setting ist wirkungslos.
 
 | Variable | Bedeutung | Vorgabe |
@@ -213,7 +213,7 @@ Heimdall und RackPeek: den Dienst dort von Hand eintragen, mit der Adresse `http
 
 ## Aktualisieren und anhalten
 
-**Vor dem Update die Datenbank sichern** (Abschnitt 6), denn die Migration löscht doppelte Stellen: Stellen, die sich nur in Umlauten unterscheiden («Zürich» und «Zuerich»), werden zu einer zusammengefasst. Fundorte, Verlauf, Notizen und Dossiers der gelöschten gehen auf die behaltene über.
+**Vor dem Update die Datenbank sichern** (Abschnitt 6), denn die Migration löscht doppelte Stellen: Stellen, die sich nur in Umlauten unterscheiden («Zürich» und «Zuerich»), werden zu einer zusammengefasst. Fundorte, Verlauf, Notizen und Dossiers der gelöschten gehen auf die behaltene über. Text und Bewertung (Match, «passt», «fehlt», Modell, Datum, Fingerabdruck) bleiben als Ganzes die der Stelle mit dem höheren Text-Rang, auch wenn deren Match tiefer ist; bei gleichem Rang gilt die neuere Bewertung. Hat diese Stelle noch keinen Match, bleibt der alte vorläufig und die Stelle wird neu bewertet. Der «Match bei Bewerbung» ändert sich nie.
 
 ```bash
 git pull

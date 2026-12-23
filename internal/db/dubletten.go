@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"sort"
+	"strings"
 
 	"github.com/Sorry4Nothing/stellwerk/internal/model"
 )
@@ -285,18 +286,87 @@ func dublettenPaare(jobs []*dublettenJob) [][2]int64 {
 	return paare
 }
 
+// textStand ist, was für die Wahl von Text und Bewertung einer Stelle zählt.
+type textStand struct {
+	text, erstmals string
+	rang           int
+	match          sql.NullInt64
+	bewertetAm     sql.NullString
+}
+
+// wert ist der Rang, mit dem der Text zählt: ohne Text 0, tiefer als jeder echte Text.
+func (t textStand) wert() int {
+	if strings.TrimSpace(t.text) == "" {
+		return 0
+	}
+	return t.rang
+}
+
+func textStandLaden(ctx context.Context, tx *sql.Tx, id int64) (t textStand, err error) {
+	err = tx.QueryRowContext(ctx, `SELECT text, text_rang, match, bewertet_am, erstmals_gesehen
+		FROM job WHERE id = ?`, id).Scan(&t.text, &t.rang, &t.match, &t.bewertetAm, &t.erstmals)
+	return t, err
+}
+
+// textUndBewertung wählt, von welcher Stelle Text (samt Rang) und Bewertung (match, passt, fehlt,
+// bewertet_von, bewertet_am, Fingerabdruck) kommen. Der Text mit dem höheren Rang gilt, auch wenn
+// sein Match tiefer ist. Gleicher Rang: die Stelle mit Bewertung, dann die mit der neueren
+// Bewertung, dann das spätere erstmals_gesehen; sonst bleibt der Text von w. Die Bewertung gehört
+// zum Text. Hat nur die andere Stelle eine, bleibt diese vorläufig; vorlaeufig ist true, wenn der
+// Text dann ein anderer ist und die Stelle neu bewertet werden soll (neu_bewerten).
+func textUndBewertung(ctx context.Context, tx *sql.Tx, w, l int64) (textVonL, bewertungVonL, vorlaeufig bool, err error) {
+	sw, err := textStandLaden(ctx, tx, w)
+	if err != nil {
+		return false, false, false, err
+	}
+	sl, err := textStandLaden(ctx, tx, l)
+	if err != nil {
+		return false, false, false, err
+	}
+	switch {
+	case sw.wert() != sl.wert():
+		textVonL = sl.wert() > sw.wert()
+	case sw.wert() == 0: // beide ohne Text: w bleibt
+	case sw.match.Valid != sl.match.Valid:
+		textVonL = sl.match.Valid
+	case !sw.match.Valid: // keine Bewertung: Text von w
+	case sw.bewertetAm.Valid != sl.bewertetAm.Valid:
+		textVonL = sl.bewertetAm.Valid
+	case sw.bewertetAm.String != sl.bewertetAm.String:
+		textVonL = sl.bewertetAm.String > sw.bewertetAm.String
+	default:
+		textVonL = sl.erstmals > sw.erstmals
+	}
+	geber, andere := sw, sl
+	if textVonL {
+		geber, andere = sl, sw
+	}
+	bewertungVonL = textVonL
+	if !geber.match.Valid && andere.match.Valid {
+		bewertungVonL = !textVonL
+		vorlaeufig = geber.text != andere.text
+	}
+	return textVonL, bewertungVonL, vorlaeufig, nil
+}
+
 // stellenZusammenfuehren hängt Fundorte, Verlauf und Dossiers von l an w, füllt leere Felder
 // von w aus l auf und löscht l. Gibt die Zahl der verworfenen Fundorte zurück (gleiche Adresse
-// schon bei w). Statistik-Spalten behält w; nur leere füllt l auf.
+// schon bei w). Statistik-Spalten behält w; nur leere füllt l auf. Text und Bewertung kommen als
+// Ganzes von der Stelle mit dem höheren Text-Rang (textUndBewertung). match_bei_bewerbung ändert sich nie
+// (nur eine leere füllt l auf, wie die anderen Spalten der Bewerbung).
 func stellenZusammenfuehren(ctx context.Context, tx *sql.Tx, w, l int64) (verworfen int, err error) {
+	textVonL, bewertungVonL, vorlaeufig, err := textUndBewertung(ctx, tx, w, l)
+	if err != nil {
+		return 0, err
+	}
 	if _, err := tx.ExecContext(ctx, `UPDATE job SET
 		firma = CASE WHEN job.firma = '' THEN l.firma ELSE job.firma END,
 		ort = CASE WHEN job.ort = '' THEN l.ort ELSE job.ort END,
 		ist_vermittler = MAX(job.ist_vermittler, l.ist_vermittler),
 		pensum_min = CASE WHEN job.pensum_min = 0 AND job.pensum_max = 0 THEN l.pensum_min ELSE job.pensum_min END,
 		pensum_max = CASE WHEN job.pensum_min = 0 AND job.pensum_max = 0 THEN l.pensum_max ELSE job.pensum_max END,
-		text = CASE WHEN job.text = '' THEN l.text ELSE job.text END,
-		text_rang = CASE WHEN job.text = '' THEN l.text_rang ELSE job.text_rang END,
+		text = CASE WHEN ?3 THEN l.text ELSE job.text END,
+		text_rang = CASE WHEN ?3 THEN l.text_rang ELSE job.text_rang END,
 		kontakt = CASE WHEN job.kontakt = '' THEN l.kontakt ELSE job.kontakt END,
 		bewerbungsweg = CASE WHEN job.bewerbungsweg = '' THEN l.bewerbungsweg ELSE job.bewerbungsweg END,
 		erstmals_gesehen = MIN(job.erstmals_gesehen, l.erstmals_gesehen),
@@ -304,9 +374,14 @@ func stellenZusammenfuehren(ctx context.Context, tx *sql.Tx, w, l int64) (verwor
 		abgelaufen = MIN(job.abgelaufen, l.abgelaufen),
 		vorfilter = CASE WHEN job.vorfilter = '' THEN l.vorfilter ELSE job.vorfilter END,
 		vorfilter_grund = CASE WHEN job.vorfilter = '' THEN l.vorfilter_grund ELSE job.vorfilter_grund END,
-		passt = CASE WHEN job.match IS NULL THEN l.passt ELSE job.passt END,
-		fehlt = CASE WHEN job.match IS NULL THEN l.fehlt ELSE job.fehlt END,
-		match = COALESCE(job.match, l.match),
+		passt = CASE WHEN ?4 THEN l.passt ELSE job.passt END,
+		fehlt = CASE WHEN ?4 THEN l.fehlt ELSE job.fehlt END,
+		match = CASE WHEN ?4 THEN l.match ELSE job.match END,
+		bewertet_von = CASE WHEN ?4 THEN l.bewertet_von ELSE job.bewertet_von END,
+		bewertet_am = CASE WHEN ?4 THEN l.bewertet_am ELSE job.bewertet_am END,
+		bewertung_hash = CASE WHEN ?4 THEN l.bewertung_hash ELSE job.bewertung_hash END,
+		bewertung_teile = CASE WHEN ?4 THEN l.bewertung_teile ELSE job.bewertung_teile END,
+		neu_bewerten = MAX(CASE WHEN ?4 THEN l.neu_bewerten ELSE job.neu_bewerten END, ?5),
 		notizen = CASE WHEN l.notizen = '' OR job.notizen = l.notizen THEN job.notizen
 			WHEN job.notizen = '' THEN l.notizen ELSE job.notizen || char(10) || char(10) || l.notizen END,
 		beworben_am = COALESCE(job.beworben_am, l.beworben_am),
@@ -316,7 +391,7 @@ func stellenZusammenfuehren(ctx context.Context, tx *sql.Tx, w, l int64) (verwor
 		match_bei_bewerbung = COALESCE(job.match_bei_bewerbung, l.match_bei_bewerbung),
 		quelle_art_bei_bewerbung = COALESCE(job.quelle_art_bei_bewerbung, l.quelle_art_bei_bewerbung),
 		quelle_name_bei_bewerbung = COALESCE(job.quelle_name_bei_bewerbung, l.quelle_name_bei_bewerbung)
-		FROM job AS l WHERE job.id = ? AND l.id = ?`, w, l); err != nil {
+		FROM job AS l WHERE job.id = ?1 AND l.id = ?2`, w, l, textVonL, bewertungVonL, vorlaeufig); err != nil {
 		return 0, err
 	}
 	// Fundorte: dieselbe Adresse bei beiden bleibt einmal (mit dem weiteren Zeitraum), der Rest zieht um.
