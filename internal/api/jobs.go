@@ -10,6 +10,7 @@ import (
 
 	"github.com/Sorry4Nothing/stellwerk/internal/model"
 	"github.com/Sorry4Nothing/stellwerk/internal/store"
+	"github.com/Sorry4Nothing/stellwerk/internal/vorfilter"
 )
 
 // jobDetail ist die Stelle samt Verlauf und Dossier-Versionen.
@@ -126,6 +127,17 @@ func (a *API) jobAnlegen(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		job.Vorfilter, job.VorfilterGrund = ergebnis, grund
+	}
+	if !neu && a.Vorfilter != nil && job.Status == model.StatusGefunden {
+		// Bekannte Stelle: ein nachgetragener Text oder ein wieder offenes Inserat kann das Ergebnis ändern.
+		if _, err := vorfilter.Anwenden(r.Context(), a.Store, a.Vorfilter, job); err != nil {
+			a.intern(w, r, err)
+			return
+		}
+		if job, err = a.Store.Job(r.Context(), job.ID); err != nil {
+			a.intern(w, r, err)
+			return
+		}
 	}
 	status := http.StatusOK // bekannte Stelle: ein Fundort kam dazu
 	if neu {

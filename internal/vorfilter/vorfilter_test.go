@@ -69,6 +69,9 @@ func TestPruefen(t *testing.T) {
 		{"stichwort: nur im Text", c, ok(func(j *model.Job) { j.Titel = "Mitarbeiter"; j.Text = "Als Entwickler bei uns" }), model.VorfilterOK, ""},
 		{"stichwort: als Wortteil, Grossschreibung egal", c, ok(func(j *model.Job) { j.Titel = "Mitarbeiter"; j.Text = "SOFTWAREENTWICKLER gesucht" }), model.VorfilterOK, ""},
 		{"stichwort: keines", c, ok(func(j *model.Job) { j.Titel = "Mitarbeiter Lager"; j.Text = "Pakete packen" }), model.VorfilterAus, "Kein Stichwort aus dem Suchprofil im Inserat"},
+		{"stichwort: ohne Text kein Ausschluss", c, ok(func(j *model.Job) { j.Titel = "Mitarbeiter Lager"; j.Text = "" }), model.VorfilterOK, ""},
+		{"stichwort: Text nur Leerraum kein Ausschluss", c, ok(func(j *model.Job) { j.Titel = "Mitarbeiter Lager"; j.Text = " \n\t" }), model.VorfilterOK, ""},
+		{"stichwort: ko-Wort im Titel gilt ohne Text", c, ok(func(j *model.Job) { j.Titel = "Praktikum Lager"; j.Text = "" }), model.VorfilterAus, "Titel enthält"},
 		{"stichwort: keine konfiguriert", config.Vorfilter{}, ok(func(j *model.Job) { j.Titel = "Mitarbeiter Lager"; j.Text = "" }), model.VorfilterOK, ""},
 
 		{"leere Einträge in der Konfiguration", config.Vorfilter{KoTitel: []string{"", " "}, Regionen: []string{""}, Stichworte: []string{""}}, ok(nil), model.VorfilterOK, ""},

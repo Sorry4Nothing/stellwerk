@@ -15,6 +15,7 @@ import (
 	"github.com/Sorry4Nothing/stellwerk/internal/einstellungen"
 	"github.com/Sorry4Nothing/stellwerk/internal/geo"
 	"github.com/Sorry4Nothing/stellwerk/internal/model"
+	"github.com/Sorry4Nothing/stellwerk/internal/vorfilter"
 )
 
 // ortsDienst ist ein falsches Nominatim: kennt nur ein paar erfundene Orte.
@@ -275,10 +276,10 @@ func TestKarteOhneAdresse(t *testing.T) {
 func TestKarteMitOrtenUndStichwoertern(t *testing.T) {
 	u, o, g := umgebungMitOrten(t)
 	u.anfrage("PATCH", "/api/v1/settings", `{"adresse":"Beispielweg 1, Beispieldorf"}`)
-	a := stelleMit(t, u, "ICT Support", "Musterstadt", "", 88)
-	d := stelleMit(t, u, "Support Praktikum", "Musterstadt", "", -1)    // Titelwort «Praktikum» ist ausgeschlossen
-	stelleMit(t, u, "Netzwerker", "Fernstadt, Musterstadt", "", -1)     // zu weit weg (über 100 km)
-	b := stelleMit(t, u, "Support Engineer", "Unbekannthausen", "", -1) // Ort nicht auffindbar
+	a := stelleMit(t, u, "ICT Support", "Musterstadt", "Betreuung der Arbeitsplätze.", 88) // Text nötig: ohne Text gilt «Kein Stichwort» nicht
+	d := stelleMit(t, u, "Support Praktikum", "Musterstadt", "", -1)                       // Titelwort «Praktikum» ist ausgeschlossen
+	stelleMit(t, u, "Netzwerker", "Fernstadt, Musterstadt", "", -1)                        // zu weit weg (über 100 km)
+	b := stelleMit(t, u, "Support Engineer", "Unbekannthausen", "", -1)                    // Ort nicht auffindbar
 	c := stelleMit(t, u, "Gärtner", "Musterstadt", "ohne Stichwort", -1)
 
 	// Erster Aufruf: die Orte sind noch nicht im Speicher und werden im Hintergrund gesucht.
@@ -361,5 +362,37 @@ func TestNeueRoutenBrauchenToken(t *testing.T) {
 		if rec.Code != http.StatusUnauthorized {
 			t.Errorf("%s %s ohne Token: %d", r.m, r.p, rec.Code)
 		}
+	}
+}
+
+func TestEinstellungenAendernPruefenStellenNeu(t *testing.T) {
+	var einst *einstellungen.Dienst
+	u := neueUmgebung(t, func(d *Deps) {
+		einst = &einstellungen.Dienst{Store: d.Store, Datei: config.Datei{Vorfilter: config.Vorfilter{Stichworte: []string{"Support"}}}}
+		d.Einstellungen = einst
+		d.Vorfilter = einst.VorfilterFunc()
+		n := &vorfilter.Neupruefer{Speicher: d.Store, Pruefen: d.Vorfilter}
+		d.NeuPruefen = func(ctx context.Context) { _, _ = n.Lauf(ctx) }
+	})
+	// Ohne Text: bleibt trotz fehlendem Stichwort drin (Vorfilter ok).
+	rec := u.anfrage("POST", "/api/v1/jobs", `{"titel":"Mitarbeiter","firma":"Muster AG","ort":"Musterstadt","url":"https://muster.example/1"}`)
+	j := lies[model.Job](t, rec)
+	if j.Vorfilter != model.VorfilterOK {
+		t.Fatalf("ohne Text: %+v", j)
+	}
+	// Bekannte Stelle mit nachgetragenem Text, aber ohne Stichwort: wird ausgesiebt.
+	rec = u.anfrage("POST", "/api/v1/jobs", `{"titel":"Mitarbeiter","firma":"Muster AG","ort":"Musterstadt","text":"Gartenarbeit","url":"https://muster.example/1"}`)
+	if j = lies[model.Job](t, rec); rec.Code != 200 || j.Vorfilter != model.VorfilterAus {
+		t.Fatalf("mit Text: %d %+v", rec.Code, j)
+	}
+	// Stichwort ändern: die Stelle ist wieder ok, ohne dass sie neu angelegt wird.
+	u.anfrage("PATCH", "/api/v1/settings", `{"stichwoerter":["Garten"]}`)
+	if got, _ := u.store.Job(context.Background(), j.ID); got.Vorfilter != model.VorfilterOK {
+		t.Fatalf("nach Stichwortänderung: %+v", got)
+	}
+	// Und zurück: umgekehrt wird sie wieder ausgesiebt.
+	u.anfrage("PATCH", "/api/v1/settings", `{"stichwoerter":["Support"]}`)
+	if got, _ := u.store.Job(context.Background(), j.ID); got.Vorfilter != model.VorfilterAus {
+		t.Fatalf("zurück auf Support: %+v", got)
 	}
 }

@@ -86,6 +86,18 @@ func (a *adapter) Suchen(ctx context.Context, q model.Quelle, c *crawler.Client,
 }
 
 func (a *adapter) suchen(ctx context.Context, h holer, q model.Quelle) ([]model.NeueStelle, error) {
+	return a.suchenAuswahl(ctx, h, q, nil)
+}
+
+// Stellen liest die Karriereseite q.Adresse wie der Lauf der Quelle, folgt aber
+// nur den Listeneinträgen, für die passt wahr ist. Wer nur eine bestimmte Stelle
+// sucht, spart so die Abrufe der übrigen Detailseiten.
+func Stellen(ctx context.Context, h Holer, q model.Quelle, passt func(model.NeueStelle) bool) ([]model.NeueStelle, error) {
+	return Neu().(*adapter).suchenAuswahl(ctx, h, q, passt)
+}
+
+// suchenAuswahl: passt == nil nimmt alle Stellen.
+func (a *adapter) suchenAuswahl(ctx context.Context, h holer, q model.Quelle, passt func(model.NeueStelle) bool) ([]model.NeueStelle, error) {
 	seite, err := h.Holen(ctx, q.Adresse)
 	if err != nil {
 		return nil, fmt.Errorf("Karriereseite %s: %w", q.Name, err)
@@ -95,7 +107,7 @@ func (a *adapter) suchen(ctx context.Context, h holer, q model.Quelle) ([]model.
 	}
 
 	rest := maxDetailseiten // gemeinsame Obergrenze für alle Abrufe nach der ersten Seite
-	stellen, err := a.anreichern(ctx, h, seite, a.lesen(seite, q), q, &rest)
+	stellen, err := a.anreichern(ctx, h, seite, auswahl(a.lesen(seite, q), passt), q, &rest)
 	if err != nil || len(stellen) > 0 {
 		return stellen, err
 	}
@@ -117,13 +129,26 @@ func (a *adapter) suchen(ctx context.Context, h holer, q model.Quelle) ([]model.
 			continue // eine kaputte Detailseite bricht den Lauf nicht ab
 		}
 		// Eine Detailseite kann selbst eine Liste sein (Bewerbungssystem).
-		neu, err := a.anreichern(ctx, h, d, a.lesen(d, q), q, &rest)
+		neu, err := a.anreichern(ctx, h, d, auswahl(a.lesen(d, q), passt), q, &rest)
 		stellen = append(stellen, neu...)
 		if err != nil {
 			return stellen, err
 		}
 	}
 	return stellen, nil
+}
+
+func auswahl(stellen []model.NeueStelle, passt func(model.NeueStelle) bool) []model.NeueStelle {
+	if passt == nil {
+		return stellen
+	}
+	var aus []model.NeueStelle
+	for _, s := range stellen {
+		if passt(s) {
+			aus = append(aus, s)
+		}
+	}
+	return aus
 }
 
 // lesen liest eine Seite mit dem Seitenleser. Auf einem Bewerbungssystem nennt

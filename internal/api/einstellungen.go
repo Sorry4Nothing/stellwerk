@@ -214,6 +214,9 @@ func (a *API) einstellungenAendern(w http.ResponseWriter, r *http.Request) {
 			a.intern(w, r, err)
 			return
 		}
+		if a.NeuPruefen != nil {
+			a.NeuPruefen(context.WithoutCancel(r.Context()))
+		}
 	}
 	out, err := a.antwortEinstellungen(r)
 	if err != nil {

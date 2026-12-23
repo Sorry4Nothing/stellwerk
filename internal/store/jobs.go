@@ -13,7 +13,7 @@ import (
 
 const jobSpalten = `id, titel, firma, ist_vermittler, ort, pensum_min, pensum_max, text, kontakt,
 	bewerbungsweg, erstmals_gesehen, zuletzt_gesehen, abgelaufen, vorfilter, vorfilter_grund,
-	match, passt, fehlt, status, notizen, beworben_am, antwort_am, gespraech_am, gespraech_ort`
+	match, passt, fehlt, bewertet_von, bewertet_am, status, notizen, beworben_am, antwort_am, gespraech_am, gespraech_ort`
 
 func scanJob(s scanner) (model.Job, error) {
 	var (
@@ -23,10 +23,11 @@ func scanJob(s scanner) (model.Job, error) {
 		match                        sql.NullInt64
 		status                       string
 		beworben, antwort, gespraech sql.NullString
+		bewertetAm                   sql.NullString
 	)
 	err := s.Scan(&j.ID, &j.Titel, &j.Firma, &vermittler, &j.Ort, &j.PensumMin, &j.PensumMax, &j.Text,
 		&j.Kontakt, &j.Bewerbungsweg, &erstmals, &zuletzt, &abgelaufen, &j.Vorfilter, &j.VorfilterGrund,
-		&match, &j.Passt, &j.Fehlt, &status, &j.Notizen, &beworben, &antwort, &gespraech, &j.GespraechOrt)
+		&match, &j.Passt, &j.Fehlt, &j.BewertetVon, &bewertetAm, &status, &j.Notizen, &beworben, &antwort, &gespraech, &j.GespraechOrt)
 	if err != nil {
 		return j, err
 	}
@@ -39,6 +40,7 @@ func scanJob(s scanner) (model.Job, error) {
 		m := int(match.Int64)
 		j.Match = &m
 	}
+	j.BewertetAm = zeitZeiger(bewertetAm)
 	j.BeworbenAm = zeitZeiger(beworben)
 	j.AntwortAm = zeitZeiger(antwort)
 	j.GespraechAm = zeitZeiger(gespraech)
@@ -338,13 +340,33 @@ func (s *Store) JobAendern(ctx context.Context, id int64, a JobAenderung) error 
 	return gefunden(res, err)
 }
 
-// MatchSetzen trägt die Bewertung ein (kommt von Claude über den MCP).
+// MatchSetzen trägt die Bewertung ein, die von aussen kommt (über die API, z. B. vom MCP-Server).
 func (s *Store) MatchSetzen(ctx context.Context, id int64, match int, passt, fehlt string) error {
 	if match < 0 || match > 100 {
 		return errors.New("match muss zwischen 0 und 100 liegen")
 	}
-	res, err := s.db.ExecContext(ctx, `UPDATE job SET match = ?, passt = ?, fehlt = ? WHERE id = ?`, match, passt, fehlt, id)
+	res, err := s.db.ExecContext(ctx, `UPDATE job SET match = ?, passt = ?, fehlt = ?, bewertet_von = 'extern', bewertet_am = ? WHERE id = ?`,
+		match, passt, fehlt, zeitText(s.jetzt()), id)
 	return gefunden(res, err)
+}
+
+// GefundeneStellen liefert alle Stellen im Status «gefunden», auch abgelaufene, ohne Obergrenze.
+// Für die Neuprüfung des Vorfilters; Stellen, die du schon bearbeitet hast, gehören nicht dazu.
+func (s *Store) GefundeneStellen(ctx context.Context) ([]model.Job, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+jobSpalten+` FROM job WHERE status = ? ORDER BY id`, string(model.StatusGefunden))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []model.Job{}
+	for rows.Next() {
+		j, err := scanJob(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, j)
+	}
+	return out, rows.Err()
 }
 
 // VorfilterSetzen speichert das Ergebnis des Vorfilters samt Grund.
