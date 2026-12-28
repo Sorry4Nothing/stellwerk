@@ -1,6 +1,9 @@
 package jobseite
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 const inserat = "Softwareentwickler\nWerde Teil unseres Teams und bewirb dich.\nDeine Aufgaben\nDu baust Dinge.\nDein Profil\nDu kannst Go.\nWir freuen uns auf dich."
 
@@ -83,5 +86,37 @@ func TestInitiativ(t *testing.T) {
 	}
 	if !IstInitiativ("Bewerben", "https://beispiel.ch/Vacancies/InitiativeApplication/1") {
 		t.Error("Adresse der Initiativbewerbung nicht erkannt")
+	}
+}
+
+func TestAndereSeite(t *testing.T) {
+	lang := strings.Repeat("Unser Angebot verbindet Lager und Verkauf. ", 20)
+	for _, f := range []struct {
+		titel, text string
+		andere      bool
+	}{
+		{"Muster Cloud ERP Mehr →", lang, true},
+		{"Technik für alle", lang, true},
+		{"Muster Cloud ERP", "Bitte JavaScript einschalten.", false}, // zu kurz für ein Urteil
+		{"Maurer", lang + "\nWir suchen dich per sofort.", false},
+		{"Maurer", lang + "\nDeine Aufgaben\nMauern.", false},
+		{"Informatik", lang + "\nWir suchen eine Leiterin (m/w/d).", true}, // Übersicht der Abteilung
+		{"Informatik", lang + "\nDein Profil\nGenau.", false},
+		{"Bauleiter:in", lang, false},
+		{"Softwareentwickler", lang, false},
+	} {
+		if got := AndereSeite(f.titel, f.text); got != f.andere {
+			t.Errorf("AndereSeite(%q) = %v, erwartet %v", f.titel, got, f.andere)
+		}
+	}
+	for _, titel := range []string{"Was bedeutet KI für Berufe im Handwerk?", "Digitale Weiterbildung Muster", "Lehrgänge und Kurse finden", "Lehrstellendatenbanken", "Fachstelle ICT"} {
+		if !KeineStelle(titel, "") {
+			t.Errorf("gilt als Stelle: %q", titel)
+		}
+	}
+	for _, titel := range []string{"Kursleiter/in Spanisch", "Leiterin Fachstelle Integration", "Software Development Engineer", "Informatiker*in EFZ", "Fachperson Weiterbildung", "Support Engineer", "Support", "Informatik"} {
+		if KeineStelle(titel, "") {
+			t.Errorf("gilt nicht als Stelle: %q", titel)
+		}
 	}
 }

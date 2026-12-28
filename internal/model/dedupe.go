@@ -222,6 +222,16 @@ func ortGleich(a, b Merkmale) bool {
 	return a.Stadt == b.Stadt && (a.Kanton == "" || b.Kanton == "" || a.Kanton == b.Kanton)
 }
 
+// GleicheStufe: keine Stufe oder Rolle (Senior, Praktikum, …) steht nur in einem der beiden Titel.
+func (a Merkmale) GleicheStufe(b Merkmale) bool {
+	for w := range titelStufen {
+		if a.Woerter[w] != b.Woerter[w] {
+			return false
+		}
+	}
+	return true
+}
+
 // GleicheStelle: gleiche Firma (nach Bereinigung, nie leer), ähnlicher Titel
 // (SchwelleTitel) und gleicher oder leerer Ort.
 func (a Merkmale) GleicheStelle(b Merkmale) bool {

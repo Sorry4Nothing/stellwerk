@@ -10,11 +10,14 @@ import (
 )
 
 // JobsOhneText liefert offene Stellen im Status «gefunden» ohne Inserat-Text, bei denen
-// der letzte Versuch, den Text zu holen, vor vor liegt (oder nie stattfand). Älteste zuerst.
-func (s *Store) JobsOhneText(ctx context.Context, vor time.Time) ([]model.Job, error) {
+// der letzte Versuch, den Text zu holen, vor vor liegt (oder nie stattfand). Für Stellen mit einer Seite
+// bei einer Firmen-Quelle gilt vorEigene. Mit Fundorten, älteste zuerst.
+func (s *Store) JobsOhneText(ctx context.Context, vor, vorEigene time.Time) ([]model.Job, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT `+jobSpalten+` FROM job
 		WHERE status = 'gefunden' AND abgelaufen = 0 AND text = ''
-		  AND (text_versuch IS NULL OR text_versuch < ?) ORDER BY id`, zeitText(vor))
+		  AND (text_versuch IS NULL OR text_versuch < ?1 OR (text_versuch < ?2 AND EXISTS (
+			SELECT 1 FROM fundort f JOIN quelle q ON q.id = f.quelle_id WHERE f.job_id = job.id AND q.art = 'firma')))
+		ORDER BY id`, zeitText(vor), zeitText(vorEigene))
 	if err != nil {
 		return nil, err
 	}
@@ -27,7 +30,16 @@ func (s *Store) JobsOhneText(ctx context.Context, vor time.Time) ([]model.Job, e
 		}
 		out = append(out, j)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close() // es gibt nur eine Verbindung
+	for i := range out {
+		if out[i].Fundorte, err = s.fundorte(ctx, out[i].ID); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }
 
 // TextVersuchVermerken hält fest, dass jetzt versucht wurde, den Text zu holen.

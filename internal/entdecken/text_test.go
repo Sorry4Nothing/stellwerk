@@ -10,10 +10,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Sorry4Nothing/stellwerk/internal/config"
 	"github.com/Sorry4Nothing/stellwerk/internal/crawler"
 	"github.com/Sorry4Nothing/stellwerk/internal/db"
+	"github.com/Sorry4Nothing/stellwerk/internal/jobseite"
 	"github.com/Sorry4Nothing/stellwerk/internal/model"
 	"github.com/Sorry4Nothing/stellwerk/internal/store"
+	"github.com/Sorry4Nothing/stellwerk/internal/vorfilter"
 )
 
 const seiteBeispiel = "https://karriere.beispiel.example/jobs"
@@ -271,5 +274,90 @@ func TestTextObergrenzeUndWochenfrist(t *testing.T) {
 	u.e.Ergaenzen(context.Background())
 	if karriere() != 5 {
 		t.Fatalf("nach der Woche erwartet 2 weitere Abrufe, Abrufe %v", a.abgerufen)
+	}
+}
+
+const stellenseite = "https://karriere.beispiel.example/stelle/7"
+
+// firmenStelle legt eine Stelle an, die der Lauf auf der Liste der Firma fand: ohne Text, mit ihrer Seite.
+func (u *textUmgebung) firmenStelle(t *testing.T, titel, adresse string) (model.Job, model.Quelle) {
+	t.Helper()
+	q, err := u.st.QuelleAnlegen(context.Background(), "Beispiel AG", model.ArtFirma, seiteBeispiel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	j, _, err := u.st.StelleSpeichern(context.Background(), model.NeueStelle{Titel: titel, Firma: "Beispiel AG", URL: adresse, QuelleID: q.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return j, q
+}
+
+func TestTextVonDerEigenenSeite(t *testing.T) {
+	inserat := "<html><body><h1>Regalbauer</h1><h3>Dein Profil</h3><p>" + strings.Repeat("Du baust Regale aus Holz. ", 12) + "</p></body></html>"
+	a := &attrappe{seiten: map[string]string{}}
+	u := neueTextUmgebung(t, a)
+	j, _ := u.firmenStelle(t, "Regalbauer", stellenseite)
+	a.fehler = map[string]error{stellenseite: errors.New("HTTP 500")}
+	u.e.Ergaenzen(context.Background())
+	if got := u.job(t, j.ID); got.Text != "" {
+		t.Fatalf("Text = %q", got.Text)
+	}
+
+	// Am gleichen Tag kein zweiter Versuch, nach einem Tag wieder.
+	a.fehler, a.abgerufen, a.seiten[stellenseite] = nil, nil, inserat
+	u.e.Ergaenzen(context.Background())
+	if len(a.abgerufen) != 0 {
+		t.Fatalf("zu früh: %v", a.abgerufen)
+	}
+	u.jetzt = u.jetzt.Add(25 * time.Hour)
+	u.e.Ergaenzen(context.Background())
+	got := u.job(t, j.ID)
+	if !strings.Contains(got.Text, "Regale aus Holz") || got.TextRang != model.TextRangFirmenseite || len(got.Fundorte) != 1 {
+		t.Errorf("Stelle = %+v", got)
+	}
+	if len(a.abgerufen) != 1 || a.abgerufen[0] != stellenseite || len(u.nach) != 1 {
+		t.Errorf("Abrufe %v, NachText %v", a.abgerufen, u.nach)
+	}
+}
+
+func TestTextEigeneSeiteOhneStelle(t *testing.T) {
+	seite := "<html><body><h1>Muster Regalsystem</h1><p>" + strings.Repeat("Das System verbindet Lager und Verkauf. ", 20) + "</p></body></html>"
+	u := neueTextUmgebung(t, &attrappe{seiten: map[string]string{stellenseite: seite}})
+	j, _ := u.firmenStelle(t, "Muster Regalsystem", stellenseite)
+	u.e.Ergaenzen(context.Background())
+	if e, grund := vorfilter.Pruefen(config.Vorfilter{}, u.job(t, j.ID)); e != model.VorfilterAus || grund != jobseite.GrundKeineStelle {
+		t.Errorf("Vorfilter = %q, %q", e, grund)
+	}
+}
+
+func TestTextEigeneSeiteGesperrt(t *testing.T) {
+	// robots.txt oder Sperre: Quelle anhalten, danach keine weitere Anfrage an diesen Host.
+	for _, sperre := range []error{crawler.ErrGesperrt, crawler.ErrNichtErlaubt} {
+		a := &attrappe{fehler: map[string]error{stellenseite: sperre}}
+		u := neueTextUmgebung(t, a)
+		_, q := u.firmenStelle(t, "Regalbauer", stellenseite)
+		if _, _, err := u.st.StelleSpeichern(context.Background(), model.NeueStelle{Titel: "Maurer", Firma: "Beispiel AG", URL: stellenseite + "8", QuelleID: q.ID}); err != nil {
+			t.Fatal(err)
+		}
+		u.e.Ergaenzen(context.Background())
+		if got, _ := u.st.Quelle(context.Background(), q.ID); got.Zustand != model.ZustandAngehalten {
+			t.Errorf("%v: Zustand %q", sperre, got.Zustand)
+		}
+		for _, adr := range a.abgerufen[1:] {
+			if strings.Contains(adr, "/stelle/") || sperre == crawler.ErrGesperrt {
+				t.Errorf("%v: Abruf nach der Sperre: %v", sperre, a.abgerufen)
+			}
+		}
+	}
+	// Ein gesperrtes Portal wird nie abgerufen, auch nicht als Fundort einer Firmen-Quelle.
+	a := &attrappe{}
+	u := neueTextUmgebung(t, a)
+	u.firmenStelle(t, "Regalbauer", "https://www.jobs.ch/de/stellenangebote/detail/1/")
+	u.e.Ergaenzen(context.Background())
+	for _, adr := range a.abgerufen {
+		if strings.Contains(adr, "jobs.ch") {
+			t.Errorf("Portal abgerufen: %v", a.abgerufen)
+		}
 	}
 }

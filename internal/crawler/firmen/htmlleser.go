@@ -2,7 +2,9 @@ package firmen
 
 import (
 	"net/url"
+	"slices"
 	"strings"
+	"unicode/utf8"
 
 	xhtml "golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
@@ -29,6 +31,7 @@ import (
 const (
 	maxHTMLTiefe = 500 // tiefer verschachtelte Teile verwerfen wir (Schutz vor Stapelüberlauf)
 	maxListe     = 100 // so viele Einträge höchstens aus einer Liste
+	inseratMin   = 200 // kürzer ist kein Inserat, sondern ein Rest ohne Inhalt
 	maxKartenWeg = 4   // so viele Ebenen über einem Link suchen wir die Überschrift der Karte
 )
 
@@ -185,6 +188,59 @@ func inserat(doc *xhtml.Node, zeilen []string, adresse string, q model.Quelle) (
 		return model.NeueStelle{}, false
 	}
 	return stelleAusZeilen(titel, adresse, zeilen, q), true
+}
+
+// inseratZu: Fall 1 für eine Seite, deren Stelle wir schon aus der Liste kennen. Eine Überschrift muss zum Titel
+// passen; dafür darf es mehrere h1 geben und die Abschnitte dürfen anders heissen.
+func inseratZu(seite *crawler.Antwort, q model.Quelle, titel string) (model.NeueStelle, bool) {
+	basis, err := url.Parse(seite.URL)
+	if err != nil || istPDF(seite) {
+		return model.NeueStelle{}, false
+	}
+	doc, hatFormular := inhalt(seite)
+	if doc == nil || !slices.ContainsFunc(alle(doc, istUeberschrift), func(n *xhtml.Node) bool { return titelPasst(knotenText(n), titel) }) {
+		return model.NeueStelle{}, false
+	}
+	s := stelleAusZeilen(titel, seite.URL, textZeilen(doc), q)
+	if utf8.RuneCountInString(s.Text) < inseratMin || !jobseite.WieInserat(titel, s.Text) {
+		return model.NeueStelle{}, false
+	}
+	s.Weg = wegWaehlen(s.Text, angabenAus(doc, basis, hatFormular), seite.URL)
+	return s, true
+}
+
+// titelPasst: gleiche Stelle nach model.Merkmale, oder der eine Titel steht bei gleicher Stufe ganz im anderen
+// («Köchin» und «Köchin (Ref. 12), Musterstadt»).
+func titelPasst(a, b string) bool {
+	x, y := normalTitel(a), normalTitel(b)
+	if len(x) > len(y) {
+		x, y = y, x
+	}
+	m, n := model.NeueMerkmale("", a, ""), model.NeueMerkmale("", b, "")
+	if len(strings.Fields(x)) >= 2 && strings.Contains(y, x) && m.GleicheStufe(n) {
+		return true
+	}
+	return x != "" && (x == y || m.GleicheStelleAnGleicherAdresse(n))
+}
+
+// linksMitBase macht die Links absolut, wenn die Seite ein <base href> hat.
+func linksMitBase(doc *xhtml.Node, adresse string) {
+	basis, err := url.Parse(adresse)
+	base := alle(doc, func(n *xhtml.Node) bool { return n.DataAtom == atom.Base && attr(n, "href") != "" })
+	if err != nil || len(base) == 0 {
+		return
+	}
+	ab := mitBase(basis, attr(base[0], "href"))
+	for _, a := range alle(doc, istLink) {
+		for i, x := range a.Attr {
+			if x.Key != "href" || strings.HasPrefix(strings.TrimSpace(x.Val), "#") {
+				continue
+			}
+			if u, err := ab.Parse(strings.TrimSpace(x.Val)); err == nil {
+				a.Attr[i].Val = u.String()
+			}
+		}
+	}
 }
 
 // ziel löst den href eines Links auf. nil: kein Link auf eine Webseite.

@@ -42,7 +42,7 @@ func Neu(c config.Vorfilter) func(model.Job) (ergebnis, grund string) {
 // führen zu «aus». Danach das Thema (Stichwort; ohne Treffer «vorbehalt», wenn der Titel klar IT ist,
 // sonst «aus»), zuletzt das Pensum: zu tief gibt «vorbehalt», nie «aus», sofern das Thema passt.
 func Pruefen(c config.Vorfilter, j model.Job) (ergebnis, grund string) {
-	if jobseite.KeineStelle(j.Titel, j.Text) {
+	if jobseite.KeineStelle(j.Titel, j.Text) || (j.TextRang == model.TextRangFirmenseite && jobseite.AndereSeite(j.Titel, j.Text)) {
 		return model.VorfilterAus, jobseite.GrundKeineStelle
 	}
 	if j.Abgelaufen {

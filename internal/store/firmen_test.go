@@ -151,7 +151,7 @@ func TestJobsOhneTextUndVersuch(t *testing.T) {
 	}
 
 	liste := func(vor time.Time) []int64 {
-		js, err := s.JobsOhneText(ctx, vor)
+		js, err := s.JobsOhneText(ctx, vor, vor)
 		if err != nil {
 			t.Fatal(err)
 		}
