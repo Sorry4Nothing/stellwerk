@@ -50,6 +50,11 @@ describe('Einstellungen', () => {
     expect(patches(server)).toEqual([{ umkreis_km: 20 }]);
   });
 
+  it('führt zu «Meine Angaben»', async () => {
+    start();
+    expect(await screen.findByRole('link', { name: 'Meine Angaben bearbeiten' })).toHaveAttribute('href', '/einstellungen/angaben');
+  });
+
   it('fasst schnelle Änderungen zu einer Anfrage zusammen', async () => {
     start();
     // Ohne Pause dazwischen: auf einem ausgelasteten Rechner lägen sonst zwei Anfragen vor.

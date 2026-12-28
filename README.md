@@ -79,7 +79,7 @@ Geheimnisse und Pfade stehen in Umgebungsvariablen, Vorlage in [.env.example](.e
 | `STELLWERK_API_ADRESSE` | API-Port mit Token für den MCP-Server, leer = aus | leer |
 | `STELLWERK_TOKEN` | Token des API-Ports, mindestens 16 Zeichen, nur nötig mit `STELLWERK_API_ADRESSE` | leer |
 | `STELLWERK_DB` | Pfad der SQLite-Datei | `data/stellwerk.db` |
-| `STELLWERK_DATEN` | Ordner für erzeugte Dossiers (Word, PDF) | `data/dossiers` |
+| `STELLWERK_DATEN` | Ordner für erzeugte Dossiers (Word, PDF) und die eigenen Angaben | `data/dossiers` |
 | `STELLWERK_BACKUP` | Ordner für die täglichen Sicherungen, die letzten 14 bleiben | `data/backup` |
 | `STELLWERK_ABLAGE` | Eingebundener Ordner (z. B. NAS): Kopien der Dossiers und Sicherungen, dazu die Beilagen. Siehe [Installation](docs/installation.md) | leer = aus |
 | `STELLWERK_CONFIG` | Pfad zu `config.yaml`, Vorlage: [config.example.yaml](config.example.yaml) | leer |
@@ -128,6 +128,7 @@ Geheimnisse und Pfade stehen in Umgebungsvariablen, Vorlage in [.env.example](.e
 | `internal/vorfilter/` | Grobe Regeln, die Unpassendes aussortieren |
 | `internal/store/`, `internal/db/` | SQLite: Stellen, Quellen, Läufe, Verlauf, Dossiers |
 | `internal/dossier/`, `dossier/` | Aufruf des Python-Skripts, Skript und Tests |
+| `internal/angaben/`, `internal/entwurf/` | Eigene Angaben für Anschreiben und Lebenslauf, mit allen Fassungen |
 | `internal/backup/` | Tägliche Sicherung der Datenbank |
 | `internal/importer/` | Einlesen einer Stellenliste (Markdown-Tabelle) |
 | `internal/web/`, `web/` | Dashboard (React, TypeScript, Vite), eingebettet per `go:embed` |

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -59,6 +59,30 @@ describe('nur für den Computer', () => {
     expect(screen.getByRole('heading', { name: 'Das Fenster ist zu schmal' })).toBeInTheDocument();
     expect(screen.queryByRole('navigation')).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('Fenster wird schmal', () => {
+  it('behält ungespeicherte Eingaben, bis es wieder breit ist', async () => {
+    let bei = () => undefined as void;
+    const mq = { matches: true, addEventListener: (_: string, f: () => void) => (bei = f), removeEventListener: () => undefined };
+    vi.stubGlobal('matchMedia', (q: string) => (q === '(min-width: 64rem)' ? mq : { ...mq, matches: false, addEventListener: () => undefined }));
+    fetchMock.mockImplementation(standard);
+    zeige('/stellen');
+    const suche = await screen.findByRole('searchbox');
+    fireEvent.change(suche, { target: { value: 'Go' } });
+    act(() => {
+      mq.matches = false;
+      bei();
+    });
+    expect(screen.getByRole('heading', { name: 'Das Fenster ist zu schmal' })).toBeInTheDocument();
+    expect(screen.queryByRole('navigation')).toBeNull();
+    act(() => {
+      mq.matches = true;
+      bei();
+    });
+    expect(screen.getByRole('searchbox')).toBe(suche);
+    expect(suche).toHaveValue('Go');
   });
 });
 

@@ -63,6 +63,7 @@ type Deps struct {
 	Ablage          AblageDienst          // eingebundener Ordner für Kopien und Beilagen; nil = nicht eingerichtet
 	Versand         VersandDienst         // Bewerbungen per Mail; nil = nicht eingerichtet
 	Bewertung       BewertungDienst       // lokales Modell für die Bewertung; nil = nicht eingerichtet
+	Angaben         AngabenDienst         // eigene Angaben für Anschreiben und Lebenslauf; nil = nicht eingerichtet
 }
 
 // API hängt alle Routen an einen Handler.
@@ -171,11 +172,11 @@ func (a *API) routen() http.Handler {
 	mux.HandleFunc("POST /api/v1/jobs/{id}/formular/geprueft", a.nurDashboard(a.mitVersand(a.formularGeprueft)))
 	mux.HandleFunc("GET /api/v1/jobs/{id}/formular/bilder/{name}", a.nurDashboard(a.mitVersand(a.formularBild)))
 	// Die eigenen Angaben sind persönlich: der MCP-Server darf sie weder lesen noch ändern.
-	mux.HandleFunc("GET /api/v1/angaben", a.nurDashboard(a.nochNicht))
-	mux.HandleFunc("POST /api/v1/angaben/hochladen", a.nurDashboard(a.nochNicht))
-	mux.HandleFunc("PUT /api/v1/angaben/lebenslauf", a.nurDashboard(a.nochNicht))
-	mux.HandleFunc("PUT /api/v1/angaben/brief", a.nurDashboard(a.nochNicht))
-	mux.HandleFunc("GET /api/v1/angaben/foto", a.nurDashboard(a.nochNicht))
+	mux.HandleFunc("GET /api/v1/angaben", a.nurDashboard(a.mitAngaben(a.angabenLesen)))
+	mux.HandleFunc("POST /api/v1/angaben/hochladen", a.nurDashboard(a.mitAngaben(a.angabenHochladen)))
+	mux.HandleFunc("PUT /api/v1/angaben/lebenslauf", a.nurDashboard(a.mitAngaben(a.angabenLebenslauf)))
+	mux.HandleFunc("PUT /api/v1/angaben/brief", a.nurDashboard(a.mitAngaben(a.angabenBrief)))
+	mux.HandleFunc("GET /api/v1/angaben/foto", a.nurDashboard(a.mitAngaben(a.angabenFoto)))
 	mux.HandleFunc("GET /api/v1/anschreiben", a.nochNicht)
 	mux.HandleFunc("GET /api/v1/jobs/{id}/anschreiben", a.nochNicht)
 	// Der MCP-Server darf Einstieg und Firmensatz vorschlagen, sie durchlaufen dieselben Prüfungen. Freigeben nie.

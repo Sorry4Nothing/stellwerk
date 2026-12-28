@@ -1,0 +1,46 @@
+{
+ "regeln": {
+  "woerter_max": 190,
+  "einstieg_woerter_max": 60,
+  "firmensatz_woerter_max": 25
+ },
+ "aufbau": [
+  "einstieg",
+  "beispiel",
+  "werdegang",
+  "schluss"
+ ],
+ "einstieg": {
+  "von": "modell",
+  "auftrag": "Satz 1: welche Stelle und woran ich mitarbeiten möchte. Satz 2: was mich an der Stelle reizt, ein konkreter Punkt aus dem Inserat. Satz 3: warum das zählt, führt zum gewählten Beispiel.",
+  "muster": [
+   "Gerne möchte ich als Beispielfachfrau eure Werkstatt mit euch weiterentwickeln. An der Stelle reizt mich vor allem, dass ihr Aufträge gemeinsam plant."
+  ]
+ },
+ "beispiele": [
+  {
+   "id": "verein",
+   "wann": "Zusammenarbeit, Planung",
+   "text": "Diese Erfahrung mache ich im Verein. Dort plane ich Anlässe mit vielen Beteiligten."
+  }
+ ],
+ "werdegang": {
+  "text": "Gelernt habe ich bei der Muster GmbH. Heute arbeite ich meistens mit {technik}. {firmensatz}",
+  "technik_erlaubt": [
+   "Beispiel A",
+   "Beispiel A und Beispiel B"
+  ],
+  "firmensatz": {
+   "von": "modell",
+   "auftrag": "Ein Satz, was ich bei dieser Firma dazulernen möchte.",
+   "muster": [
+    "Dass ich dabei euer Handwerk kennenlerne, macht die Stelle für mich noch spannender."
+   ]
+  }
+ },
+ "schluss": {
+  "du": "Ich kann am 1. Februar 2030 anfangen. Ich freue mich auf ein Gespräch mit euch.",
+  "sie": "Ich kann am 1. Februar 2030 anfangen. Ich freue mich auf ein Gespräch mit Ihnen."
+ },
+ "gruss": "Freundliche Grüsse"
+}
