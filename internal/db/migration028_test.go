@@ -20,7 +20,7 @@ func TestMigration028BehaeltAlleDaten(t *testing.T) {
 	}
 	defer d.Close()
 	d.SetMaxOpenConns(1)
-	if err := migrierenBis(ctx, d, "023_formular.sql"); err != nil {
+	if err := migrierenBis(ctx, d, "026_firma_kuerzel.sql"); err != nil {
 		t.Fatal(err)
 	}
 	ausfuehren(t, d,
