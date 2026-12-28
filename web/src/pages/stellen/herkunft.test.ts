@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
+import type { Herkunft } from '../../api';
 import { herkunftText } from './herkunft';
 
-const q = (name: string, art = 'portal') => ({ name, art });
+const q = (name: string, art: Herkunft['art'] = 'portal') => ({ name, art });
 
 it('nennt die Herkunft knapp', () => {
   expect(herkunftText(undefined)).toBe('');

@@ -10,6 +10,12 @@ export type Status =
   | 'absage'
   | 'passt_nicht';
 
+/** Quelle einer Stelle, wie sie die Liste und die Karte liefern. */
+export interface Herkunft {
+  name: string;
+  art: 'portal' | 'firma' | 'mail' | 'adzuna';
+}
+
 export interface Fundort {
   id: number;
   job_id: number;
@@ -55,6 +61,8 @@ export interface Job {
   gespraech_am: string | null;
   gespraech_ort: string;
   fundorte?: Fundort[];
+  /** Nur in der Liste. */
+  quellen?: Herkunft[];
 }
 
 export interface Verlauf {
@@ -619,6 +627,10 @@ export interface KarteTreffer {
   /** Urteil des Vorfilters; fehlt, solange der Server es nicht mitschickt. */
   vorfilter?: '' | 'ok' | 'vorbehalt' | 'aus';
   vorfilter_grund?: string;
+  ist_vermittler?: boolean;
+  /** Leer: der Inserat-Text ist da. */
+  text_suche?: '' | 'laeuft' | 'nicht_gefunden';
+  quellen?: Herkunft[];
 }
 
 export interface Karte {

@@ -734,6 +734,12 @@ components:
     Status:
       type: string
       enum: [gefunden, dossier_bereit, beworben, antwort, gespraech, zusage, absage, passt_nicht]
+    Herkunft:
+      type: object
+      description: Quelle, aus der eine Stelle stammt
+      properties:
+        name: {type: string}
+        art: {type: string, enum: [portal, firma, mail, adzuna]}
     Job:
       type: object
       properties:
@@ -766,6 +772,7 @@ components:
         gespraech_am: {type: string, format: date-time, nullable: true}
         gespraech_ort: {type: string}
         fundorte: {type: array, items: {$ref: "#/components/schemas/Fundort"}}
+        quellen: {type: array, items: {$ref: "#/components/schemas/Herkunft"}, description: "Nur in GET /jobs: jede Quelle einmal, erste Fundstelle zuerst; fehlt, wenn keine bekannt ist"}
     JobDetail:
       allOf:
         - $ref: "#/components/schemas/Job"
@@ -1420,3 +1427,6 @@ components:
               stichwort: {type: boolean}
               vorfilter: {type: string, enum: [ok, vorbehalt, aus], description: "Urteil des Vorfilters nach den heutigen Regeln; aus nur, wenn allein die Stichwörter die Stelle ausschliessen"}
               vorfilter_grund: {type: string}
+              ist_vermittler: {type: boolean}
+              text_suche: {type: string, enum: ["", laeuft, nicht_gefunden], description: "Wie bei Job: leer, wenn der Inserat-Text da ist"}
+              quellen: {type: array, items: {$ref: "#/components/schemas/Herkunft"}, description: "Fehlt, wenn keine bekannt ist"}

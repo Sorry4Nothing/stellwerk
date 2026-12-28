@@ -1,13 +1,4 @@
-import type { Job } from '../../api';
-
-/** Quelle einer Stelle, wie sie die Liste und die Karte liefern. */
-export interface Herkunft {
-  name: string;
-  art: string;
-}
-
-/** Felder, die der Server in Listen mitschickt; fehlen bei einem älteren Server. */
-export type MitHerkunft<T = Job> = T & { quellen?: Herkunft[] };
+import type { Herkunft } from '../../api';
 
 /** «Firmenseite», «Job-Mail» oder der Name des Portals. Der Name einer Firmen-Quelle ist die Firma und steht schon da. */
 const quellenName = (q: Herkunft) => (q.art === 'firma' ? 'Firmenseite' : q.art === 'mail' ? 'Job-Mail' : q.name);

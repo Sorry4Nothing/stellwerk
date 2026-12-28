@@ -3,7 +3,7 @@ import type { KarteTreffer } from '../../api';
 import { DAUER, useErscheinen, type Eintrag as Zeile } from '../../bewegung';
 import { Button, ButtonLink, Segment, Vorbehalt, zahl } from '../../ui';
 import { herkunftText } from '../stellen/herkunft';
-import { bewertungText, matchWort, type Sortierung, type Treffer } from './logik';
+import { bewertungText, matchWort, type Sortierung } from './logik';
 
 const SORTIERUNGEN = [
   { wert: 'match', label: 'Match' },
@@ -15,9 +15,9 @@ const SORTIERUNGEN = [
 const SCHRITT = 100;
 
 interface Props {
-  treffer: readonly Treffer[];
+  treffer: readonly KarteTreffer[];
   /** Stellen, deren Ort noch nicht auf der Karte steht. */
-  ohneOrt: readonly Treffer[];
+  ohneOrt: readonly KarteTreffer[];
   sortierung: Sortierung;
   onSortierung: (s: Sortierung) => void;
   gewaehlt: number | null;
@@ -100,7 +100,7 @@ function Zeilen({ treffer, gewaehlt, ...rest }: Omit<Props, 'ohneOrt' | 'sortier
   );
 }
 
-function Eintrag({ z, offen, onWaehlen, onPasstNicht, ueberstrichen }: { z: Zeile<Treffer>; offen: boolean } & Pick<Props, 'onWaehlen' | 'onPasstNicht' | 'ueberstrichen'>) {
+function Eintrag({ z, offen, onWaehlen, onPasstNicht, ueberstrichen }: { z: Zeile<KarteTreffer>; offen: boolean } & Pick<Props, 'onWaehlen' | 'onPasstNicht' | 'ueberstrichen'>) {
   const t = z.t;
   const herkunft = [t.ist_vermittler && 'Personalvermittler', herkunftText(t.quellen)].filter(Boolean).join(', ');
   const detailId = `liste-detail-${t.id}`;

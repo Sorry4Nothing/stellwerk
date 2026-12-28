@@ -38,7 +38,7 @@ import {
   type VermittlerFilter,
   type VorbehaltFilter,
 } from './filter';
-import { herkunftText, type MitHerkunft } from './herkunft';
+import { herkunftText } from './herkunft';
 import { InitiativListe } from './InitiativListe';
 import { SEITE, gemerktFuer, merken, useStellenListe, useZahlen } from './useStellen';
 import { VorfilterBlock } from './VorfilterBlock';
@@ -449,7 +449,7 @@ function ohneMatchGrund(j: Job): string {
 
 function Zeile({ job: j, onOeffnen }: { job: Job; onOeffnen: ListeProps['onOeffnen'] }) {
   const { search } = useLocation();
-  const herkunft = herkunftText((j as MitHerkunft).quellen);
+  const herkunft = herkunftText(j.quellen);
   const angaben = [j.firma, j.ort, pensumText(j)].filter(Boolean).join(', ');
   return (
     <Link
