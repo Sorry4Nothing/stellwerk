@@ -16,6 +16,7 @@ import {
   schweizerZeitText,
   zeitCH,
 } from '../../ui';
+import { formularHost } from '../versand/formularLogik';
 import { NACHFASS_TAGE, SCHRITTE, SPALTEN, SPALTEN_NAMEN, firmaOderTitel, nachfassenTage, offenerVersand, tagMonat, tagMonatLang, wochentagLang } from './logik';
 
 interface Props {
@@ -45,15 +46,15 @@ function versandHinweis(v: VersandKurz): Hinweis {
     case 'geplant':
       return { ton: 'blau', titel, text: `Geht am ${schweizerZeitText(v.zeitpunkt)} raus. Du kannst es noch ändern oder abbrechen.` };
     case 'laeuft':
-      return { ton: 'blau', titel, text: v.grund || 'Die Mail ist gerade unterwegs.' };
+      return { ton: 'blau', titel, text: v.grund || 'Die Bewerbung ist gerade unterwegs.' };
     case 'verschickt':
       return { ton: 'gruen', titel, text: `Am ${schweizerZeitText(v.verschickt_am)}.` };
     case 'von_hand':
       return { ton: 'akzent', titel, text: v.grund || 'Bewirb dich hier selbst auf der Seite der Firma.' };
     case 'fehlgeschlagen':
-      return { ton: 'akzent', titel, text: v.grund || 'Die Mail ist nicht rausgegangen.' };
+      return { ton: 'akzent', titel, text: v.grund || 'Die Bewerbung ist nicht rausgegangen.' };
     case 'unklar':
-      return { ton: 'akzent', titel, text: v.grund || 'Es ist nicht sicher, ob die Mail raus ist. Schau im Ordner «Gesendet» nach.' };
+      return { ton: 'akzent', titel, text: v.grund || (formularHost(v.empfaenger) ? 'Es ist nicht sicher, ob das Formular bei der Firma ankam. Sieh dir beim Versand die Belege an.' : 'Es ist nicht sicher, ob die Mail raus ist. Schau im Ordner «Gesendet» nach.') };
     case 'verpasst':
       return { ton: 'akzent', titel, text: v.grund || 'Zur geplanten Zeit ging nichts raus.' };
   }

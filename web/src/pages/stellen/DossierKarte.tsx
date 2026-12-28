@@ -45,7 +45,7 @@ function VersandBlock({ jobId, status, version, offen }: { jobId: number; status
         <>
           <VersandAnzeige versand={stand.daten} />
           {stand.daten.grund && <p>{stand.daten.grund}</p>}
-          {stand.daten.modus === 'test' && <p className="stellen-gedaempft">Testbetrieb: Mails gehen nur an deine eigene Adresse, nicht an die Firma.</p>}
+          {stand.daten.modus === 'test' && <p className="stellen-gedaempft">Testbetrieb: {stand.daten.formular ? 'Das Formular der Firma wird ausgefüllt, aber nicht abgesendet.' : 'Mails gehen nur an deine eigene Adresse, nicht an die Firma.'}</p>}
           {!offen && (
             <p>
               <Link to={`/bewerbungen/${jobId}/versand`}>Versand ansehen</Link>

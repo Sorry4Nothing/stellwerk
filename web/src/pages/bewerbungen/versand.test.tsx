@@ -137,7 +137,19 @@ describe('Zusammen freigeben', () => {
     const nutzer = userEvent.setup();
     start(zwei(), uebersicht({ modus: 'test' }));
     await nutzer.click(await screen.findByRole('button', { name: 'Zusammen freigeben' }));
-    expect(screen.getAllByText(/Die Firma bekommt nichts/)).toHaveLength(2);
+    expect(screen.getAllByText(/Keine Firma bekommt eine Bewerbung/)).toHaveLength(2);
     expect(within(screen.getByRole('dialog')).getByRole('button', { name: '0 Testmails jetzt verschicken' })).toBeInTheDocument();
+  });
+
+  it('Formular: zeigt den Host mit der vollen Adresse als Titel und spricht im Test von Tests', async () => {
+    const nutzer = userEvent.setup();
+    const adresse = 'https://karriere.kornfeld.example/stelle/2?quelle=web';
+    start([geprueft(1, 'Tannrain GmbH'), mit(2, 'Kornfeld AG', { stand: 'bereit', empfaenger: adresse, pruefsumme: 'summe-2' })], uebersicht({ modus: 'test' }));
+    await nutzer.click(await screen.findByRole('button', { name: 'Zusammen freigeben' }));
+    expect(screen.getByText('Online-Formular auf karriere.kornfeld.example')).toHaveAttribute('title', adresse);
+    await nutzer.click(screen.getByRole('checkbox', { name: /Tannrain/ }));
+    expect(screen.getByRole('button', { name: '1 Testmail jetzt verschicken' })).toBeInTheDocument();
+    await nutzer.click(screen.getByRole('checkbox', { name: /Kornfeld/ }));
+    expect(screen.getByRole('button', { name: '2 Tests jetzt starten' })).toBeInTheDocument();
   });
 });
