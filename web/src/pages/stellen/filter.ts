@@ -142,6 +142,13 @@ export function pensumText(j: Pick<Job, 'pensum_min' | 'pensum_max'>): string {
 }
 
 /** Nur http(s)-Adressen werden zu Links. Alles andere (javascript:, data:) bleibt Text. */
+/** Was bei einer Stelle ohne Inserat-Text steht; leer, wenn es einen Text gibt. */
+export function textHinweis(j: Pick<Job, 'text' | 'text_suche'>): string {
+  if (j.text.trim()) return '';
+  if (j.text_suche === 'laeuft') return 'Text wird gesucht';
+  return j.text_suche === 'nicht_gefunden' ? 'Kein Text gefunden' : 'Inserat-Text fehlt';
+}
+
 export function sichereAdresse(url: string): string | null {
   try {
     const u = new URL(url);

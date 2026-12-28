@@ -35,6 +35,14 @@ describe('Stellenliste', () => {
     });
   });
 
+  it('sagt bei jeder Stelle ohne Text, ob er gesucht wird, auch wenn sie schon einen Match hat', async () => {
+    stellenServer([stelle({ id: 1, text: '', text_suche: 'laeuft' }), stelle({ id: 2, titel: 'Support', text: '', text_suche: 'nicht_gefunden', match: null })]);
+    zeige(routen, '/stellen');
+    expect(await screen.findByText('Text wird gesucht')).toBeInTheDocument();
+    await userEvent.setup().click(reiter(/Noch nicht bewertet/));
+    expect(await screen.findByText('Kein Text gefunden')).toBeInTheDocument();
+  });
+
   it('kennzeichnet Vermittler, Abgelaufene und Aussortierte mit Worten', async () => {
     stellenServer(SAMMLUNG);
     zeige(routen, '/stellen?status=alle&aussortierte=1&abgelaufene=1');

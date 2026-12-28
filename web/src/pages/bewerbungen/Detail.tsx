@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef } from 'react';
+import { Link } from 'react-router';
 import { DAUER, KURVE_AUS, abbrechen, animiere, fertig } from '../../bewegung';
-import { jobLesen, useApi, type Bewerbung, type Status, type Verlauf } from '../../api';
+import { jobLesen, useApi, type Bewerbung, type Status, type Verlauf, type VersandKurz } from '../../api';
 import {
   Button,
   Auswahl,
@@ -8,11 +9,14 @@ import {
   FehlerZustand,
   Skeleton,
   STATUS_NAMEN,
+  VERSAND_NAMEN,
+  VersandAnzeige,
   datumCH,
   datumZeitCH,
+  schweizerZeitText,
   zeitCH,
 } from '../../ui';
-import { NACHFASS_TAGE, SCHRITTE, SPALTEN, SPALTEN_NAMEN, firmaOderTitel, nachfassenTage, tagMonat, tagMonatLang, wochentagLang } from './logik';
+import { NACHFASS_TAGE, SCHRITTE, SPALTEN, SPALTEN_NAMEN, firmaOderTitel, nachfassenTage, offenerVersand, tagMonat, tagMonatLang, wochentagLang } from './logik';
 
 interface Props {
   b: Bewerbung;
@@ -27,6 +31,32 @@ interface Hinweis {
   ton: 'akzent' | 'blau' | 'gruen' | 'still';
   titel: string;
   text: string;
+}
+
+function versandHinweis(v: VersandKurz): Hinweis {
+  const titel = VERSAND_NAMEN[v.stand];
+  switch (v.stand) {
+    case 'entwurf':
+      return { ton: 'akzent', titel, text: v.grund || 'Das Dossier ist da, aber noch nicht geprüft.' };
+    case 'frage_offen':
+      return { ton: 'akzent', titel, text: v.grund || 'Eine Angabe fehlt.' };
+    case 'bereit':
+      return { ton: 'akzent', titel, text: v.grund || 'Alles ist geprüft und wartet auf deine Freigabe.' };
+    case 'geplant':
+      return { ton: 'blau', titel, text: `Geht am ${schweizerZeitText(v.zeitpunkt)} raus. Du kannst es noch ändern oder abbrechen.` };
+    case 'laeuft':
+      return { ton: 'blau', titel, text: v.grund || 'Die Mail ist gerade unterwegs.' };
+    case 'verschickt':
+      return { ton: 'gruen', titel, text: `Am ${schweizerZeitText(v.verschickt_am)}.` };
+    case 'von_hand':
+      return { ton: 'akzent', titel, text: v.grund || 'Bewirb dich hier selbst auf der Seite der Firma.' };
+    case 'fehlgeschlagen':
+      return { ton: 'akzent', titel, text: v.grund || 'Die Mail ist nicht rausgegangen.' };
+    case 'unklar':
+      return { ton: 'akzent', titel, text: v.grund || 'Es ist nicht sicher, ob die Mail raus ist. Schau im Ordner «Gesendet» nach.' };
+    case 'verpasst':
+      return { ton: 'akzent', titel, text: v.grund || 'Zur geplanten Zeit ging nichts raus.' };
+  }
 }
 
 function hinweis(b: Bewerbung, jetzt: Date): Hinweis {
@@ -77,7 +107,8 @@ export function Detail({ b, jetzt, version, onSchliessen, onVerschieben }: Props
   const titelId = useId();
   const panel = useRef<HTMLElement>(null);
   const stand = useApi((signal) => jobLesen(b.id, { signal }), [b.id, version]);
-  const h = hinweis(b, jetzt);
+  const versand = offenerVersand(b);
+  const h = versand ? versandHinweis(versand) : hinweis(b, jetzt);
   const schritte = SCHRITTE[b.status] ?? [];
   const schleier = useRef<HTMLDivElement>(null);
   const vorher = useRef<HTMLElement | null>(null);
@@ -162,7 +193,11 @@ export function Detail({ b, jetzt, version, onSchliessen, onVerschieben }: Props
         <section className={`bw-box bw-box-${h.ton}`} aria-label="Nächster Schritt">
           <h3>{h.titel}</h3>
           <p>{h.text}</p>
-          {schritte[0] ? (
+          {versand ? (
+            <ButtonLink to={`/bewerbungen/${b.id}/versand`} className="bw-box-knopf">
+              Versand ansehen
+            </ButtonLink>
+          ) : schritte[0] ? (
             <Button className="bw-box-knopf" onClick={() => onVerschieben(b, schritte[0]!.ziel)}>
               {schritte[0].label}
             </Button>
@@ -172,6 +207,17 @@ export function Detail({ b, jetzt, version, onSchliessen, onVerschieben }: Props
             </Button>
           )}
         </section>
+
+        {b.versand && !versand && (
+          <section aria-labelledby={`${titelId}-versand`}>
+            <h3 id={`${titelId}-versand`}>Versand</h3>
+            <VersandAnzeige versand={b.versand} />
+            {b.versand.grund && <p>{b.versand.grund}</p>}
+            <p>
+              <Link to={`/bewerbungen/${b.id}/versand`}>Versand ansehen</Link>
+            </p>
+          </section>
+        )}
 
         <section aria-labelledby={`${titelId}-verlauf`}>
           <h3 id={`${titelId}-verlauf`}>Verlauf</h3>
@@ -200,7 +246,7 @@ export function Detail({ b, jetzt, version, onSchliessen, onVerschieben }: Props
 
         <div className="bw-detail-aktionen">
           <ButtonLink to={`/stellen/${b.id}`}>Zur Stelle</ButtonLink>
-          {schritte.slice(1).map((s) => (
+          {schritte.slice(versand ? 0 : 1).map((s) => (
             <Button key={s.ziel} onClick={() => onVerschieben(b, s.ziel)}>
               {s.label}
             </Button>
