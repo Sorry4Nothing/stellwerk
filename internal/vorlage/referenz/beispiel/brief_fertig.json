@@ -1,0 +1,16 @@
+{
+ "empfaenger": [
+  "Beispiel AG",
+  "0000 Beispielstadt"
+ ],
+ "ort_datum": "Musterdorf, 1. Januar 2030",
+ "betreff": "Bewerbung als Beispielfachfrau 80–100 %",
+ "anrede": "Guten Tag",
+ "absaetze": [
+  "Gerne möchte ich als Beispielfachfrau eure Werkstatt mit euch weiterentwickeln. An der Stelle reizt mich vor allem, dass ihr Aufträge gemeinsam plant.",
+  "Diese Erfahrung mache ich im Verein. Dort plane ich Anlässe mit vielen Beteiligten.",
+  "Gelernt habe ich bei der Muster GmbH. Heute arbeite ich meistens mit Beispiel A. Dass ich dabei euer Handwerk kennenlerne, macht die Stelle für mich noch spannender.",
+  "Ich kann am 1. Februar 2030 anfangen. Ich freue mich auf ein Gespräch mit euch."
+ ],
+ "gruss": "Freundliche Grüsse"
+}

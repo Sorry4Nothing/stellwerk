@@ -1,0 +1,25 @@
+{{define "liste"}}{{range .}}<h2>{{.Titel}}</h2>{{range .Zeilen}}<div class="k"><b>{{index . 0}}</b>{{index . 1}}</div>{{end}}{{end}}{{end -}}
+{{define "paar"}}<div class="zeile"><b>{{.Titel}}</b><div><div class="text">{{.Text}}</div>{{if .Technik}}<div class="technik">{{.Technik}}</div>{{end}}</div></div>{{end -}}
+{{define "station"}}<div class="zeile"><div class="zeit">{{.Zeit}}</div><div><b>{{.Titel}}</b>{{if .Firma}}, {{.Firma}}{{end}}<div class="text">{{.Text}}</div>{{if .Technik}}<div class="technik">{{.Technik}}</div>{{end}}</div></div>{{end -}}
+<!doctype html>
+<html lang="de-CH">
+<head><meta charset="utf-8"><title>Bewerbung {{.Person.Name}}</title><style>{{template "bewerbung.css"}}</style></head>
+<body>
+{{with .Brief}}<section class="seite s0">
+<div class="kopf"><img class="foto" src="{{$.Foto}}" alt=""><div><h1>{{$.Person.Name}}</h1><div class="rolle">{{$.Person.Beruf}}</div><div class="kontakt">{{$.Person.Strasse}}, {{$.Person.Ort}}<br>{{$.Person.Telefon}}, {{$.Person.Mail}}<br><a href="{{$.Link}}">{{$.Person.Web}}</a></div></div></div>
+<div class="brief"><div class="empfaenger">{{range .Empfaenger}}<p>{{.}}</p>{{end}}</div><p class="datum">{{.OrtDatum}}</p><h2>{{.Betreff}}</h2><p>{{.Anrede}}</p>{{range .Absaetze}}<p>{{.}}</p>{{end}}<p class="gruss">{{.Gruss}}</p><p class="name">{{$.Person.Name}}</p></div>
+</section>{{end}}
+{{with .Lebenslauf}}<section class="seite s1">
+<div class="rand"><img class="foto" src="{{$.Foto}}" alt=""><h2>Kontakt</h2><div class="k">{{$.Person.Strasse}}<br>{{$.Person.Ort}}<br>{{$.Person.Telefon}}<br>{{$.Person.Mail}}<br><a href="{{$.Link}}">{{$.Person.Web}}</a></div><div class="k">Geboren am {{$.Person.Geboren}}</div>{{template "liste" .Rand1}}</div>
+<div class="haupt"><h1>{{$.Person.Name}}</h1><div class="rolle">{{$.Person.Beruf}}</div><div class="schwerpunkt">Lebenslauf, {{$.Person.Schwerpunkt}}</div>
+<h2>Projekte</h2>{{range .Projekte}}{{template "paar" .}}{{end}}
+<h2>Berufserfahrung</h2>{{range .Beruf}}{{template "station" .}}{{end}}
+<h2>Ausbildung</h2><div class="abschluss">{{.Abschluss}}</div>{{range .Ausbildung}}{{template "station" .}}{{end}}</div>
+</section>
+<section class="seite s2">
+<div class="rand"><div class="name">{{$.Person.Name}}</div><div class="k">Lebenslauf, Seite 2</div>{{template "liste" .Rand2}}</div>
+<div class="haupt"><h2 class="erst">Mein Homelab</h2><div class="einleitung">{{.HomelabText}}</div>{{range .Homelab}}{{template "paar" .}}{{end}}
+<h2>Weitere Projekte</h2>{{range .WeitereProjekte}}{{template "paar" .}}{{end}}</div>
+<div class="band"><h2>Freizeit und Ehrenamt</h2>{{range .Freizeit}}{{template "station" .}}{{end}}</div>
+</section>{{end}}
+</body></html>
