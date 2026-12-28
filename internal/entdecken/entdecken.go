@@ -236,7 +236,7 @@ func runden(v float64) float64 { return float64(int(v*100+0.5)) / 100 }
 // Ergebnis ist eines der store.Pruef*-Ergebnisse; seite ist die Karriereseite bei «gefunden».
 func (d *Dienst) pruefen(ctx context.Context, k store.Kandidat) (ergebnis, seite string) {
 	log := d.Log.With("firma", k.Name)
-	start, err := d.Client.Holen(ctx, k.Website)
+	start, err := firmen.Abrufen(ctx, d.Client, k.Website)
 	if r, ok := alsErgebnis(err); ok {
 		return r, ""
 	}

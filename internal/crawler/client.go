@@ -14,6 +14,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/Sorry4Nothing/stellwerk/internal/model"
 )
 
 // UserAgent sagt ehrlich, wer anklopft.
@@ -93,6 +95,9 @@ func newClient(erlaubePrivat bool) *Client {
 			if len(via) >= 5 {
 				return errors.New("zu viele Weiterleitungen")
 			}
+			if model.PortalHostGesperrt(req.URL.Hostname()) {
+				return errPortal
+			}
 			if req.URL.Host != via[0].URL.Host {
 				return errors.New("Weiterleitung auf einen anderen Host")
 			}
@@ -101,6 +106,9 @@ func newClient(erlaubePrivat bool) *Client {
 	}
 	return c
 }
+
+// errPortal: Portale, die automatisches Lesen verbieten (docs/entscheide/004), ruft der Client nie ab.
+var errPortal = fmt.Errorf("%w: dieses Portal verbietet automatisches Lesen", ErrNichtErlaubt)
 
 var captchaTitel = regexp.MustCompile(`(?is)<title[^>]*>[^<]*(captcha|just a moment|attention required|access denied|are you a human|robot check)[^<]*</title>`)
 
@@ -111,6 +119,9 @@ func (c *Client) Holen(ctx context.Context, adresse string) (*Antwort, error) {
 	u, err := url.Parse(adresse)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return nil, fmt.Errorf("ungültige Adresse %q", adresse)
+	}
+	if model.PortalHostGesperrt(u.Hostname()) {
+		return nil, errPortal
 	}
 
 	regeln, err := c.robotsFuer(ctx, u)

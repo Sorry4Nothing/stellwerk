@@ -198,6 +198,7 @@ func TestFelderEinzelnesJobPosting(t *testing.T) {
 		Text:          "Du entwickelst Software für Kunden & Partner.\nGo\nSQL\nWir bieten 80 – 100 % Pensum.\nStart nach Vereinbarung.",
 		Kontakt:       "jobs@muster-software.example",
 		Bewerbungsweg: "direkt über die Webseite",
+		Weg:           model.Bewerbungsweg{Art: model.WegMail, Adresse: "jobs@muster-software.example", Fundstelle: basis + "/job", AusInserat: true},
 		URL:           basis + "/jobs/applikationsentwickler",
 		QuelleID:      3,
 	}
