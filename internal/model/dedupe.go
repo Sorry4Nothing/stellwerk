@@ -70,33 +70,49 @@ var (
 	firmaKuerzel = regexp.MustCompile(`^\p{Lu}{2,6}$`)
 )
 
-// firmaTeile zerlegt den Firmennamen in seine Wörter (ohne Rechtsform) und die abgetrennten Kürzel.
-//   - Ein Kürzel ist ein eigener Teil nach dem Namen aus 2 bis 6 Grossbuchstaben: «Stadt X, Amt Y (ABC)».
-//     Ist der ganze Name gross geschrieben, ist keines erkennbar.
-//   - Ein bekannter Ort oder Kanton als eigener Teil nach einer Rechtsform fällt weg: «Muster AG (Bern)».
+// firmenname ist ein zerlegter Firmenname (siehe firmaTeile).
+type firmenname struct {
+	woerter  []string // ohne Rechtsform, Kürzel und Standort
+	zweiter  int      // Index des ersten Worts nach dem ersten Trennzeichen, 0 = der Name hat nur einen Teil
+	kuerzel  []string
+	standort []string // der weggelassene Ort oder Kanton
+}
+
+// firmaTeile zerlegt den Firmennamen.
+//   - Ein Kürzel ist ein eigener Teil am Ende aus 2 bis 6 Grossbuchstaben: «Stadt X, Amt Y (ABC)». Folgt noch
+//     ein Name, gehört es dazu: «Muster (IT) Services». Ist alles gross geschrieben, ist keines erkennbar.
+//   - Ein bekannter Ort oder Kanton nach einer Rechtsform ist der Standort: «Muster AG (Bern)».
 //   - Alles andere gehört zum Namen: «Stadt X – Amt Y» und «Stadt X (Amt Z)» sind zwei Arbeitgeber.
-func firmaTeile(firma string) (woerter, kuerzel []string) {
+func firmaTeile(firma string) (f firmenname) {
 	gemischt := firma != strings.ToUpper(firma)
 	rechtsform := false
 	for _, teil := range firmaTrenner.Split(firma, -1) {
 		n := normal(teil)
-		if len(woerter) > 0 && gemischt && !firmaZusaetze[n] && !(rechtsform && kantone[n]) &&
+		if len(f.woerter) > 0 && gemischt && !firmaZusaetze[n] && !(rechtsform && kantone[n]) &&
 			firmaKuerzel.MatchString(strings.TrimSpace(teil)) {
-			kuerzel = append(kuerzel, n)
+			f.kuerzel = append(f.kuerzel, n)
 			continue
 		}
 		t := strings.Fields(n)
+		erstes := true
 		for i, w := range t {
-			if rechtsform && (i == 0 || rechtsformen[t[i-1]]) && istFirmenort(t[i:]) {
+			if rechtsform && len(f.woerter) > 0 && (i == 0 || rechtsformen[t[i-1]]) && istFirmenort(t[i:]) {
+				f.standort = append(f.standort, t[i:]...)
 				break
 			}
 			rechtsform = rechtsform || rechtsformen[w]
-			if !firmaZusaetze[w] {
-				woerter = append(woerter, zuerich(w))
+			if firmaZusaetze[w] {
+				continue
 			}
+			if erstes && f.zweiter == 0 {
+				f.zweiter = len(f.woerter)
+			}
+			erstes = false
+			f.woerter = append(append(f.woerter, f.kuerzel...), zuerich(w))
+			f.kuerzel = nil
 		}
 	}
-	return woerter, kuerzel
+	return f
 }
 
 func istFirmenort(w []string) bool {
@@ -109,10 +125,26 @@ func istFirmenort(w []string) bool {
 
 // FirmaKey ist der Hilfsschlüssel für «gleiche Firma»: ohne Rechtsform («AG», «GmbH», «SA», «Sàrl»,
 // «Ltd», «Inc», «Holding», «Group», «Schweiz», «Switzerland», «(CH)») und ohne Ortszusatz am Ende
-// (der Ort der Stelle), ohne Kürzel und Standort als Zusatz (siehe firmaTeile). Die Kürzel vergleicht
-// Merkmale.GleicheFirma. Leer, wenn nichts übrig bleibt: dann gibt es keine unscharfe Zusammenlegung.
+// (der Ort der Stelle), ohne Kürzel und Standort als Zusatz (siehe firmaTeile). Er allein genügt nicht:
+// Merkmale.GleicheFirma vergleicht auch Kürzel, Standort und FirmaKeyVoll.
+// Leer, wenn nichts übrig bleibt: dann gibt es keine unscharfe Zusammenlegung.
 func FirmaKey(firma, ort string) string {
-	w, _ := firmaTeile(firma)
+	return ohneOrt(firmaTeile(firma).woerter, ort)
+}
+
+// FirmaKeyVoll ist wie FirmaKey, aber mit Kürzel und Standort. Er beginnt mit demselben Wort wie FirmaKey.
+func FirmaKeyVoll(firma, ort string) string {
+	var w []string
+	for _, t := range strings.Fields(normal(firma)) {
+		if !firmaZusaetze[t] {
+			w = append(w, zuerich(t))
+		}
+	}
+	return ohneOrt(w, ort)
+}
+
+// ohneOrt fügt die Wörter zusammen und lässt den Ort der Stelle am Ende weg.
+func ohneOrt(w []string, ort string) string {
 	stadt, _ := ortTeile(ort)
 	if o := strings.Fields(stadt); len(o) > 0 && len(w) > len(o) && strings.Join(w[len(w)-len(o):], " ") == stadt {
 		w = w[:len(w)-len(o)]
@@ -227,19 +259,24 @@ func AdresseKey(roh string) string {
 
 // Merkmale sind die bereinigten Teile einer Stelle, mit denen man Stellen vergleicht.
 type Merkmale struct {
-	Firma   string          // FirmaKey
-	Kuerzel string          // Kürzel als Zusatz zur Firma («ABC»), "" = keines
-	Stadt   string          // Ort ohne Postleitzahl und Kanton
-	Kanton  string          // "" = unbekannt
-	Woerter map[string]bool // Titel ohne Geschlecht, Pensum und Füllwörter
-	Folge   []string        // dieselben Wörter in der Reihenfolge des Titels (mit Wiederholungen)
+	Firma      string          // FirmaKey
+	FirmaVoll  string          // FirmaKeyVoll
+	Kuerzel    string          // Kürzel als Zusatz zur Firma («abc»), "" = keines
+	Standort   string          // Ort als Zusatz zur Firma («Muster AG (Bern)»), "" = keiner
+	mehrteilig bool            // der Name ohne Zusätze hat mehrere Teile («Stadt X, Amt Y»)
+	Stadt      string          // Ort ohne Postleitzahl und Kanton
+	Kanton     string          // "" = unbekannt
+	Woerter    map[string]bool // Titel ohne Geschlecht, Pensum und Füllwörter
+	Folge      []string        // dieselben Wörter in der Reihenfolge des Titels (mit Wiederholungen)
 }
 
 // NeueMerkmale bereinigt Firma, Titel und Ort.
 func NeueMerkmale(firma, titel, ort string) Merkmale {
 	stadt, kanton := ortTeile(ort)
-	_, kuerzel := firmaTeile(firma)
-	m := Merkmale{Firma: FirmaKey(firma, ort), Kuerzel: strings.Join(kuerzel, " "), Stadt: stadt, Kanton: kanton, Woerter: map[string]bool{}}
+	f := firmaTeile(firma)
+	m := Merkmale{Firma: ohneOrt(f.woerter, ort), FirmaVoll: FirmaKeyVoll(firma, ort), Kuerzel: strings.Join(f.kuerzel, " "),
+		Standort: strings.Join(f.standort, " "), Stadt: stadt, Kanton: kanton, Woerter: map[string]bool{}}
+	m.mehrteilig = f.zweiter > 0 && len(strings.Fields(m.Firma)) > f.zweiter
 	for _, t := range strings.Fields(normal(titel)) {
 		if !titelFuellwoerter[t] {
 			m.Woerter[t] = true
@@ -303,10 +340,44 @@ func (a Merkmale) GleicheStufe(b Merkmale) bool {
 	return true
 }
 
-// GleicheFirma: gleicher FirmaKey (nie leer) und kein widersprechendes Kürzel. «Stadt X (ABC)» und
-// «Stadt X (DEF)» sind zwei Ämter; nennt nur eine Seite ein Kürzel, ist das kein Widerspruch.
+// GleicheFirma gilt beim Speichern: der volle Name ist gleich, oder der Name ohne Zusätze ist gleich und
+//   - die Kürzel sind gleich, oder eines fehlt und der Name hat mehrere Teile («Stadt X, Amt Y (ABC)»).
+//     «Stadt X» und «Stadt X (ABC)» bleiben getrennt: ABC kann eines von vielen Ämtern sein.
+//   - nennt ein Name einen Standort, haben beide Stellen denselben Ort. Fehlt der Ort, gilt der Standort.
 func (a Merkmale) GleicheFirma(b Merkmale) bool {
-	return a.Firma != "" && a.Firma == b.Firma && (a.Kuerzel == "" || b.Kuerzel == "" || a.Kuerzel == b.Kuerzel)
+	if a.Firma == "" || b.Firma == "" {
+		return false
+	}
+	if a.FirmaVoll == b.FirmaVoll {
+		return true
+	}
+	if a.Firma != b.Firma || a.Kuerzel != b.Kuerzel && (a.Kuerzel != "" && b.Kuerzel != "" || !a.mehrteilig && !b.mehrteilig) {
+		return false
+	}
+	x, y := a.mitStandort(), b.mitStandort()
+	return a.Standort == "" && b.Standort == "" || x.Stadt != "" && y.Stadt != "" && ortGleich(x, y)
+}
+
+// WohlGleicheFirma ist die lockere Fassung für die Paare, über die der Mensch entscheidet: gleicher Name ohne
+// Zusätze, und weder Kürzel noch Standort widersprechen sich. Eine fehlende Angabe ist kein Widerspruch.
+func (a Merkmale) WohlGleicheFirma(b Merkmale) bool {
+	return a.GleicheFirma(b) || a.Firma != "" && a.Firma == b.Firma &&
+		(a.Kuerzel == "" || b.Kuerzel == "" || a.Kuerzel == b.Kuerzel) &&
+		(a.Standort == "" && b.Standort == "" || ortGleich(a.mitStandort(), b.mitStandort()))
+}
+
+// MitFirmaVon liefert a mit den Firmenangaben von b.
+func (a Merkmale) MitFirmaVon(b Merkmale) Merkmale {
+	a.Firma, a.FirmaVoll, a.Kuerzel, a.Standort, a.mehrteilig = b.Firma, b.FirmaVoll, b.Kuerzel, b.Standort, b.mehrteilig
+	return a
+}
+
+// mitStandort: ohne Ort der Stelle gilt der Standort aus dem Firmennamen als Ort.
+func (a Merkmale) mitStandort() Merkmale {
+	if a.Stadt == "" {
+		a.Stadt, a.Kanton = ortTeile(a.Standort)
+	}
+	return a
 }
 
 // GleicheStelle: gleiche Firma (nach Bereinigung, nie leer), ähnlicher Titel
@@ -330,7 +401,7 @@ func (a Merkmale) GleicheStelleBeiAdresse(b Merkmale, key string) bool {
 	if !IstInseratKey(key) {
 		return a.GleicheStelleAnGleicherAdresse(b)
 	}
-	if a.Firma == "" || b.Firma == "" || a.Firma == b.Firma {
+	if a.Firma == "" || b.Firma == "" || a.Firma == b.Firma || a.FirmaVoll == b.FirmaVoll {
 		return true
 	}
 	for w := range a.Woerter {

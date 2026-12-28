@@ -64,7 +64,7 @@ type abfrager interface {
 }
 
 func anfangJobsLaden(ctx context.Context, q abfrager) ([]*anfangJob, error) {
-	rows, err := q.QueryContext(ctx, `SELECT id, firma, titel, ort, status, match, pensum_min, pensum_max FROM job ORDER BY id`)
+	rows, err := q.QueryContext(ctx, `SELECT id, firma, titel, ort, status, match, pensum_min, pensum_max, firma_kuerzel FROM job ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -74,8 +74,9 @@ func anfangJobsLaden(ctx context.Context, q abfrager) ([]*anfangJob, error) {
 		j := &anfangJob{}
 		var match sql.NullInt64
 		var pmin, pmax int
+		var kuerzel string
 		z := &j.zeile
-		if err := rows.Scan(&z.ID, &z.Firma, &z.Titel, &z.Ort, &z.Status, &match, &pmin, &pmax); err != nil {
+		if err := rows.Scan(&z.ID, &z.Firma, &z.Titel, &z.Ort, &z.Status, &match, &pmin, &pmax, &kuerzel); err != nil {
 			return nil, err
 		}
 		if match.Valid {
@@ -84,6 +85,9 @@ func anfangJobsLaden(ctx context.Context, q abfrager) ([]*anfangJob, error) {
 		}
 		j.id, j.rang, j.match = z.ID, rangStatus[z.Status], match.Valid
 		j.stelle = model.NeueTitelanfangStelle(z.Firma, z.Titel, z.Ort, pmin, pmax)
+		if j.stelle.M.Kuerzel == "" {
+			j.stelle.M.Kuerzel = kuerzel
+		}
 		j.m = j.stelle.M
 		jobs = append(jobs, j)
 	}
@@ -114,9 +118,16 @@ func anfangJobsLaden(ctx context.Context, q abfrager) ([]*anfangJob, error) {
 	return jobs, urls.Err()
 }
 
-// paarPruefen wendet dieselben Regeln an wie das Speichern neuer Funde (store.bekannteStelle), nil = kein
-// Paar. Dieselbe Inserat-Nummer gilt immer; sonst trennt ein Widerspruch der Titelanfang-Regel.
+// paarPruefen wendet die Regeln vom Speichern neuer Funde an (store.bekannteStelle), nil = kein Paar. Nur bei
+// der Firma ist es lockerer (WohlGleicheFirma), denn hier entscheidet der Mensch: «Stadt X» und
+// «Stadt X (ABC)» sind ein Paar, beim Speichern aber zwei Stellen. Dieselbe Inserat-Nummer gilt immer; sonst trennt ein Widerspruch der Titelanfang-Regel.
 func paarPruefen(a, b *anfangJob) *TitelanfangPaar {
+	if a.m.WohlGleicheFirma(b.m) {
+		kopie := *b
+		kopie.m = b.m.MitFirmaVon(a.m)
+		kopie.stelle.M = kopie.m
+		b = &kopie
+	}
 	inserat, adresse := false, false
 	for _, k := range a.urlKey {
 		if slices.Contains(b.urlKey, k) && a.m.GleicheStelleBeiAdresse(b.m, k) {
@@ -148,6 +159,9 @@ func titelanfangPaare(jobs []*anfangJob) (zusammen, getrennt []TitelanfangPaar, 
 	for _, j := range jobs {
 		if j.m.Firma != "" {
 			gruppen["firma "+j.m.Firma] = append(gruppen["firma "+j.m.Firma], j)
+			if j.m.FirmaVoll != j.m.Firma {
+				gruppen["firma "+j.m.FirmaVoll] = append(gruppen["firma "+j.m.FirmaVoll], j)
+			}
 		}
 		for _, k := range j.urlKey {
 			gruppen["adresse "+k] = append(gruppen["adresse "+k], j)

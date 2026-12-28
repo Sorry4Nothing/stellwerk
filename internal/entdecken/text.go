@@ -60,6 +60,7 @@ type TextErgaenzer struct {
 // quelleID ist 0, wenn es keine Quelle dazu gibt.
 type firmenseite struct {
 	name, host, ort, website, karriere string
+	m                                  model.Merkmale // Firma und Ort
 	quelleID                           int64
 	gesperrt                           bool // nicht abrufen
 }
@@ -122,14 +123,8 @@ func (t *TextErgaenzer) Ergaenzen(ctx context.Context) {
 			t.vermerken(ctx, j.ID) // aussortiert: die eigene Seite genügt, gesucht wird nicht
 			continue
 		}
-		// «Stadt X (ABC)» und «Stadt X (DEF)» haben denselben Schlüssel, sind aber zwei Arbeitgeber.
-		var kandidaten []*firmenseite
 		gesucht := model.NeueMerkmale(j.Firma, "", j.Ort)
-		for _, s := range bekannt[gesucht.Firma] {
-			if gesucht.GleicheFirma(model.NeueMerkmale(s.name, "", s.ort)) {
-				kandidaten = append(kandidaten, s)
-			}
-		}
+		kandidaten := auswahl(bekannt, func(s *firmenseite) bool { return gesucht.GleicheFirma(s.m) })
 		// Firma unbekannt oder gesperrt: nichts abrufen, nichts raten. Das zählt nicht zur Obergrenze.
 		// shortcut: kommt die Firma erst danach in die Firmenliste, wartet die Stelle bis zu einer Woche;
 		// den Versuch in FirmenErsetzen zurücksetzen, falls das stört.
@@ -344,18 +339,19 @@ func (t *TextErgaenzer) allgemein(ctx context.Context, h firmen.Holer, s *firmen
 	return model.Bewerbungsweg{}
 }
 
+func auswahl(l []*firmenseite, passt func(*firmenseite) bool) (aus []*firmenseite) {
+	for _, s := range l {
+		if passt(s) {
+			aus = append(aus, s)
+		}
+	}
+	return aus
+}
+
 // eineFirma: tragen mehrere Firmen denselben Namen, gilt für einen allgemeinen Vorschlag nur die eine am Ort
 // der Stelle. nil: nicht eindeutig. Einträge mit Webseite gehen vor, eine blosse Quelle nennt oft nur das
 // Bewerbungssystem.
 func eineFirma(kandidaten []*firmenseite, ort string) *firmenseite {
-	auswahl := func(l []*firmenseite, passt func(*firmenseite) bool) (aus []*firmenseite) {
-		for _, s := range l {
-			if passt(s) {
-				aus = append(aus, s)
-			}
-		}
-		return aus
-	}
 	if mit := auswahl(kandidaten, func(s *firmenseite) bool { return s.website != "" }); len(mit) > 0 {
 		kandidaten = mit
 	}
@@ -406,14 +402,13 @@ func (t *TextErgaenzer) lesen(ctx context.Context, h firmen.Holer, j model.Job, 
 	return erste, nil
 }
 
-// firmenseiten ordnet die bekannten Firmen ihrem Namen zu (nach model.FirmaKey): die Firmen der Prüfung und
-// die Firmen-Quellen. Ist eine Quelle angehalten oder abgeschaltet, wird bei dieser Firma nichts abgerufen.
-func (t *TextErgaenzer) firmenseiten(ctx context.Context, quellen []model.Quelle) (map[string][]*firmenseite, error) {
+// firmenseiten liefert die bekannten Firmen: die Firmen der Prüfung und die Firmen-Quellen. Ist eine Quelle angehalten oder abgeschaltet, wird bei dieser Firma nichts abgerufen.
+func (t *TextErgaenzer) firmenseiten(ctx context.Context, quellen []model.Quelle) ([]*firmenseite, error) {
 	liste, err := t.Speicher.FirmenBekannt(ctx)
 	if err != nil {
 		return nil, err
 	}
-	aus := map[string][]*firmenseite{}
+	var aus []*firmenseite
 	nachAdresse := map[string]model.Quelle{}
 	zu := map[string]bool{} // Name oder Host einer angehaltenen oder abgeschalteten Quelle
 	for _, q := range quellen {
@@ -422,28 +417,31 @@ func (t *TextErgaenzer) firmenseiten(ctx context.Context, quellen []model.Quelle
 		}
 		nachAdresse[q.Adresse] = q
 		if !q.Aktiv || q.Zustand == model.ZustandAngehalten {
+			// Beide Schlüssel: lieber eine Seite zu viel auslassen als eine angehaltene abrufen.
 			zu["name "+model.FirmaKey(q.Name, "")] = true
+			zu["name "+model.FirmaKeyVoll(q.Name, "")] = true
 			zu["host "+hostSchluessel(q.Adresse)] = true
 		}
 	}
 	vergeben := map[string]bool{}
 	for _, f := range liste {
-		key := model.FirmaKey(f.Name, f.Ort)
-		if key == "" {
+		m := model.NeueMerkmale(f.Name, "", f.Ort)
+		if m.Firma == "" {
 			continue
 		}
 		q := nachAdresse[f.Karriereseite]
-		s := &firmenseite{name: f.Name, host: f.Host, ort: f.Ort, website: f.Website, karriere: f.Karriereseite, quelleID: q.ID,
-			gesperrt: f.Gesperrt || zu["name "+key] || zu["host "+f.Host] || zu["host "+hostSchluessel(f.Karriereseite)]}
-		vergeben[key+"|"+f.Karriereseite] = true
-		aus[key] = append(aus[key], s)
+		s := &firmenseite{name: f.Name, m: m, host: f.Host, ort: f.Ort, website: f.Website, karriere: f.Karriereseite, quelleID: q.ID,
+			gesperrt: f.Gesperrt || zu["name "+m.Firma] || zu["name "+m.FirmaVoll] || zu["host "+f.Host] || zu["host "+hostSchluessel(f.Karriereseite)]}
+		vergeben[m.Firma+"|"+f.Karriereseite], vergeben[m.FirmaVoll+"|"+f.Karriereseite] = true, true
+		aus = append(aus, s)
 	}
 	for _, q := range quellen {
-		key := model.FirmaKey(q.Name, "")
-		if q.Art != model.ArtFirma || key == "" || q.Adresse == "" || zu["name "+key] || zu["host "+hostSchluessel(q.Adresse)] || vergeben[key+"|"+q.Adresse] {
+		m := model.NeueMerkmale(q.Name, "", "")
+		if q.Art != model.ArtFirma || m.Firma == "" || q.Adresse == "" || zu["name "+m.Firma] || zu["name "+m.FirmaVoll] ||
+			zu["host "+hostSchluessel(q.Adresse)] || vergeben[m.Firma+"|"+q.Adresse] || vergeben[m.FirmaVoll+"|"+q.Adresse] {
 			continue
 		}
-		aus[key] = append(aus[key], &firmenseite{name: q.Name, host: hostSchluessel(q.Adresse), karriere: q.Adresse, quelleID: q.ID})
+		aus = append(aus, &firmenseite{name: q.Name, m: m, host: hostSchluessel(q.Adresse), karriere: q.Adresse, quelleID: q.ID})
 	}
 	return aus, nil
 }

@@ -208,7 +208,12 @@ func TestFirmaMitZusatz(t *testing.T) {
 		{"Muster AG (Zurich)", "Muster AG", true},
 		{"Muster AG, 3000 Bern", "Muster AG Bern", true},
 		{"Muster AG (BE)", "Muster (Schweiz) AG", true},
-		{"Muster AG (IT)", "Muster AG", true},
+		{"Muster AG (Abteilung Bau)", "Muster AG, Abteilung Bau (IT)", true},
+		{"Spital Muster (KSM)", "Spital Muster KSM", true},
+		{"Muster AG (ABC)", "MUSTER AG (ABC)", true},
+		{"Muster AG (ABC)", "muster ag (abc)", true},
+		{"Muster (IT) Services AG", "Muster IT Services AG", true},
+		{"Muster AG, Zürich", "Muster Zürich", true},
 		{"MUSTER (BAU)", "Muster Bau", true},
 		{"Meier-Muster AG", "Meier Muster", true},
 		// Gegenbeispiele: anderes Amt, anderer Bereich, anderes Kürzel, anderer Name.
@@ -216,6 +221,10 @@ func TestFirmaMitZusatz(t *testing.T) {
 		{"Stadt Musterwil (Amt Beispiel)", "Stadt Musterwil (Amt Probe)", false},
 		{"Stadt Musterwil – Amt Beispiel", "Stadt Musterwil", false},
 		{"Stadt Musterwil (ABC)", "Stadt Musterwil (DEF)", false},
+		{"Stadt Musterwil – Amt Beispiel (ABC)", "Stadt Musterwil, Amt Beispiel (DEF)", false},
+		{"Stadt Musterwil", "Stadt Musterwil (ABC)", false},
+		{"Muster AG (IT)", "Muster AG", false},
+		{"Muster (IT) Services AG", "Muster Services AG", false},
 		{"Klinik Muster AG (Chirurgie)", "Klinik Muster AG (Radiologie)", false},
 		{"Amt Beispiel, Stadt Zürich", "Amt Beispiel, Stadt Bern", false},
 		{"Muster AG, Stadt Bern", "Muster AG", false},
@@ -228,6 +237,32 @@ func TestFirmaMitZusatz(t *testing.T) {
 		a, b := NeueMerkmale(f.a, "Koch", "Musterhausen"), NeueMerkmale(f.b, "Koch", "Musterhausen")
 		if a.GleicheFirma(b) != f.gleich || b.GleicheFirma(a) != f.gleich {
 			t.Errorf("%q und %q: erwartet %v (%q %q / %q %q)", f.a, f.b, f.gleich, a.Firma, a.Kuerzel, b.Firma, b.Kuerzel)
+		}
+	}
+}
+
+// Der Standort im Firmennamen gilt als Ort, wenn die Stelle keinen nennt.
+func TestStandortImFirmennamen(t *testing.T) {
+	for _, f := range []struct {
+		firmaA, ortA, firmaB, ortB string
+		gleich, wohl               bool // GleicheStelle, WohlGleicheFirma
+	}{
+		{"Muster AG (Zürich)", "", "Muster AG (Bern)", "", false, false},
+		{"Muster AG (Zürich)", "", "Muster AG", "Bern", false, false},
+		{"Muster AG (Zürich)", "Zürich", "Muster AG (Bern)", "", false, false},
+		{"Muster AG (Wil SG)", "", "Muster AG (Wil ZH)", "", false, false},
+		{"Muster AG (Zürich)", "", "Muster AG", "", false, true},
+		{"Muster AG (Zürich)", "", "Muster AG", "8000 Zürich", true, true},
+		{"Muster AG (Zürich)", "Winterthur", "Muster AG (Bern)", "Winterthur", true, true},
+		// Bisher gleich, bleibt gleich.
+		{"Muster AG (Zürich)", "", "Muster AG (Zürich)", "Bern", true, true},
+		{"Muster AG, Zürich", "", "Muster Zürich", "", true, true},
+		{"Muster AG, Zürich", "Bern", "Muster Zürich", "", true, true},
+		{"Spital Muster (KSM)", "", "Spital Muster KSM", "", true, true},
+	} {
+		a, b := NeueMerkmale(f.firmaA, "Koch", f.ortA), NeueMerkmale(f.firmaB, "Koch", f.ortB)
+		if a.GleicheStelle(b) != f.gleich || b.GleicheStelle(a) != f.gleich || a.WohlGleicheFirma(b) != f.wohl || b.WohlGleicheFirma(a) != f.wohl {
+			t.Errorf("%+v: gleich %v, wohl %v", f, a.GleicheStelle(b), a.WohlGleicheFirma(b))
 		}
 	}
 }

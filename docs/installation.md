@@ -333,11 +333,16 @@ Heimdall und RackPeek: den Dienst dort von Hand eintragen, mit der Adresse `http
 
 ## Doppelte Stellen prüfen
 
-Stellwerk fasst gleiche Stellen beim Speichern selbst zusammen. Für Stellen, die schon in der Datenbank stehen, gelten die folgenden Regeln nie von selbst, sondern nur auf Befehl.
+Stellwerk fasst gleiche Stellen beim Speichern selbst zusammen. Für Stellen, die schon in der Datenbank stehen, gelten die folgenden Regeln nur auf Befehl. Eine Ausnahme ist das Update einer sehr alten Datenbank, die das einmalige Zusammenfassen aus «Aktualisieren und anhalten» noch nicht hinter sich hat: es löscht doppelte Stellen von selbst. Es vergleicht den vollen Firmennamen (Kürzel und Standort trennen) und verlangt einen ähnlichen Titel, dazu denselben oder einen leeren Ort oder dieselbe Adresse; bei jobs.ch zählt als Adresse die Inserat-Nummer.
 
 **Gleiche Inserat-Nummer bei jobs.ch.** Haben zwei Fundorte bei jobs.ch (oder einer Unterdomäne) dieselbe Nummer im Pfad (`/detail/<Nummer>`), ist es dieselbe Stelle, auch wenn Titel oder Ort abweichen. Nur wenn weder die Firma noch ein einziges Wort im Titel übereinstimmt, bleiben sie getrennt. Stellwerk vergleicht nur gespeicherte Adressen, jobs.ch ruft es nie ab.
 
-**Firmenname mit Zusatz.** Das Trennzeichen (Klammer, Komma, Gedankenstrich, «|», «/») spielt keine Rolle. Ein Kürzel aus 2 bis 6 Grossbuchstaben als eigener Teil zählt nicht zum Namen: «Stadt X – Amt Y» und «Stadt X, Amt Y (ABC)» sind gleich. Nennen beide ein Kürzel und sind sie verschieden, sind es zwei Arbeitgeber. Nach einer Rechtsform fällt ein bekannter grösserer Ort oder ein Kanton weg: «Muster AG (Zürich)» und «Muster AG (Bern)» sind gleich, wenn auch Titel und Ort der Stelle passen. Jeder andere Zusatz gehört zum Namen: «Stadt X – Amt Y» und «Stadt X – Amt Z» bleiben verschieden.
+**Firmenname mit Zusatz.** Das Trennzeichen (Klammer, Komma, Gedankenstrich, «|», «/») spielt keine Rolle.
+
+- **Kürzel:** 2 bis 6 Grossbuchstaben als eigener Teil am Ende. Fehlt es auf einer Seite, ist es dieselbe Firma, wenn der Name davor mehrere Teile hat: «Stadt X – Amt Y» und «Stadt X, Amt Y (ABC)». Verschiedene Kürzel sind verschiedene Arbeitgeber; nimmt eine Stelle ohne Kürzel einen Fund mit (ABC) auf, merkt sie sich das und nimmt (DEF) nicht mehr auf. «Stadt X» und «Stadt X (ABC)» trennt das Speichern, denn ABC kann eines von mehreren Ämtern sein; `dubletten-paare` zeigt sie.
+- **Standort:** ein bekannter grösserer Ort oder ein Kanton nach einer Rechtsform. «Muster AG (Zürich)» und «Muster AG (Bern)» sind gleich, wenn beide Stellen denselben Ort haben. Nennt eine Stelle keinen Ort, gilt der Standort aus dem Firmennamen als ihr Ort. Fehlt auf einer Seite beides, trennt das Speichern, und `dubletten-paare` zeigt das Paar.
+- **Alles andere** gehört zum Namen: «Stadt X – Amt Y» und «Stadt X – Amt Z» bleiben verschieden.
+- Unterscheiden sich zwei Namen nur in Trennzeichen, Rechtsform oder Gross- und Kleinschreibung, sind sie immer gleich: «Spital X (ABC)» und «Spital X ABC».
 
 **Ein Titel ist der Anfang des anderen.** Bei **gleicher Firma und gleichem (oder leerem) Ort ist der Titel der einen Stelle der Anfang des Titels der anderen**, zum Beispiel «Junior Software Engineer» und «Junior Software Engineer 80-100% - Schwerpunkt …». Gemeint ist der Anfang der Wortfolge nach Entfernen von Pensum, «(m/w/d)» und Füllwörtern; der kürzere Titel hat mindestens zwei Wörter. Es gibt keine Zusammenfassung bei einem Widerspruch: ein Stufenwort (Senior, Junior, Lead, Leiter …) oder eine Zahl steht nur im längeren Titel nach dem Anfang, oder beide Stellen haben ein Pensum und die Bereiche überschneiden sich nicht (60 % gegen 100 %; «80-100 %» und «100 %» überschneiden sich). Ein Pensum im Titel zählt, wenn die Stelle selbst keines hat; fehlt es bei einer Seite, ist das kein Widerspruch. Zwei schon beworbene Stellen bleiben immer getrennt.
 
@@ -347,7 +352,7 @@ Für bestehende Stellen gibt es zwei Befehle. Zuerst ansehen, was zusammengefass
 docker compose exec stellwerk /app/stellwerk dubletten-paare
 ```
 
-Die Liste enthält Paare nach diesen Regeln und Paare mit gleicher Firma, gleichem Ort und ähnlichem Titel. Pro Zeile steht `ID kurz, ID lang | Firma | Ort | Titel kurz | Titel lang | Status kurz/lang | Match kurz/lang`; sind Firma oder Ort verschieden, stehen beide mit « / ». In einer zweiten Liste stehen ähnliche Paare, die getrennt bleiben, mit Grund (Stufe, Pensum, beide beworben). Die Ausgabe enthält Inhalte aus deinen Stellen und geht nur ins Terminal, nicht ins Log. Dann genau die Paare zusammenführen, die du willst (die Reihenfolge der IDs im Paar ist egal, jede Stelle darf nur in einem Paar vorkommen):
+Die Liste enthält Paare nach diesen Regeln, auch solche, die das Speichern beim Firmennamen vorsichtshalber trennt, und Paare mit gleicher Firma, gleichem Ort und ähnlichem Titel. Pro Zeile steht `ID kurz, ID lang | Firma | Ort | Titel kurz | Titel lang | Status kurz/lang | Match kurz/lang`; sind Firma oder Ort verschieden, stehen beide mit « / ». In einer zweiten Liste stehen ähnliche Paare, die getrennt bleiben, mit Grund (Stufe, Pensum, beide beworben). Die Ausgabe enthält Inhalte aus deinen Stellen und geht nur ins Terminal, nicht ins Log. Dann genau die Paare zusammenführen, die du willst (die Reihenfolge der IDs im Paar ist egal, jede Stelle darf nur in einem Paar vorkommen):
 
 ```bash
 docker compose exec stellwerk /app/stellwerk dubletten-zusammenfuehren -paare 3:95,7:12

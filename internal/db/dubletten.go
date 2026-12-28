@@ -360,11 +360,13 @@ func dedupeKeysNeu(ctx context.Context, tx *sql.Tx) error {
 	return nil
 }
 
-// dublettenPaare liefert (Gewinner, Verlierer) als Stellen-IDs.
+// dublettenPaare liefert (Gewinner, Verlierer) als Stellen-IDs. Es läuft ohne Zutun des Menschen und vergleicht
+// darum die Firma nur mit dem vollen Namen, wie vor #140: Kürzel und Standort trennen.
 func dublettenPaare(jobs []*dublettenJob) [][2]int64 {
 	byFirma := map[string][]*dublettenJob{}
 	byURL := map[string][]*dublettenJob{}
 	for _, j := range jobs {
+		j.m = j.m.MitFirmaVon(model.Merkmale{Firma: j.m.FirmaVoll, FirmaVoll: j.m.FirmaVoll})
 		if j.m.Firma != "" {
 			byFirma[j.m.Firma] = append(byFirma[j.m.Firma], j)
 		}
@@ -576,6 +578,9 @@ func stellenZusammenfuehren(ctx context.Context, tx *sql.Tx, w, l int64) (verwor
 	if err := versandUmziehen(ctx, tx, w, l); err != nil {
 		return 0, err
 	}
+	if err := kuerzelUmziehen(ctx, tx, w, l); err != nil {
+		return 0, err
+	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM job WHERE id = ?`, l); err != nil {
 		return 0, err
 	}
@@ -602,6 +607,26 @@ func anschreibenUmziehen(ctx context.Context, tx *sql.Tx, w, l int64, basis int,
 	}
 	_, err := tx.ExecContext(ctx, `UPDATE anschreiben SET job_id = ?1, dossier_version = CASE WHEN dossier_version = 0 THEN 0 ELSE
 		?3 + (SELECT COUNT(*) FROM dossier d WHERE d.job_id = ?2 AND d.version <= anschreiben.dossier_version) END WHERE job_id = ?2`, w, l, basis)
+	return err
+}
+
+// kuerzelUmziehen merkt sich bei w das Kürzel der Firma von l, wenn w keines nennt (wie store.kuerzelMerken).
+func kuerzelUmziehen(ctx context.Context, tx *sql.Tx, w, l int64) error {
+	var mw, ml model.Merkmale
+	for id, m := range map[int64]*model.Merkmale{w: &mw, l: &ml} {
+		var firma, ort, kuerzel string
+		if err := tx.QueryRowContext(ctx, `SELECT firma, ort, firma_kuerzel FROM job WHERE id = ?`, id).Scan(&firma, &ort, &kuerzel); err != nil {
+			return err
+		}
+		*m = model.NeueMerkmale(firma, "", ort)
+		if m.Kuerzel == "" {
+			m.Kuerzel = kuerzel
+		}
+	}
+	if mw.Kuerzel != "" || ml.Kuerzel == "" || mw.Firma != ml.Firma {
+		return nil
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE job SET firma_kuerzel = ? WHERE id = ?`, ml.Kuerzel, w)
 	return err
 }
 

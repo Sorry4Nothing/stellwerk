@@ -1,6 +1,7 @@
 package store
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/Sorry4Nothing/stellwerk/internal/model"
@@ -43,5 +44,44 @@ func TestFirmaMitZusatzIstDieselbeStelle(t *testing.T) {
 	}
 	if _, neu := speichern(t, s, model.NeueStelle{Titel: "ICT Supporter", Firma: "Stadt Musterwil – Amt Probe", Ort: "Musterwil", URL: "https://a.example/jobs/2"}); !neu {
 		t.Error("ein anderes Amt ist ein anderer Arbeitgeber")
+	}
+}
+
+// Drei Funde in allen Reihenfolgen: die Zahl der Stellen hängt nicht davon ab, welcher zuerst kommt.
+func TestFirmenzusatzInJederReihenfolge(t *testing.T) {
+	type fund struct{ firma, ort string }
+	for _, f := range []struct {
+		funde   [3]fund
+		stellen int
+	}{
+		{[3]fund{{"Stadt Muster", "Musterwil"}, {"Stadt Muster (ABC)", "Musterwil"}, {"Stadt Muster (DEF)", "Musterwil"}}, 3},
+		{[3]fund{{"Stadt Muster – Amt Y", "Musterwil"}, {"Stadt Muster, Amt Y (ABC)", "Musterwil"}, {"Stadt Muster, Amt Y (DEF)", "Musterwil"}}, 2},
+		{[3]fund{{"Muster AG", ""}, {"Muster AG (Zürich)", ""}, {"Muster AG (Bern)", ""}}, 3},
+		{[3]fund{{"Muster AG", "Bern"}, {"Muster AG (Zürich)", ""}, {"Muster AG (Bern)", ""}}, 2},
+		{[3]fund{{"Muster AG", "Musterwil"}, {"Muster AG (Zürich)", "Musterwil"}, {"Muster AG (Bern)", "Musterwil"}}, 1},
+		{[3]fund{{"Spital Muster (KSM)", ""}, {"Spital Muster KSM", ""}, {"SPITAL MUSTER (KSM)", ""}}, 1},
+	} {
+		for _, r := range [][3]int{{0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}} {
+			for _, gleicheAdresse := range []bool{false, true} {
+				s := neuerStore(t)
+				ids := map[int64]bool{}
+				for runde := 0; runde < 2; runde++ { // beim zweiten Mal ist nichts mehr neu
+					for _, i := range r {
+						url := "https://muster.example/jobs"
+						if !gleicheAdresse {
+							url = fmt.Sprintf("%s/%d", url, i)
+						}
+						j, neu := speichern(t, s, model.NeueStelle{Titel: "ICT Supporter", Firma: f.funde[i].firma, Ort: f.funde[i].ort, URL: url})
+						if runde == 1 && neu {
+							t.Errorf("%v: %v gilt beim zweiten Fund als neu", r, f.funde[i])
+						}
+						ids[j.ID] = true
+					}
+				}
+				if len(ids) != f.stellen {
+					t.Errorf("%v %v, gleiche Adresse %v: %d Stellen, erwartet %d", f.funde, r, gleicheAdresse, len(ids), f.stellen)
+				}
+			}
+		}
 	}
 }

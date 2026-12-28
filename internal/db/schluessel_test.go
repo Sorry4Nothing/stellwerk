@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"fmt"
 	"testing"
 )
 
@@ -77,5 +78,56 @@ func TestSchluesselErneuern(t *testing.T) {
 	}
 	if n := zahl(t, d, `SELECT COUNT(*) FROM job`); n != 5 {
 		t.Errorf("%d Stellen statt 5", n)
+	}
+}
+
+// Der Befehl zeigt auch Paare, die das Speichern vorsichtshalber trennt, und merkt sich das Kürzel. Ohne
+// Befehl (alte Datenbank, Marker 011 und 016) trennen Kürzel und Standort.
+func TestFirmenzusatzNurAufBefehl(t *testing.T) {
+	ctx := context.Background()
+	d, _ := titelanfangDB(t)
+	for _, s := range []teststelle{
+		{id: 1, firma: "Stadt Muster", titel: "ICT Supporter", ort: "Musterwil"},
+		{id: 2, firma: "Stadt Muster (ABC)", titel: "ICT Supporter", ort: "Musterwil"},
+		{id: 3, firma: "Stadt Muster (DEF)", titel: "ICT Supporter", ort: "Musterwil"},
+		{id: 4, firma: "Muster AG (Zürich)", titel: "Koch"},
+		{id: 5, firma: "Muster AG (Bern)", titel: "Koch"},
+		{id: 6, firma: "Spital Muster (KSM)", titel: "Koch"},
+		{id: 7, firma: "Spital Muster KSM", titel: "Koch", status: "beworben"},
+		{id: 8, firma: "Spital Muster KSM", titel: "Koch", ort: "Bern", status: "beworben"},
+		{id: 9, firma: "Stadt Probe – Amt Y", titel: "Koch", ort: "Musterwil"},
+		{id: 10, firma: "Stadt Probe, Amt Y (ABC)", titel: "Koch", ort: "Musterwil"},
+	} {
+		s.einfuegen(t, d)
+	}
+	paare := func() (p [][2]int64) {
+		t.Helper()
+		zusammen, _, err := TitelanfangPaare(ctx, d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, z := range zusammen {
+			p = append(p, [2]int64{z.Kurz.ID, z.Lang.ID})
+		}
+		return p
+	}
+	if p := paare(); fmt.Sprint(p) != "[[1 2] [1 3] [6 7] [6 8] [9 10]]" {
+		t.Errorf("Paare %v", p)
+	}
+	if _, err := TitelanfangZusammenfuehren(ctx, d, [][2]int64{{1, 2}}); err != nil {
+		t.Fatal(err)
+	}
+	if p := paare(); fmt.Sprint(p) != "[[6 7] [6 8] [9 10]]" {
+		t.Errorf("nach (ABC) darf (DEF) nicht mehr dazu: %v", p)
+	}
+
+	if _, err := d.Exec(`DELETE FROM schema_migration WHERE name IN (?, ?, ?)`, markerDubletten, markerAdressen, markerSchluessel); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrieren(ctx, d); err != nil {
+		t.Fatal(err)
+	}
+	if n := zahl(t, d, `SELECT COUNT(*) FROM job`); n != 8 { // nur 6 geht in 7 oder 8, wie vor #140
+		t.Errorf("%d Stellen statt 8", n)
 	}
 }
