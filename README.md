@@ -79,7 +79,7 @@ Geheimnisse und Pfade stehen in Umgebungsvariablen, Vorlage in [.env.example](.e
 | `STELLWERK_API_ADRESSE` | API-Port mit Token für den MCP-Server, leer = aus | leer |
 | `STELLWERK_TOKEN` | Token des API-Ports, mindestens 16 Zeichen, nur nötig mit `STELLWERK_API_ADRESSE` | leer |
 | `STELLWERK_DB` | Pfad der SQLite-Datei | `data/stellwerk.db` |
-| `STELLWERK_DATEN` | Ordner für erzeugte Dossiers (Word, PDF) | `data/dossiers` |
+| `STELLWERK_DATEN` | Ordner für erzeugte Dossiers (Word, PDF) und die eigenen Angaben | `data/dossiers` |
 | `STELLWERK_BACKUP` | Ordner für die täglichen Sicherungen, die letzten 14 bleiben | `data/backup` |
 | `STELLWERK_ABLAGE` | Eingebundener Ordner (z. B. NAS): Kopien der Dossiers und Sicherungen, dazu die Beilagen. Siehe [Installation](docs/installation.md) | leer = aus |
 | `STELLWERK_CONFIG` | Pfad zu `config.yaml`, Vorlage: [config.example.yaml](config.example.yaml) | leer |
@@ -89,7 +89,7 @@ Geheimnisse und Pfade stehen in Umgebungsvariablen, Vorlage in [.env.example](.e
 | `STELLWERK_VORLAGE` | Word-Vorlage für das Dossier | `vorlage.docx` eine Ebene über `STELLWERK_DATEN` |
 | `STELLWERK_VERSAND` | Bewerbungen per Mail: `aus`, `test` (nur an die eigene Adresse) oder `ein`. Siehe [Installation](docs/installation.md#bewerbungen-verschicken-optional) | `aus` |
 | `STELLWERK_SMTP_HOST` | Mail-Server zum Verschicken, mit Port | `smtp.gmail.com:465` |
-| `STELLWERK_BROWSER_URL` | Browser-Dienst für Online-Formulare, zum Beispiel `http://browser:8090`; leer = aus. Siehe [Installation](docs/installation.md#online-formulare-optional) | leer |
+| `STELLWERK_BROWSER_URL` | Browser-Dienst für Online-Formulare und PDF, zum Beispiel `http://browser:8090`; leer = aus. Siehe [Installation](docs/installation.md#online-formulare-optional) | leer |
 | `BROWSER_TOKEN` | Gemeinsames Geheimnis mit dem Browser-Dienst, mindestens 16 Zeichen | leer |
 | `STELLWERK_TZ` | Zeitzone der Suchzeiten, der Sicherung und des geplanten Versands | `Europe/Zurich` |
 | `STELLWERK_PORT` | Nur für `compose.yaml`: Port auf dem Host | `8080` |
@@ -112,6 +112,8 @@ Geheimnisse und Pfade stehen in Umgebungsvariablen, Vorlage in [.env.example](.e
 
 **Initiativ möglich.** Jobseiten ohne ausgeschriebene Stelle legt Stellwerk nicht als Stelle an; die Firma prüft es weiter. Lädt die Karriereseite zu Initiativbewerbungen ein und ist es eine IT-Firma oder nennt sie Entwickler-Bereiche, steht sie im Reiter «Initiativ möglich» (`GET /api/v1/initiativ`) mit Ort, Link und Kontakt. Diese Einträge sind keine Stellen: kein Match, nicht mitgezählt.
 
+**Anschreiben.** Mit deinen Angaben (`lebenslauf.json`, `brief.json`, `foto.png`) erzeugt Stellwerk Anschreiben und Lebenslauf als PDF aus einer eigenen Vorlage. Das Gerüst des Briefs ist dein fester Text, das lokale Modell schreibt nur Einstieg und Firmensatz und wählt ein Beispiel. Zu jeder Aussage über die Firma braucht es die Textstelle im Inserat, der Server prüft sie wörtlich. Du oder Sie richtet sich nach dem Inserat, im Zweifel Sie, in der Bewerbungsmail genauso. Unter «Zur Freigabe» siehst du das PDF, änderst Texte und gibst frei; ohne Freigabe geht nichts raus. Verlangt das Inserat Zeugnisse oder Diplome, zeigt die Ansicht die Textstelle und schlägt Beilagen vor, dazu kommt nur, was du ankreuzt. Der MCP-Server kann Einstieg und Firmensatz vorschlagen (`PUT /api/v1/jobs/{id}/anschreiben/teile`), freigeben kann er nicht. Einrichten: [Installation](docs/installation.md#anschreiben-und-lebenslauf-optional).
+
 **Vorbehalt im Dashboard.** Stellen, bei denen der Vorfilter nicht sicher ist («IT, aber kein Stichwort», «Pensum zu tief»), bleiben in der Liste und auf der Karte und tragen ein Warnzeichen mit dem Grund als Text, in der Detailansicht ebenso. Sie stehen bei gleichem Match hinter den Stellen ohne Vorbehalt. Unter «Weitere Filter» zeigt «Vorbehalt» sie (Standard), nur sie oder gar nicht; die Vorfilter-Zeile zählt sie mit ihren Gründen. Nur «aussortiert» ist standardmässig verborgen.
 
 **Karte und Datenschutz.** Das Dashboard zeigt die Karte mit den Vektordaten von swisstopo (MapLibre, eigener dunkler Stil, «© swisstopo», kostenlose Geodaten mit Quellenangabe). Der Browser holt Kacheln und Schriften direkt von `vectortiles.geo.admin.ch`; swisstopo sieht dadurch den ungefähren Kartenausschnitt und deine Internetadresse, nie deine Heimadresse: Zuhause, Umkreis und Treffer zeichnet der Browser selbst darüber. Die Karte lässt sich ziehen und zoomen (Maus, Mausrad, Trackpad, zwei Finger, Knöpfe, Tastatur); swisstopo sieht deshalb auch die Ausschnitte, die du selbst ansteuerst, nicht nur den Ausschnitt um dein Zuhause. Die Sicherheitsrichtlinie (CSP) erlaubt dafür genau diesen einen Host und Worker nur vom eigenen Server. Ohne Verbindung zu swisstopo oder ohne WebGL bleibt ein Raster mit kurzem Hinweis, alles andere funktioniert weiter. Die Adresse für Zuhause und die Orte der Stellen löst der Server über OpenStreetMap Nominatim auf (siehe oben), nicht der Browser.
@@ -127,7 +129,9 @@ Geheimnisse und Pfade stehen in Umgebungsvariablen, Vorlage in [.env.example](.e
 | `internal/jobseite/` | Unterscheidet Stellen von Jobseiten, Menüpunkten und Initiativbewerbungen |
 | `internal/vorfilter/` | Grobe Regeln, die Unpassendes aussortieren |
 | `internal/store/`, `internal/db/` | SQLite: Stellen, Quellen, Läufe, Verlauf, Dossiers |
-| `internal/dossier/`, `dossier/` | Aufruf des Python-Skripts, Skript und Tests |
+| `internal/dossier/`, `dossier/` | Versionen und Dateien der Dossiers, Python-Skript für die Word-Vorlage |
+| `internal/angaben/`, `internal/anschreiben/`, `internal/entwurf/` | Eigene Angaben, Text und Prüfung des Anschreibens, Ablauf bis zur Freigabe |
+| `internal/vorlage/` | Eigene Vorlage für Anschreiben und Lebenslauf |
 | `internal/backup/` | Tägliche Sicherung der Datenbank |
 | `internal/importer/` | Einlesen einer Stellenliste (Markdown-Tabelle) |
 | `internal/web/`, `web/` | Dashboard (React, TypeScript, Vite), eingebettet per `go:embed` |

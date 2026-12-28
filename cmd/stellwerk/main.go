@@ -53,6 +53,8 @@ func main() {
 		err = importieren(log, os.Args[2]) // stellwerk import <datei>: Stellenliste einlesen
 	} else if len(os.Args) >= 2 && os.Args[1] == "bewertung-vergleich" {
 		err = vergleichen(log, os.Args[2:], os.Stdout) // Modelle nebeneinander prüfen, schreibt nichts in die Datenbank
+	} else if len(os.Args) >= 2 && os.Args[1] == "anschreiben-probe" {
+		err = probieren(log, os.Args[2:], os.Stdout) // Probebriefe je Modell, ändert nichts an den Stellen
 	} else if len(os.Args) >= 2 && os.Args[1] == "dubletten-paare" {
 		err = dublettenPaare(os.Args[2:], os.Stdout) // zeigt Paare mit Titelanfang, ändert nichts
 	} else if len(os.Args) >= 2 && os.Args[1] == "dubletten-zusammenfuehren" {

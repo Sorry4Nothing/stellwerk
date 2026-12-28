@@ -187,7 +187,7 @@ func TestFoto(t *testing.T) {
 	will(t, pruefenFoto([]byte("\xff\xd8\xff JPEG")), "kein lesbares PNG")
 	gut := lesen(t, DateiFoto)
 	will(t, pruefenFoto(gut[:len(gut)/2]), "kein lesbares PNG")
-	will(t, pruefenFoto(make([]byte, maxFoto+1)), "grösser als 5 MB")
+	will(t, pruefenFoto(make([]byte, maxFoto+1)), "grösser als 2.5 MB")
 
 	// Winzige Datei, die riesige Masse behauptet: fällt vor dem Dekodieren durch.
 	riesig := bild(1, 1)

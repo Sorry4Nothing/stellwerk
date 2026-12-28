@@ -28,7 +28,9 @@ func (d *testAnschreiben) merken(s string) error {
 func (d *testAnschreiben) AngabenLesen() (angaben.Angaben, error) {
 	return angaben.Angaben{Version: 2}, d.merken("angaben")
 }
-func (d *testAnschreiben) AngabenFoto(int) ([]byte, error) { return []byte("\x89PNG"), d.merken("foto") }
+func (d *testAnschreiben) AngabenFoto(int) ([]byte, error) {
+	return []byte("\x89PNG"), d.merken("foto")
+}
 func (d *testAnschreiben) AngabenSpeichern(_ context.Context, _ int, a angaben.Angaben) (angaben.Angaben, model.SeitenPruefung, error) {
 	return a, model.SeitenPruefung{ZuLang: []string{}}, d.merken("speichern")
 }
@@ -38,7 +40,9 @@ func (d *testAnschreiben) Liste(context.Context) (model.AnschreibenUebersicht, e
 func (d *testAnschreiben) Detail(context.Context, int64) (model.AnschreibenDetail, error) {
 	return model.AnschreibenDetail{}, nil
 }
-func (d *testAnschreiben) Schreiben(context.Context, int64, string) error { return d.merken("schreiben") }
+func (d *testAnschreiben) Schreiben(context.Context, int64, string) error {
+	return d.merken("schreiben")
+}
 func (d *testAnschreiben) Aendern(context.Context, int64, model.AnschreibenAenderung) error {
 	return d.merken("aendern")
 }
@@ -48,8 +52,10 @@ func (d *testAnschreiben) TeileSetzen(_ context.Context, _ int64, e, f *model.Br
 	}
 	return d.merken("teile " + e.Text + e.Beleg)
 }
-func (d *testAnschreiben) Freigeben(context.Context, int64, string) error { return d.merken("freigeben") }
-func (d *testAnschreiben) Verwerfen(context.Context, int64) error         { return d.merken("verwerfen") }
+func (d *testAnschreiben) Freigeben(context.Context, int64, string) error {
+	return d.merken("freigeben")
+}
+func (d *testAnschreiben) Verwerfen(context.Context, int64) error { return d.merken("verwerfen") }
 func (d *testAnschreiben) InseratText(context.Context, int64, string) error {
 	return d.merken("inserat")
 }

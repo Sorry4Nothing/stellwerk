@@ -21,7 +21,7 @@ const (
 
 const (
 	maxJSON  = 256 << 10
-	maxFoto  = 5 << 20
+	maxFoto  = 5 << 19 // 2.5 MB: das Foto steckt zweimal in der Bewerbung, und der Browser-Dienst nimmt höchstens 8 MB
 	maxZip   = 8 << 20
 	maxKante = 4000 // Pixel je Seite
 )
@@ -232,7 +232,7 @@ func PruefenBrief(b *Brief) error {
 // pruefenFoto: ein echtes PNG. Die Masse kommen vor dem Dekodieren dran, sonst füllt ein kleines Bild den Speicher.
 func pruefenFoto(roh []byte) error {
 	if len(roh) > maxFoto {
-		return ungueltig(fmt.Sprintf("%s: grösser als %d MB", DateiFoto, maxFoto>>20))
+		return ungueltig(DateiFoto + ": grösser als 2.5 MB")
 	}
 	k, err := png.DecodeConfig(bytes.NewReader(roh))
 	if err != nil {

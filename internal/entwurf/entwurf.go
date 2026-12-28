@@ -26,6 +26,7 @@ import (
 const (
 	maxMuster    = 5                // so viele freigegebene Briefe dienen als Muster
 	druckLimit   = 50 * time.Second // der Server beendet eine Anfrage nach 60 Sekunden
+	druckGeduld  = 5 * time.Minute  // im Hintergrund wartet niemand
 	schreibLimit = 30 * time.Minute // ein Brief braucht bis zu vier Fragen an ein grosses Modell
 	maxZeile     = 200
 	maxInserat   = 50_000
@@ -438,7 +439,9 @@ func (d *Dienst) lauf(ctx context.Context, jobID int64, teil string) error {
 	if err != nil {
 		return err
 	}
-	return d.drucken(ctx, s, v, a)
+	mit, ende := context.WithTimeout(ctx, druckGeduld)
+	defer ende()
+	return d.drucken(mit, s, v, a)
 }
 
 func (d *Dienst) schreiben(ctx context.Context, jobID int64, teil string) (model.BriefTeile, string, error) {
@@ -486,8 +489,6 @@ type dossierText struct {
 // drucken macht aus dem Stand eine neue Dossier-Version und speichert ihn. Der Aufrufer hält d.mu. Zurück kommt nur ein
 // Fehler, der nicht am Brief liegt. Ohne PDF gibt es nichts freizugeben, die Texte bleiben trotzdem gespeichert.
 func (d *Dienst) drucken(ctx context.Context, s *model.Anschreiben, v anschreiben.Vorgabe, a angaben.Angaben) error {
-	ctx, ende := context.WithTimeout(ctx, druckLimit)
-	defer ende()
 	fest := context.WithoutCancel(ctx)
 	s.Freigegeben, s.AngabenVersion, s.Veraltet = nil, a.Version, false
 	brief := anschreiben.Zusammensetzen(v)
@@ -506,6 +507,8 @@ func (d *Dienst) drucken(ctx context.Context, s *model.Anschreiben, v anschreibe
 			s.Grund, err = lang.Error(), nil
 		} else if errors.As(err, &weg) {
 			s.Grund = weg.Grund
+		} else if errors.Is(err, context.DeadlineExceeded) {
+			s.Grund = "Das PDF brauchte zu lange. Deine Texte sind gespeichert, erzeuge es nochmals."
 		}
 		return errors.Join(err, d.Store.AnschreibenSpeichern(fest, *s))
 	}
@@ -655,7 +658,9 @@ func (d *Dienst) TeileSetzen(ctx context.Context, jobID int64, einstieg, firmens
 
 func (d *Dienst) uebernehmen(ctx context.Context, s *model.Anschreiben, v anschreiben.Vorgabe, a angaben.Angaben) error {
 	s.Teile = v.Teile
-	if err := d.drucken(context.WithoutCancel(ctx), s, v, a); err != nil {
+	mit, ende := context.WithTimeout(context.WithoutCancel(ctx), druckLimit)
+	defer ende()
+	if err := d.drucken(mit, s, v, a); err != nil {
 		d.Log.Warn("Anschreiben drucken", "stelle", s.JobID, "fehler", err) // der Grund steht im Stand
 	}
 	return nil
