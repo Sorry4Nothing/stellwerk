@@ -58,7 +58,7 @@
 }
 .stellen-zeile:hover { background: var(--flaeche-2); }
 .stellen-zeile-match .match { font-size: var(--schrift-xl); }
-.stellen-zeile-match .match-leer { display: block; font-size: var(--schrift-xs); line-height: 1.3; }
+.stellen-zeile-match .match-leer { display: block; overflow-wrap: anywhere; font-size: var(--schrift-xs); line-height: 1.3; }
 .stellen-zeile-text { display: grid; gap: 2px; min-width: 0; }
 .stellen-zeile-titel { font-weight: 650; overflow-wrap: anywhere; }
 .stellen-zeile-angaben { color: var(--gedaempft); font-size: var(--schrift-s); overflow-wrap: anywhere; }

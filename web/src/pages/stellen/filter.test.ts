@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { STANDARD, filterAusAdresse, filterInAdresse, grundfilter, istStandard, listenfilter, mailAdresse, mitAnsicht, pensumText, sichereAdresse, type Filter } from './filter';
+import { STANDARD, filterAusAdresse, filterInAdresse, grundfilter, istStandard, listenfilter, mailAdresse, mitAnsicht, pensumText, sichereAdresse, zahlenfilter, type Filter } from './filter';
 
 const mit = (teil: Partial<Filter>): Filter => ({ ...STANDARD, ...teil });
 const gesetzt = (o: object) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
@@ -15,9 +15,10 @@ describe('Parameter an den Server', () => {
     expect(grundfilter(mit({ vermittler: 'vermittler', vorbehalt: 'nur', status: 'beworben' }))).toMatchObject({ vermittler: 'ja', vorbehalt: 'nur', status: 'beworben' });
   });
 
-  it('die Zahlen bekommen weder Match noch Sortierung', () => {
-    expect(Object.keys(grundfilter(mit({ match: '80' })))).not.toEqual(expect.arrayContaining(['min_match']));
-    expect(grundfilter(STANDARD)).not.toHaveProperty('sortierung');
+  it('die Zahlen bekommen Reiter und Match für «neu», aber keine Sortierung', () => {
+    expect(zahlenfilter(mit({ match: '80' }))).toMatchObject({ bewertet: 'ja', min_match: 80 });
+    expect(zahlenfilter(STANDARD)).not.toHaveProperty('sortierung');
+    expect(zahlenfilter(mitAnsicht(STANDARD, 'initiativ'))).not.toHaveProperty('bewertet');
   });
 });
 

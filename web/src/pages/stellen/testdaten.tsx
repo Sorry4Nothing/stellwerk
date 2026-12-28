@@ -147,7 +147,9 @@ export function stellenServer(jobs: Job[], opt: { initiativ?: Initiativ[]; vor?:
     if (pfad === '/jobs/zahlen') {
       const seit = p.get('seit');
       const bewertet = p.get('bewertet');
+      const minMatch = Number(p.get('min_match') ?? -1);
       p.delete('bewertet');
+      p.delete('min_match');
       const alle = treffer(s.jobs, p);
       const z: JobsZahlen = {
         bewertet: alle.filter((j) => j.match !== null).length,
@@ -157,7 +159,7 @@ export function stellenServer(jobs: Job[], opt: { initiativ?: Initiativ[]; vor?:
         initiativ: opt.initiativ?.length ?? 0,
         firmen: [...new Set(s.jobs.map((j) => j.firma))].sort(),
         stand: STAND,
-        neu: seit ? alle.filter((j) => j.erstmals_gesehen > seit && (j.match !== null) === (bewertet === 'ja')).length : 0,
+        neu: seit ? alle.filter((j) => j.erstmals_gesehen > seit && (j.match !== null) === (bewertet === 'ja') && (j.match ?? -1) >= minMatch).length : 0,
       };
       return json(200, z);
     }

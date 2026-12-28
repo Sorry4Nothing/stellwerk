@@ -231,6 +231,15 @@ describe('Reiter', () => {
     expect(letzte.has('min_match')).toBe(false);
   });
 
+  it('Aussortierte werden nie bewertet: dort steht der Grund des Vorfilters', async () => {
+    stellenServer([...GEMISCHT, stelle({ id: 5, titel: 'Aussortierte', match: null, vorfilter: 'aus', vorfilter_grund: 'Titel enthält «Senior»' })]);
+    zeige(routen, '/stellen?ansicht=unbewertet&aussortierte=1');
+    const zeile = await screen.findByRole('link', { name: /Aussortierte/ });
+    expect(within(zeile).getByText('Titel enthält «Senior»')).toBeInTheDocument();
+    expect(within(zeile).queryByText('wartet auf Bewertung')).not.toBeInTheDocument();
+    expect(screen.getByText(/^4 Stellen ohne Match, Aussortierte werden nie bewertet, bei 1 fehlt/)).toBeInTheDocument();
+  });
+
   it('alte Adresse mit match=ohne öffnet «Noch nicht bewertet»', async () => {
     stellenServer(GEMISCHT);
     zeige(routen, '/stellen?match=ohne');
@@ -251,7 +260,7 @@ describe('Reiter', () => {
     expect(reiter(/Initiativ/)).toHaveTextContent('Initiativ möglich2');
     await nutzer.click(reiter(/Initiativ/));
     const [alpha, beta] = within(await screen.findByRole('list', { name: 'Firmen für Initiativbewerbungen' })).getAllByRole('listitem');
-    expect(screen.getByText(/nehmen aber Initiativbewerbungen/)).toBeInTheDocument();
+    expect(screen.getByText(/laden zu Initiativbewerbungen ein/)).toBeInTheDocument();
     const seite = within(alpha!).getByRole('link', { name: /Seite öffnen\s*von Alpha AG/ });
     expect(seite).toHaveAttribute('href', 'https://alpha.example/jobs');
     expect(seite).toHaveAttribute('rel', 'noopener noreferrer');

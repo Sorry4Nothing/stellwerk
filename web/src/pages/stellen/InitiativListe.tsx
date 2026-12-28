@@ -3,7 +3,7 @@ import { FehlerZustand, LeerZustand, Skeleton, datumCH } from '../../ui';
 import { AussenLink } from './Bausteine';
 import { mailAdresse, sichereAdresse } from './filter';
 
-/** Firmen ohne passende Stelle, die Initiativbewerbungen nehmen. */
+/** IT-Firmen, deren Karriereseite zu Initiativbewerbungen einlädt; daneben können Stellen ausgeschrieben sein. */
 export function InitiativListe() {
   const stand = useApi((signal) => initiativListe({ signal }), [], { intervallMs: 60_000 });
   if (stand.zustand === 'laden') return <Skeleton anzahl={6} />;
@@ -12,13 +12,13 @@ export function InitiativListe() {
     return (
       <LeerZustand
         titel="Noch keine Firma für eine Initiativbewerbung"
-        text="Hier stehen Firmen, die keine passende Stelle ausgeschrieben haben, auf ihrer Seite aber Initiativbewerbungen annehmen."
+        text="Hier stehen IT-Firmen, deren Karriereseite zu Initiativbewerbungen einlädt."
       />
     );
   }
   return (
     <>
-      <p className="stellen-satz">Diese Firmen haben keine passende Stelle ausgeschrieben, nehmen aber Initiativbewerbungen.</p>
+      <p className="stellen-satz">Die Karriereseiten dieser IT-Firmen laden zu Initiativbewerbungen ein. Du kannst dich hier auch ohne Inserat bewerben.</p>
       <ul className="stellen-liste" aria-label="Firmen für Initiativbewerbungen">
         {stand.daten.map((i) => (
           <Firma key={i.id} i={i} />

@@ -1,6 +1,6 @@
 // Laden der Stellenliste: Seite um Seite vom Server, dazu die Zahlen für Reiter und neue Stellen.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ApiFehler, jobsListe, jobsZahlen, useTakt, type Job, type JobsFilter, type JobsGrundfilter, type JobsZahlen } from '../../api';
+import { ApiFehler, jobsListe, jobsZahlen, useTakt, type Job, type JobsFilter, type JobsZahlen, type JobsZahlenFilter } from '../../api';
 
 /** So viele Stellen kommen auf einmal dazu. */
 export const SEITE = 50;
@@ -111,8 +111,8 @@ export function useStellenListe(filter: JobsFilter, aktiv: boolean, fassung: num
  * Zahlen zum Filter. Der `stand` der ersten Antwort gehört zur gezeigten Liste; danach fragt es still nach, was seither
  * dazugekommen ist (`neu`). Scheitert es, fehlen nur die Zahlen, die Liste bleibt.
  */
-export function useZahlen(filter: JobsGrundfilter, bewertet: 'ja' | 'nein' | undefined, fassung: number, anfang: JobsZahlen | null) {
-  const key = `${fassung}:${bewertet ?? ''}:${JSON.stringify(filter)}`;
+export function useZahlen(filter: JobsZahlenFilter, fassung: number, anfang: JobsZahlen | null) {
+  const key = `${fassung}:${JSON.stringify(filter)}`;
   const [stand, setStand] = useState(() => anfang && { key, daten: anfang });
   const [gescheitert, setGescheitert] = useState('');
   const lauf = useRef<{ signal: AbortSignal; seit?: string } | null>(null);
@@ -124,7 +124,7 @@ export function useZahlen(filter: JobsGrundfilter, bewertet: 'ja' | 'nein' | und
   const laden = useCallback(
     async (l: { signal: AbortSignal; seit?: string }) => {
       try {
-        const daten = await jobsZahlen({ ...filterRef.current, ...(l.seit && bewertet ? { seit: l.seit, bewertet } : {}) }, { signal: l.signal });
+        const daten = await jobsZahlen({ ...filterRef.current, ...(filterRef.current.bewertet && { seit: l.seit }) }, { signal: l.signal });
         if (l.signal.aborted) return;
         l.seit ??= daten.stand;
         setStand({ key, daten });
@@ -132,7 +132,7 @@ export function useZahlen(filter: JobsGrundfilter, bewertet: 'ja' | 'nein' | und
         if (!l.signal.aborted) setGescheitert(key);
       }
     },
-    [key, bewertet],
+    [key],
   );
 
   useEffect(() => {

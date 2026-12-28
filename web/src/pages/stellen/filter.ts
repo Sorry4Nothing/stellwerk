@@ -1,6 +1,6 @@
 // Reiter, Filter und Sortierung der Stellenliste. Gefiltert, sortiert und gezählt wird auf dem Server.
 // Der Zustand steht in der Adresse, damit «Zurück zur Liste» ihn behält.
-import type { Job, JobsFilter, JobsGrundfilter, Status } from '../../api';
+import type { Job, JobsFilter, JobsGrundfilter, JobsZahlenFilter, Status } from '../../api';
 
 export type Ansicht = 'bewertet' | 'unbewertet' | 'initiativ';
 export type StatusFilter = 'offen' | 'alle' | Status;
@@ -120,14 +120,17 @@ export function grundfilter(f: Filter): JobsGrundfilter {
   };
 }
 
-export function listenfilter(f: Filter): JobsFilter {
+/** Für die Zahlen: Reiter und Match gelten dort nur für `neu`. Unter «Initiativ möglich» gibt es keine Stellen und nichts Neues. */
+export function zahlenfilter(f: Filter): JobsZahlenFilter {
+  if (f.ansicht === 'initiativ') return grundfilter(f);
   return {
     ...grundfilter(f),
     bewertet: f.ansicht === 'unbewertet' ? 'nein' : 'ja',
     min_match: f.match === 'alle' ? undefined : Number(f.match),
-    sortierung: f.sortierung,
   };
 }
+
+export const listenfilter = (f: Filter): JobsFilter => ({ ...zahlenfilter(f), sortierung: f.sortierung });
 
 /** «80–100 %», «100 %» oder leer bei unbekanntem Pensum. */
 export function pensumText(j: Pick<Job, 'pensum_min' | 'pensum_max'>): string {

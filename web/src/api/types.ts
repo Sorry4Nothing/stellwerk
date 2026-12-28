@@ -195,7 +195,9 @@ export interface JobsFilter extends JobsGrundfilter {
 export interface JobsZahlenFilter extends JobsGrundfilter {
   /** `stand` einer früheren Antwort: `neu` zählt, was seither dazugekommen ist. */
   seit?: string;
+  /** Gelten nur für `neu`. */
   bewertet?: 'ja' | 'nein';
+  min_match?: number;
 }
 
 /** GET /jobs/zahlen */
@@ -214,7 +216,7 @@ export interface JobsZahlen {
   neu: number;
 }
 
-/** GET /initiativ: Firma ohne passende Stelle, die Initiativbewerbungen nimmt. */
+/** GET /initiativ: IT-Firma, deren Karriereseite zu Initiativbewerbungen einlädt. */
 export interface Initiativ {
   id: number;
   firma: string;

@@ -23,11 +23,11 @@ import {
 import {
   filterAusAdresse,
   filterInAdresse,
-  grundfilter,
   istStandard,
   listenfilter,
   mitAnsicht,
   pensumText,
+  zahlenfilter,
   type Ansicht,
   type Filter,
   type MatchFilter,
@@ -99,10 +99,11 @@ const REITER: readonly { ansicht: Ansicht; label: string; anzahl: (z: JobsZahlen
 
 const stellenWort = (n: number) => `${zahl(n)} ${n === 1 ? 'Stelle' : 'Stellen'}`;
 
-/** «312 warten auf Bewertung, bei 88 fehlt der Inserat-Text» */
-function wartendText({ wartet, ohne_text }: JobsZahlen): string {
+/** «312 warten auf Bewertung, bei 88 fehlt der Inserat-Text». Sind Aussortierte dabei, warten nicht alle: sie werden nie bewertet. */
+function wartendText({ wartet, ohne_text }: JobsZahlen, mitAussortierten = false): string {
   const teile = [];
-  if (wartet > 0) teile.push(`${zahl(wartet)} ${wartet === 1 ? 'wartet' : 'warten'} auf Bewertung`);
+  if (mitAussortierten) teile.push(`${stellenWort(wartet + ohne_text)} ohne Match, Aussortierte werden nie bewertet`);
+  else if (wartet > 0) teile.push(`${zahl(wartet)} ${wartet === 1 ? 'wartet' : 'warten'} auf Bewertung`);
   if (ohne_text > 0) teile.push(`bei ${zahl(ohne_text)} fehlt der Inserat-Text`);
   const satz = teile.join(', ');
   return satz.charAt(0).toUpperCase() + satz.slice(1);
@@ -136,7 +137,7 @@ export default function StellenSeite() {
   const [fassung, setFassung] = useState(0);
   const neuLaden = () => setFassung((f) => f + 1);
   const liste = useStellenListe(listenfilter(anfrage), !initiativ, fassung, vorher?.geladen ?? null);
-  const zahlen = useZahlen(grundfilter(anfrage), initiativ ? undefined : listenfilter(filter).bewertet, fassung, vorher?.zahlen ?? null);
+  const zahlen = useZahlen(zahlenfilter(anfrage), fassung, vorher?.zahlen ?? null);
   const z = zahlen.daten;
   const { stand } = liste;
 
@@ -351,7 +352,7 @@ export default function StellenSeite() {
             onVorbehalt={(vorbehalt) => aendern({ vorbehalt })}
           />
           <NeueStellenHinweis anzahl={zahlen.neu} onZeigen={neueZeigen} />
-          {unbewertet && z && z.wartet + z.ohne_text > 0 && <p className="stellen-satz">{wartendText(z)}.</p>}
+          {unbewertet && z && z.wartet + z.ohne_text > 0 && <p className="stellen-satz">{wartendText(z, filter.aussortierte)}.</p>}
 
           <div className="stellen-anzahl-zeile">
             <p className="stellen-anzahl" role="status" ref={anzahlZeile} tabIndex={-1}>
@@ -439,6 +440,11 @@ function Liste({ liste: { veraltet, nachladen, mehrLaden }, jobs, gesamt, mehr, 
   );
 }
 
+function ohneMatchGrund(j: Job): string {
+  if (j.vorfilter === 'aus') return j.vorfilter_grund || 'Aussortiert';
+  return j.text.trim() ? 'wartet auf Bewertung' : 'Inserat-Text fehlt';
+}
+
 function Zeile({ job: j, onOeffnen }: { job: Job; onOeffnen: ListeProps['onOeffnen'] }) {
   const { search } = useLocation();
   const angaben = [j.firma, j.ort, pensumText(j)].filter(Boolean).join(', ');
@@ -451,7 +457,7 @@ function Zeile({ job: j, onOeffnen }: { job: Job; onOeffnen: ListeProps['onOeffn
       onClick={(e) => onOeffnen(j.id, e.currentTarget.getBoundingClientRect().top)}
     >
       <span className="stellen-zeile-match">
-        {j.match === null ? <span className="match-leer">{j.text.trim() ? 'wartet auf Bewertung' : 'Inserat-Text fehlt'}</span> : <MatchAnzeige match={j.match} />}
+        {j.match === null ? <span className="match-leer">{ohneMatchGrund(j)}</span> : <MatchAnzeige match={j.match} />}
       </span>
       <span className="stellen-zeile-text">
         <span className="stellen-zeile-titel">{j.titel}</span>

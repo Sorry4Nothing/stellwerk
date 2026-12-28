@@ -120,6 +120,13 @@ describe('Verteilen', () => {
     expect(punkte.size).toBe(3);
     expect(beschriftungen.map((b) => b.text)).toEqual(['Musterstadt']);
   });
+  it('hält auch 500 Stellen im selben Ort im Bild', () => {
+    const { markierungen } = verteilen(g, ZUHAUSE, 18, Array.from({ length: 500 }, (_, i) => treffer(i + 1)));
+    const ort = projiziere(g, ruheKamera(g, ZUHAUSE, 18), 47.3, 8.8);
+    expect(markierungen).toHaveLength(500);
+    expect(Math.max(...markierungen.map((m) => Math.hypot(m.x - ort.x, m.y - ort.y)))).toBeLessThan(135);
+    expect(new Set(markierungen.map((m) => `${m.x.toFixed(1)},${m.y.toFixed(1)}`)).size).toBe(500);
+  });
   it('lässt Stellen ohne Koordinaten weg', () => {
     const { markierungen } = verteilen(g, ZUHAUSE, 18, [treffer(1, { lat: null, lon: null, distanz_km: null })]);
     expect(markierungen).toHaveLength(0);
