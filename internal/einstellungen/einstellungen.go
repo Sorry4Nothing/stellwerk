@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/Sorry4Nothing/stellwerk/internal/anschreiben"
 	"github.com/Sorry4Nothing/stellwerk/internal/config"
 	"github.com/Sorry4Nothing/stellwerk/internal/model"
 	"github.com/Sorry4Nothing/stellwerk/internal/store"
@@ -135,6 +136,8 @@ func Vorgaben(d config.Datei) model.Einstellungen {
 	return model.Einstellungen{
 		UmkreisKm:    StandardUmkreisKm,
 		Monatsziel:   StandardMonatsziel,
+		Floskeln:     slices.Clone(anschreiben.StandardFloskeln),
+		Sperrwoerter: slices.Clone(anschreiben.StandardSperrwoerter),
 		Stichwoerter: bereinigt(sw),
 		PensumMin:    d.Vorfilter.MinPensum,
 		Suche:        model.SucheZeiten{Aktiv: true, Zeiten: slices.Clone(zeiten)},

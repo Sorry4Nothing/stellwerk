@@ -295,6 +295,34 @@ Startet er nicht und nennt die Sandbox, erlaubt der Rechner keine Namensräume (
 - Bestätigt die Seite den Eingang nicht klar, steht der Stand auf «Unklar». Stellwerk versucht es nie von selbst nochmals.
 - Bilder und Dateien jeder Bewerbung liegen unter `versand/` im Ordner der Dossiers und enthalten persönliche Daten.
 
+## Anschreiben und Lebenslauf (optional)
+
+Stellwerk schreibt zu einer Stelle das Anschreiben, baut den Lebenslauf dazu und zeigt beides unter «Zur Freigabe». Nach einem Update ist das aus: ohne deine Angaben bleibt es bei der Word-Vorlage.
+
+**Was es braucht:**
+
+1. Den Dienst `browser`. Er wandelt die Dokumente in PDF. Einschalten wie bei den [Online-Formularen](#online-formulare-optional); `STELLWERK_VERSAND` darf dabei `aus` bleiben.
+2. Das [lokale Modell](#lokales-modell-optional) für Einstieg und Firmensatz. Ohne Modell schreibst du diese zwei Texte selbst.
+3. Deine Angaben: im Dashboard unter «Einstellungen», «Meine Angaben» die Dateien `lebenslauf.json`, `brief.json` und `foto.png` (höchstens 2.5 MB) hochladen, einzeln oder als ZIP. Muster mit erfundenen Daten liegen in `internal/vorlage/referenz/`.
+
+**Zuerst probieren.** Der Befehl schreibt Probebriefe je Modell nebeneinander, mit Dauer, und ändert nichts an den Stellen:
+
+```bash
+docker compose exec stellwerk /app/stellwerk anschreiben-probe -modelle modell-a,modell-b -stellen 1,5
+```
+
+Die Ausgabe enthält deine Angaben und geht nur ins Terminal.
+
+**Von selbst erzeugen.** In den Einstellungen «Dossiers selbst erzeugen» einen Match wählen. Stellwerk nimmt dann die besten neuen Stellen mit Originaltext, höchstens 20 pro Tag. Freigeben tust immer du.
+
+**Gut zu wissen:**
+
+- Jede Aussage über dich stammt aus deinen Angaben. Zu jeder Aussage über die Firma muss die Textstelle wörtlich im Inserat stehen, sonst bleibt der Teil leer.
+- Fehlt der Originaltext des Inserats, schreibt Stellwerk nichts. Du kannst ihn einfügen.
+- Freigegeben ist genau das PDF, das du gesehen hast. Jede Änderung ergibt eine neue Version und braucht eine neue Freigabe. In die Ablage kommt eine Version erst mit der Freigabe.
+- Änderst du deine Angaben, sind bestehende Dossiers als «veraltet» markiert. Eine Freigabe und ein geplanter Versand bleiben gültig, bis du das PDF neu erzeugst.
+- Deine Angaben liegen mit allen früheren Fassungen unter `angaben/` im Ordner der Dossiers. Die tägliche Sicherung umfasst nur die Datenbank, nicht diesen Ordner: behalte die drei Dateien auch bei dir.
+
 ## 8. Weitere Einträge
 
 Heimdall und RackPeek: den Dienst dort von Hand eintragen, mit der Adresse `http://<server>:<port>/`.

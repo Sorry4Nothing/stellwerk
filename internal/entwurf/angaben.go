@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/Sorry4Nothing/stellwerk/internal/angaben"
+	"github.com/Sorry4Nothing/stellwerk/internal/anschreiben"
 	"github.com/Sorry4Nothing/stellwerk/internal/model"
 	"github.com/Sorry4Nothing/stellwerk/internal/vorlage"
 )
@@ -31,7 +32,7 @@ func (d *Dienst) AngabenSpeichern(ctx context.Context, basis int, neu angaben.An
 	return a, d.seiten(ctx, a), nil
 }
 
-// seiten druckt den Lebenslauf und sagt, welche Seite zu lang ist. Gespeichert ist da schon alles.
+// seiten druckt eine Probe mit dem längsten Beispiel und sagt, welche Seite zu lang ist. Gespeichert ist da schon alles.
 func (d *Dienst) seiten(ctx context.Context, a angaben.Angaben) model.SeitenPruefung {
 	out := model.SeitenPruefung{ZuLang: []string{}}
 	switch {
@@ -42,9 +43,14 @@ func (d *Dienst) seiten(ctx context.Context, a angaben.Angaben) model.SeitenPrue
 		out.Grund = "Die Seitenlänge lässt sich erst mit Lebenslauf und Foto prüfen."
 		return out
 	}
+	var brief *model.BriefFertig
+	if a.Brief != nil {
+		b := anschreiben.Zusammensetzen(d.probe(a))
+		brief = &b
+	}
 	ctx, ende := context.WithTimeout(ctx, druckLimit)
 	defer ende()
-	_, err := d.Drucker.Erzeugen(ctx, *a.Lebenslauf, nil, a.Foto)
+	_, err := d.Drucker.Erzeugen(ctx, *a.Lebenslauf, brief, a.Foto)
 	var lang *vorlage.ZuLang
 	var weg *vorlage.NichtErreichbar
 	switch {
@@ -57,6 +63,30 @@ func (d *Dienst) seiten(ctx context.Context, a angaben.Angaben) model.SeitenPrue
 	default:
 		out.Grund = "Die Seitenlänge liess sich nicht prüfen."
 		d.Log.Warn("Angaben: Seiten prüfen", "fehler", err)
+	}
+	return out
+}
+
+func (d *Dienst) probe(a angaben.Angaben) anschreiben.Vorgabe {
+	v := anschreiben.Vorgabe{Brief: *a.Brief, Lebenslauf: *a.Lebenslauf, Jetzt: d.Jetzt().In(d.Zone)}
+	v.Teile = model.BriefTeile{Form: model.AnredeSie, Empfaenger: []string{"Firma", "Ort"}, Betreff: "Bewerbung", Anrede: "Guten Tag"}
+	laenge := 0
+	for _, b := range a.Brief.Beispiele {
+		if len(b.Text) > laenge {
+			laenge, v.Teile.Beispiel = len(b.Text), b.ID
+		}
+	}
+	v.Teile.Technik = laengster(a.Brief.Werdegang.TechnikErlaubt)
+	v.Teile.Einstieg.Text = laengster(a.Brief.Einstieg.Muster)
+	v.Teile.Firmensatz.Text = laengster(a.Brief.Werdegang.Firmensatz.Muster)
+	return v
+}
+
+func laengster(l []string) (out string) {
+	for _, s := range l {
+		if len(s) > len(out) {
+			out = s
+		}
 	}
 	return out
 }

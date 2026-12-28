@@ -167,8 +167,3 @@ func (a *API) angabenFoto(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "image/png")
 	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(foto))
 }
-
-// nochNicht hält die Routen für die Anschreiben frei: Vertrag und Schutz des API-Ports stehen, die Umsetzung folgt.
-func (a *API) nochNicht(w http.ResponseWriter, _ *http.Request) {
-	fehler(w, http.StatusNotImplemented, "Anschreiben sind nicht eingerichtet")
-}

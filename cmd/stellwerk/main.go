@@ -53,6 +53,8 @@ func main() {
 		err = importieren(log, os.Args[2]) // stellwerk import <datei>: Stellenliste einlesen
 	} else if len(os.Args) >= 2 && os.Args[1] == "bewertung-vergleich" {
 		err = vergleichen(log, os.Args[2:], os.Stdout) // Modelle nebeneinander prüfen, schreibt nichts in die Datenbank
+	} else if len(os.Args) >= 2 && os.Args[1] == "anschreiben-probe" {
+		err = probieren(log, os.Args[2:], os.Stdout) // Probebriefe je Modell, ändert nichts an den Stellen
 	} else if len(os.Args) >= 2 && os.Args[1] == "dubletten-paare" {
 		err = dublettenPaare(os.Args[2:], os.Stdout) // zeigt Paare mit Titelanfang, ändert nichts
 	} else if len(os.Args) >= 2 && os.Args[1] == "dubletten-zusammenfuehren" {
@@ -228,13 +230,28 @@ func run(log *slog.Logger) error {
 		versender.Warten()
 	}()
 
-	teile := entwurf.Teile{Store: st, Angaben: angaben.NeuerSpeicher(cfg.DatenOrdner), Log: log}
-	if druck := vorlage.NeuerDrucker(cfg.Browser); druck != nil { // ohne Browser-Dienst gibt es kein PDF
+	// Anschreiben und Lebenslauf aus der eigenen Vorlage (#136): ohne Browser-Dienst gibt es kein PDF, ohne Modell
+	// schreibt der Nutzer die Texte selbst.
+	teile := entwurf.Teile{Store: st, Angaben: angaben.NeuerSpeicher(cfg.DatenOrdner), Dossiers: dossiers, Beilagen: ablageDienst,
+		Einstellungen: einst.Lesen, Kontext: ctx, Zone: zone, Log: log}
+	if druck := vorlage.NeuerDrucker(cfg.Browser); druck != nil {
 		teile.Drucker = druck
 	}
+	if bewerter.Eingerichtet() {
+		teile.Schreiber = bewerter.Client
+	}
+	briefe := entwurf.Neu(teile)
+	briefeFertig := make(chan struct{})
+	go func() { defer close(briefeFertig); briefe.Laufend(ctx) }()
+	defer func() { // ein laufender Durchgang hält sein Ergebnis noch fest
+		stop()
+		<-briefeFertig
+		briefe.Warten()
+	}()
 
 	deps := api.Deps{
-		Angaben:        entwurf.Neu(teile),
+		Angaben:        briefe,
+		Anschreiben:    briefe,
 		Store:          st,
 		Log:            log,
 		Token:          cfg.Token,
