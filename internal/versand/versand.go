@@ -20,6 +20,7 @@ import (
 	"unicode"
 
 	"github.com/Sorry4Nothing/stellwerk/internal/ablage"
+	"github.com/Sorry4Nothing/stellwerk/internal/anschreiben"
 	"github.com/Sorry4Nothing/stellwerk/internal/config"
 	"github.com/Sorry4Nothing/stellwerk/internal/model"
 	"github.com/Sorry4Nothing/stellwerk/internal/store"
@@ -248,7 +249,7 @@ func (d *Dienst) Detail(ctx context.Context, jobID int64) (model.VersandDetail, 
 		if v.Zustand != model.VersandEntwurf {
 			out.Datei = &model.VersandDatei{Name: v.DateiName, Groesse: v.DateiGroesse, Gross: v.DateiGroesse >= model.GrosseBewerbung, Beilagen: append([]string{}, v.Beilagen...)}
 		}
-		if v.Art != model.WegFormular || gesperrt(v.Zustand) {
+		if v.Art != model.WegFormular && v.Zustand != model.VersandEntwurf || gesperrt(v.Zustand) {
 			return out, nil
 		}
 		// Beim Formular gibt es keine Mail. Der Vorschlag darunter gilt, falls der Nutzer doch per Mail schreiben will.
@@ -263,9 +264,28 @@ func (d *Dienst) Detail(ctx context.Context, jobID int64) (model.VersandDetail, 
 	if err != nil {
 		return out, err
 	}
-	titel := einzeilig(j.Titel)
-	out.Betreff = kuerzen("Bewerbung als "+titel, maxBetreff)
-	out.Text = "Guten Tag\n\nGerne bewerbe ich mich bei Ihnen als " + titel + ". Meine Unterlagen finden Sie im Anhang.\n\nFreundliche Grüsse\n" + name(dos)
+	// Dieselbe Anrede wie im Anschreiben. Ohne eigenes Anschreiben entscheidet das Inserat, im Zweifel «Sie».
+	form := anschreiben.Form(j.Text)
+	brief, err := d.Store.AnschreibenLesen(ctx, jobID)
+	if err != nil {
+		return out, err
+	}
+	if brief != nil && brief.Teile.Form != "" && !dos.Word {
+		form = brief.Teile.Form
+	}
+	if v != nil && v.Art != model.WegFormular {
+		// Hat der Brief inzwischen die andere Anrede, zieht ein unveränderter Vorschlag mit. Eigener Text bleibt.
+		andere := model.AnredeDu
+		if form == model.AnredeDu {
+			andere = model.AnredeSie
+		}
+		if out.Text == anschreiben.Mailtext(andere, j.Titel, name(dos)) {
+			out.Text = anschreiben.Mailtext(form, j.Titel, name(dos))
+		}
+		return out, nil
+	}
+	out.Betreff = kuerzen("Bewerbung als "+anschreiben.Titel(j.Titel), maxBetreff)
+	out.Text = anschreiben.Mailtext(form, j.Titel, name(dos))
 	return out, nil
 }
 
@@ -362,6 +382,9 @@ func (d *Dienst) unterlagen(ctx context.Context, jobID int64) (v model.Versand, 
 	a = angaben[jobID]
 	if !a.Erzeugt {
 		return v, nil, a, ungueltig("Erzeuge zuerst Word und PDF zur neuesten Version des Dossiers")
+	}
+	if a.NichtFrei {
+		return v, nil, a, konflikt("Gib das Anschreiben zuerst frei")
 	}
 	dos, err := d.Store.Dossier(ctx, jobID, a.Version)
 	if err != nil {
@@ -541,6 +564,9 @@ func (d *Dienst) geaendert(ctx context.Context, v model.Versand) (string, error)
 	a := angaben[v.JobID]
 	if a.Version != v.DossierVersion || !a.Erzeugt {
 		return "Das Dossier hat eine neue Version.", nil
+	}
+	if a.NichtFrei {
+		return "Das Anschreiben ist nicht mehr freigegeben.", nil
 	}
 	if a.Weg.Adresse != v.Empfaenger {
 		return "Der Empfänger hat sich geändert.", nil

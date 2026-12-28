@@ -16,6 +16,7 @@ import (
 	_ "time/tzdata"
 
 	"github.com/Sorry4Nothing/stellwerk/internal/ablage"
+	"github.com/Sorry4Nothing/stellwerk/internal/anschreiben"
 	"github.com/Sorry4Nothing/stellwerk/internal/config"
 	"github.com/Sorry4Nothing/stellwerk/internal/db"
 	"github.com/Sorry4Nothing/stellwerk/internal/model"
@@ -491,5 +492,97 @@ func TestAdresseAusDemTextBeimOeffnen(t *testing.T) {
 	u.dossier(j.ID)
 	if d := u.detail(); d.Empfaenger != "jobs@neu-ag.example" || d.Weg.AusInserat || d.Weg.Fundstelle == model.FundstelleInserat || d.WegBestaetigt {
 		t.Errorf("Detail = %+v", d)
+	}
+}
+
+// Die Mail spricht die Firma an wie das Anschreiben: wie im Inserat, im Zweifel «Sie». Was der Nutzer im Brief wählt, gilt.
+func TestMailtextMitDerselbenAnredeWieDerBrief(t *testing.T) {
+	ctx, u := context.Background(), aufbau(t, model.VersandTest)
+	detail := func() model.VersandDetail {
+		t.Helper()
+		d, err := u.Detail(ctx, u.job)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	pruefen := func(was, mit, ohne string) {
+		t.Helper()
+		if text := detail().Text; !strings.Contains(text, mit) || strings.Contains(text, ohne) {
+			t.Errorf("%s: %q", was, text)
+		}
+	}
+	pruefen("ohne Text", "bei Ihnen", "euch")
+	if err := u.Store.InseratTextSetzen(ctx, u.job, "Du entwickelst mit uns Software. Dein Team freut sich auf deine Ideen."); err != nil {
+		t.Fatal(err)
+	}
+	pruefen("Du-Inserat", "bei euch", "Ihnen")
+
+	// Eigenes Anschreiben in der Sie-Form, noch nicht freigegeben.
+	d, err := u.Store.DossierAnlegen(ctx, u.job, `{"person":{"name":"Alex Muster"}}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := u.Store.DossierDateien(ctx, d.ID, "1/v2/Anschreiben.pdf", "1/v2/b.pdf"); err != nil {
+		t.Fatal(err)
+	}
+	brief := model.Anschreiben{JobID: u.job, Zustand: model.AnschreibenEntwurf, DossierVersion: d.Version, Teile: model.BriefTeile{Form: model.AnredeSie}}
+	if err := u.Store.AnschreibenSpeichern(ctx, brief); err != nil {
+		t.Fatal(err)
+	}
+	pruefen("Brief in Sie-Form", "bei Ihnen", "euch")
+
+	// Ohne Freigabe des Anschreibens lässt sich die Bewerbung nicht prüfen, und eine zurückgezogene Freigabe hebt die Prüfung auf.
+	geprueft := func() error { return u.Geprueft(ctx, u.job, "bewerbung@muster-ag.example", "Bewerbung", "Text") }
+	if err := geprueft(); err == nil || !strings.Contains(err.Error(), "Anschreiben zuerst frei") {
+		t.Fatalf("ohne Freigabe: %v", err)
+	}
+	brief.Zustand = model.AnschreibenFreigegeben
+	if err := errors.Join(u.Store.AnschreibenSpeichern(ctx, brief), geprueft()); err != nil {
+		t.Fatal(err)
+	}
+	if s := detail().Stand; s != model.VersandBereit {
+		t.Fatalf("Stand %q", s)
+	}
+	// Die letzte Sperre gilt auch, wenn die Freigabe erst nach dem letzten Blick auf den Stand wegfällt.
+	if err := u.Store.VersandFreigeben(ctx, u.job, detail().Pruefsumme, model.VersandTest, u.uhr); err != nil {
+		t.Fatal(err)
+	}
+	geplant, err := u.Store.VersandLesen(ctx, u.job)
+	if err != nil {
+		t.Fatal(err)
+	}
+	brief.Zustand = model.AnschreibenVerworfen
+	if err := u.Store.AnschreibenSpeichern(ctx, brief); err != nil {
+		t.Fatal(err)
+	}
+	if err := u.Store.VersandBeginnen(ctx, *geplant, "id"); !errors.Is(err, store.ErrVersandLaeuft) {
+		t.Errorf("Versand ohne Freigabe begonnen: %v", err)
+	}
+	if d := detail(); d.Stand != model.VersandEntwurf || !strings.Contains(d.Grund, "nicht mehr freigegeben") {
+		t.Errorf("nach dem Verwerfen: %q %q", d.Stand, d.Grund)
+	}
+
+	// Der geprüfte Text war der Vorschlag: wechselt der Brief die Anrede, zieht er mit. Eigener Text bleibt.
+	form := func(zustand, f string) {
+		t.Helper()
+		brief.Zustand, brief.Teile.Form = zustand, f
+		if err := u.Store.AnschreibenSpeichern(ctx, brief); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, eigen := range []bool{false, true} {
+		form(model.AnschreibenFreigegeben, model.AnredeSie)
+		text := anschreiben.Mailtext(model.AnredeSie, "Entwickler", "Alex Muster")
+		if eigen {
+			text += "\n\nPS: Ich melde mich bei Ihnen."
+		}
+		if err := u.Geprueft(ctx, u.job, "bewerbung@muster-ag.example", "Bewerbung", text); err != nil {
+			t.Fatal(err)
+		}
+		form(model.AnschreibenEntwurf, model.AnredeDu)
+		if d := detail(); eigen && d.Text != text || !eigen && d.Text != anschreiben.Mailtext(model.AnredeDu, "Entwickler", "Alex Muster") {
+			t.Errorf("eigener Text %v: %q", eigen, d.Text)
+		}
 	}
 }
