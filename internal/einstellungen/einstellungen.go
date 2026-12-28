@@ -32,6 +32,9 @@ const (
 	KeySucheZeiten  = "suche_zeiten"
 	KeyBeilagen     = "beilagen_standard"
 	KeyMonatsziel   = "monatsziel"
+	KeyDossiersAb   = "dossiers_ab_match"
+	KeyFloskeln     = "floskeln"
+	KeySperrwoerter = "sperrwoerter"
 	KeyClaude       = "claude_zuletzt" // letzter Zugriff über den API-Port, nur zur Anzeige
 )
 
@@ -99,6 +102,9 @@ func (d *Dienst) lesen(ctx context.Context) (model.Einstellungen, Gespeichert, e
 	lies(roh, KeySucheZeiten, &e.Suche.Zeiten)
 	lies(roh, KeyBeilagen, &e.BeilagenStandard)
 	lies(roh, KeyMonatsziel, &e.Monatsziel)
+	lies(roh, KeyDossiersAb, &e.DossiersAbMatch)
+	lies(roh, KeyFloskeln, &e.Floskeln)
+	lies(roh, KeySperrwoerter, &e.Sperrwoerter)
 	return e, roh, nil
 }
 

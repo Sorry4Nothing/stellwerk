@@ -186,14 +186,17 @@ type VersandAngabe struct {
 	Weg     model.Bewerbungsweg
 	Fest    bool
 	Version int  // neueste Version des Dossiers, 0 = keines
-	Erzeugt bool // zu ihr gibt es Word und PDF
+	Erzeugt bool // zu ihr gibt es Dateien
+	// NichtFrei: sie stammt aus der eigenen Vorlage und das Anschreiben ist nicht (mehr) freigegeben.
+	NichtFrei bool
 }
 
 // VersandAngaben liefert Weg und Dossier-Stand der Stellen in einer Abfrage.
 func (s *Store) VersandAngaben(ctx context.Context, jobIDs []int64) (map[int64]VersandAngabe, error) {
 	ids, _ := json.Marshal(append([]int64{}, jobIDs...))
 	rows, err := s.db.QueryContext(ctx, `SELECT j.id, j.weg_art, j.weg_adresse, j.weg_fundstelle, j.weg_aus_inserat, j.weg_fest,
-			COALESCE(d.version, 0), COALESCE(d.docx_pfad, '') != ''
+			COALESCE(d.version, 0), COALESCE(d.docx_pfad, '') != '',
+			COALESCE(d.docx_pfad, '') LIKE '%.pdf' AND NOT EXISTS (SELECT 1 FROM anschreiben a WHERE a.job_id = j.id AND a.zustand = 'freigegeben' AND a.dossier_version = d.version)
 		FROM job j LEFT JOIN dossier d ON d.job_id = j.id AND d.version = (SELECT MAX(version) FROM dossier WHERE job_id = j.id)
 		WHERE j.id IN (SELECT value FROM json_each(?))`, string(ids))
 	if err != nil {
@@ -204,7 +207,7 @@ func (s *Store) VersandAngaben(ctx context.Context, jobIDs []int64) (map[int64]V
 	for rows.Next() {
 		var id int64
 		var a VersandAngabe
-		if err := rows.Scan(&id, &a.Weg.Art, &a.Weg.Adresse, &a.Weg.Fundstelle, &a.Weg.AusInserat, &a.Fest, &a.Version, &a.Erzeugt); err != nil {
+		if err := rows.Scan(&id, &a.Weg.Art, &a.Weg.Adresse, &a.Weg.Fundstelle, &a.Weg.AusInserat, &a.Fest, &a.Version, &a.Erzeugt, &a.NichtFrei); err != nil {
 			return nil, err
 		}
 		out[id] = a

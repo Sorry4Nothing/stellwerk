@@ -14,6 +14,9 @@ export function einstellungen(ueber: Partial<Einstellungen> = {}): Einstellungen
     suche: { aktiv: true, zeiten: ['06:00'] },
     beilagen_standard: [],
     monatsziel: 10,
+    dossiers_ab_match: 0,
+    floskeln: [],
+    sperrwoerter: [],
     claude: { port_aktiv: true, zuletzt: '2026-12-22T05:20:00Z' },
     ...ueber,
   };

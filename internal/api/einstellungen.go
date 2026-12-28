@@ -72,6 +72,12 @@ func (a *API) antwortEinstellungen(r *http.Request) (einstellungenAntwort, error
 	if e.Suche.Zeiten == nil {
 		e.Suche.Zeiten = []string{}
 	}
+	if e.Floskeln == nil {
+		e.Floskeln = []string{}
+	}
+	if e.Sperrwoerter == nil {
+		e.Sperrwoerter = []string{}
+	}
 	if e.BeilagenStandard == nil {
 		e.BeilagenStandard = []string{}
 	}
@@ -107,6 +113,9 @@ type einstellungenPatch struct {
 	StartDatum   *string   `json:"start_datum"`
 	Beilagen     *[]string `json:"beilagen_standard"`
 	Monatsziel   *int      `json:"monatsziel"`
+	DossiersAb   *int      `json:"dossiers_ab_match"`
+	Floskeln     *[]string `json:"floskeln"`
+	Sperrwoerter *[]string `json:"sperrwoerter"`
 	Suche        *struct {
 		Aktiv  *bool     `json:"aktiv"`
 		Zeiten *[]string `json:"zeiten"`
@@ -185,6 +194,32 @@ func (a *API) einstellungenAendern(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		setze(einstellungen.KeyMonatsziel, *p.Monatsziel)
+	}
+	if (p.DossiersAb != nil || p.Floskeln != nil || p.Sperrwoerter != nil) && !a.dashboard { // die Regeln für das Anschreiben setzt nur der Mensch
+		fehler(w, http.StatusForbidden, nurImDashboard)
+		return
+	}
+	if p.DossiersAb != nil {
+		if *p.DossiersAb < 0 || *p.DossiersAb > 100 {
+			fehler(w, http.StatusUnprocessableEntity, "Der Match für Dossiers muss zwischen 0 (aus) und 100 liegen")
+			return
+		}
+		setze(einstellungen.KeyDossiersAb, *p.DossiersAb)
+	}
+	for _, l := range []struct {
+		key  string
+		neu  *[]string
+		name string
+	}{{einstellungen.KeyFloskeln, p.Floskeln, "Floskeln"}, {einstellungen.KeySperrwoerter, p.Sperrwoerter, "Sperrwörter"}} {
+		if l.neu == nil {
+			continue
+		}
+		liste, msg := wortlistePruefen(*l.neu, l.name)
+		if msg != "" {
+			fehler(w, http.StatusUnprocessableEntity, msg)
+			return
+		}
+		setze(l.key, liste)
 	}
 	if p.Beilagen != nil {
 		if !a.dashboard { // was an eine Bewerbung kommt, wählt nur der Mensch im Dashboard
@@ -268,6 +303,22 @@ func stichwoerterPruefen(in []string) ([]string, string) {
 		if !slices.ContainsFunc(out, func(x string) bool { return strings.EqualFold(x, s) }) {
 			out = append(out, s)
 		}
+	}
+	return out, ""
+}
+
+// wortlistePruefen säubert die Listen für das Anschreiben: höchstens 200 Einträge mit je 80 Zeichen, ohne Doppelte.
+func wortlistePruefen(in []string, name string) ([]string, string) {
+	out := []string{}
+	for _, s := range in {
+		s = strings.Join(strings.Fields(s), " ")
+		if s == "" || slices.ContainsFunc(out, func(x string) bool { return strings.EqualFold(x, s) }) {
+			continue
+		}
+		if len(out) == 200 || utf8.RuneCountInString(s) > 80 || strings.ContainsFunc(s, unicode.IsControl) {
+			return nil, name + ": höchstens 200 Einträge mit je 80 Zeichen"
+		}
+		out = append(out, s)
 	}
 	return out, ""
 }
