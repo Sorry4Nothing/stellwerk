@@ -104,7 +104,7 @@ export interface BewertungStand {
 }
 
 /** GET /jobs/vorfilter: Stellen im Status «gefunden» nach dem Urteil des Vorfilters. */
-export type VorfilterArt = 'abgelaufen' | 'titel' | 'pensum' | 'ort' | 'stichwort' | 'andere';
+export type VorfilterArt = 'abgelaufen' | 'titel' | 'pensum' | 'ort' | 'stichwort' | 'titel_profil' | 'keine_stelle' | 'andere';
 
 export type VorfilterVorbehaltArt = 'it_ohne_stichwort' | 'pensum';
 
@@ -166,16 +166,65 @@ export interface Lauf {
   fehler: string;
 }
 
-export interface JobsFilter {
-  /** Kommagetrennte Status */
+/** Filter, die für die Liste und für die Zahlen gelten. */
+export interface JobsGrundfilter {
+  /** Kommagetrennte Status, leer = alle */
   status?: string;
   suche?: string;
-  min_match?: number;
-  vorfilter?: 'ok' | 'vorbehalt' | 'aus';
+  /** genauer Name */
+  firma?: string;
+  vermittler?: 'ja' | 'nein';
+  /** Mindestwert in Prozent */
+  pensum?: number;
+  vorbehalt?: 'nur' | 'ohne';
+  /** ohne Aussortierte */
+  ohne_aus?: '1';
+  /** ohne Abgelaufene */
   offen?: '1';
+}
+
+export interface JobsFilter extends JobsGrundfilter {
+  min_match?: number;
+  bewertet?: 'ja' | 'nein';
   sortierung?: 'neu' | 'match' | 'titel';
+  /** höchstens 500 */
   limit?: number;
   offset?: number;
+}
+
+export interface JobsZahlenFilter extends JobsGrundfilter {
+  /** `stand` einer früheren Antwort: `neu` zählt, was seither dazugekommen ist. */
+  seit?: string;
+  /** Gelten nur für `neu`. */
+  bewertet?: 'ja' | 'nein';
+  min_match?: number;
+}
+
+/** GET /jobs/zahlen */
+export interface JobsZahlen {
+  /** Im Filter: mit Match, wartet auf Bewertung, ohne Inserat-Text (und darum ohne Match). */
+  bewertet: number;
+  wartet: number;
+  ohne_text: number;
+  /** Alle Stellen, ohne Filter */
+  gespeichert: number;
+  initiativ: number;
+  /** Alle Firmen aller Stellen, sortiert */
+  firmen: string[];
+  stand: string;
+  /** 0 ohne `seit` */
+  neu: number;
+}
+
+/** GET /initiativ: IT-Firma, deren Karriereseite zu Initiativbewerbungen einlädt. */
+export interface Initiativ {
+  id: number;
+  firma: string;
+  ort: string;
+  /** Fremder Inhalt: nur http(s) verlinken. */
+  url: string;
+  kontakt: string;
+  zuletzt_gesehen: string;
 }
 
 export interface StelleEingabe {

@@ -1,6 +1,7 @@
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { KarteTreffer } from '../../api';
 import { DAUER, useErscheinen, type Eintrag as Zeile } from '../../bewegung';
-import { Button, ButtonLink, Segment, Vorbehalt } from '../../ui';
+import { Button, ButtonLink, Segment, Vorbehalt, zahl } from '../../ui';
 import { matchWort, type Sortierung } from './logik';
 
 const SORTIERUNGEN = [
@@ -8,6 +9,9 @@ const SORTIERUNGEN = [
   { wert: 'naehe', label: 'Nähe' },
   { wert: 'neu', label: 'Neu' },
 ] as const;
+
+/** So viele Zeilen stehen auf einmal da; tausend und mehr machen die Seite träge. */
+const SCHRITT = 100;
 
 interface Props {
   treffer: readonly KarteTreffer[];
@@ -23,33 +27,68 @@ interface Props {
 }
 
 /** Die Stellen als aufklappbare Liste. Sie ist zugleich die Textalternative zur Karte. */
-export function Trefferliste({ treffer, ohneOrt, sortierung, onSortierung, gewaehlt, onWaehlen, onPasstNicht, ueberstrichen }: Props) {
-  // Zeilen, die dazukommen, gleiten herein; Zeilen, die verschwinden (Umkreis, «Passt nicht»), blenden aus.
-  const zeilen = useErscheinen(treffer, DAUER.erscheinen);
-  const ohneOrtZeilen = useErscheinen(ohneOrt, DAUER.erscheinen);
+export function Trefferliste({ treffer, ohneOrt, sortierung, onSortierung, ...rest }: Props) {
   return (
     <>
       <div className="karte-sortierung">
         <Segment legende="Sortieren nach" wert={sortierung} optionen={SORTIERUNGEN} onChange={onSortierung} />
       </div>
-      {zeilen.length > 0 && (
-        <ul className="liste">
-          {zeilen.map((z) => (
-            <Eintrag key={z.t.id} z={z} offen={z.t.id === gewaehlt} onWaehlen={onWaehlen} onPasstNicht={onPasstNicht} ueberstrichen={ueberstrichen} />
-          ))}
-        </ul>
-      )}
-      {ohneOrtZeilen.length > 0 && (
+      {/* Neue Sortierung: wieder die ersten 100, ohne dass alle Zeilen ein- und ausblenden. */}
+      <Zeilen key={sortierung} treffer={treffer} {...rest} />
+      {ohneOrt.length > 0 && (
         <section aria-labelledby="ohne-ort">
           <h2 id="ohne-ort" className="liste-gruppe">
-            Ort nicht auf der Karte ({ohneOrt.length})
+            Ort nicht auf der Karte ({zahl(ohneOrt.length)})
           </h2>
-          <ul className="liste">
-            {ohneOrtZeilen.map((z) => (
-              <Eintrag key={z.t.id} z={z} offen={z.t.id === gewaehlt} onWaehlen={onWaehlen} onPasstNicht={onPasstNicht} ueberstrichen={ueberstrichen} />
-            ))}
-          </ul>
+          <Zeilen treffer={ohneOrt} {...rest} />
         </section>
+      )}
+    </>
+  );
+}
+
+function Zeilen({ treffer, gewaehlt, ...rest }: Omit<Props, 'ohneOrt' | 'sortierung' | 'onSortierung'>) {
+  const [grenze, setGrenze] = useState(SCHRITT);
+  const liste = useRef<HTMLUListElement>(null);
+  const fokusAb = useRef<number | null>(null);
+  // Eine auf der Karte gewählte Stelle steht immer in der Liste, notfalls als letzte Zeile: nur dort stehen ihre Angaben.
+  const gezeigt = useMemo(() => {
+    const oben = treffer.slice(0, grenze);
+    const gewaehlte = gewaehlt === null ? undefined : treffer.slice(grenze).find((t) => t.id === gewaehlt);
+    return gewaehlte ? [...oben, gewaehlte] : oben;
+  }, [treffer, grenze, gewaehlt]);
+  // Zeilen, die dazukommen, gleiten herein; Zeilen, die verschwinden (Umkreis, «Passt nicht»), blenden aus.
+  const zeilen = useErscheinen(gezeigt, DAUER.erscheinen);
+
+  // Nach «Mehr laden» geht der Fokus auf die erste neue Zeile, der Knopf rückt nach unten oder verschwindet.
+  useLayoutEffect(() => {
+    if (fokusAb.current === null) return;
+    liste.current?.children[fokusAb.current]?.querySelector('button')?.focus();
+    fokusAb.current = null;
+  }, [grenze]);
+
+  if (zeilen.length === 0) return null;
+  return (
+    <>
+      <ul className="liste" ref={liste}>
+        {zeilen.map((z) => (
+          <Eintrag key={z.t.id} z={z} offen={z.t.id === gewaehlt} {...rest} />
+        ))}
+      </ul>
+      {treffer.length > grenze && (
+        <div className="liste-mehr">
+          <span>
+            {zahl(grenze)} von {zahl(treffer.length)} gezeigt
+          </span>
+          <Button
+            onClick={() => {
+              fokusAb.current = grenze;
+              setGrenze(grenze + SCHRITT);
+            }}
+          >
+            Mehr laden
+          </Button>
+        </div>
       )}
     </>
   );

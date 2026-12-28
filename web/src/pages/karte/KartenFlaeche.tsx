@@ -3,7 +3,7 @@
 // Man kann sie ziehen, zoomen und mit der Tastatur bedienen (useKartenBedienung); die Gesten setzen die gemeinsame Kamera.
 // Datenschutz: swisstopo sieht den ungefähren Kartenausschnitt (die Kacheln, die wir anfordern, auch die, die man selbst
 // ansteuert), nie die Adresse; Zuhause und Treffer werden nur im Browser gezeichnet. Die Liste neben der Karte ist die Textalternative.
-import { Suspense, lazy, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { Suspense, lazy, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import type { KarteTreffer, Punkt } from '../../api';
 import { DAUER, animiere, fahre, useErscheinen, useReduziert } from '../../bewegung';
 import {
@@ -72,6 +72,14 @@ interface Lage {
 
 const ZWEI_PI = 2 * Math.PI;
 
+/** Dieselbe Liste wie beim letzten Zeichnen, wenn sie dieselben Stellen enthält: die Seite filtert jedes Mal neu. */
+function useGleicheListe<T>(liste: readonly T[]): readonly T[] {
+  const [alt, setAlt] = useState(liste);
+  if (alt === liste || (alt.length === liste.length && alt.every((x, i) => x === liste[i]))) return alt;
+  setAlt(liste);
+  return liste;
+}
+
 export function KartenFlaeche({ zuhause, umkreisKm, treffer, gewaehlt = null, onWaehlen, onUmkreis, suche, ueberstrichen, radNurMitStrg = false }: Props) {
   const svg = useRef<SVGSVGElement>(null);
   const ziehen = useRef<{ km: number; px: number } | null>(null); // Umkreis und Ringradius (Bildpunkte) beim Anfassen
@@ -101,9 +109,9 @@ export function KartenFlaeche({ zuhause, umkreisKm, treffer, gewaehlt = null, on
   const linien = rasterPfad(g, mitte, ruheRaster);
 
   // Stellen, die gerade verschwinden, bleiben für das Ausblenden noch kurz stehen.
-  const eintraege = useErscheinen(treffer, DAUER.erscheinen);
+  const eintraege = useErscheinen(useGleicheListe(treffer), DAUER.erscheinen);
   const zustand = new Map(eintraege.map((e) => [e.t.id, e]));
-  const alle = eintraege.map((e) => e.t);
+  const alle = useMemo(() => eintraege.map((e) => e.t), [eintraege]);
   const interaktiv = onWaehlen !== undefined;
 
   // --- gemeinsame Kamera: Kartenbild und Zeichnung folgen ihr in jedem Bild der Bewegung ---------------------
@@ -114,7 +122,13 @@ export function KartenFlaeche({ zuhause, umkreisKm, treffer, gewaehlt = null, on
   const bewegt = useRef(false);
   const zurueck = useRef<Kamera | null>(null); // Ausschnitt des Menschen vor einer Auswahl, dorthin geht es beim Abwählen zurück
   const vk = frei && zuhause && frei.lat === zuhause.lat && frei.lon === zuhause.lon ? frei.kamera : ruhe; // gilt nur für das Zuhause, bei dem er entstand
-  const { markierungen, beschriftungen } = zuhause && vk ? verteilen(g, zuhause, umkreisKm, alle, vk) : { markierungen: [], beschriftungen: [] };
+  // Bei Tausenden Stellen teuer: nur neu rechnen, wenn sich Stellen, Ausschnitt oder Grösse ändern, nicht bei jeder Auswahl.
+  const { markierungen, beschriftungen } = useMemo(
+    () => (zuhause && vk ? verteilen(g, zuhause, umkreisKm, alle, vk) : { markierungen: [], beschriftungen: [] }),
+    // `g` und `vk` sind jedes Mal neue Objekte mit denselben Werten.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [g.breite, g.hoehe, zuhause, umkreisKm, alle, vk?.lat, vk?.lon, vk?.zoom],
+  );
 
   // Der Weg bleibt nach dem Abwählen noch stehen (und blendet aus), bis die nächste Stelle gewählt wird.
   const [wegId, setWegId] = useState(gewaehlt);

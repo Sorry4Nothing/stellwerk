@@ -10,6 +10,7 @@ import (
 	"golang.org/x/net/html/charset"
 
 	"github.com/Sorry4Nothing/stellwerk/internal/crawler"
+	"github.com/Sorry4Nothing/stellwerk/internal/jobseite"
 	"github.com/Sorry4Nothing/stellwerk/internal/model"
 )
 
@@ -22,8 +23,10 @@ import (
 //     Stellenbezeichnung ist. Ergibt Einträge nur mit Titel und Adresse; der
 //     Adapter liest dann die Detailseite.
 //
-// Menü, Kopf, Fuss und Seitenleisten werden vorher entfernt. Sagt die Seite
-// «keine offenen Stellen», oder passt keiner der beiden Fälle, gibt es keine Stelle.
+// Menü, Kopf, Fuss und Seitenleisten werden vorher entfernt. Passt keiner der beiden
+// Fälle, gibt es keine Stelle. Einstiegsseiten, Menüpunkte und Initiativbewerbungen sind
+// nie eine (Paket jobseite). Sagt die Seite «keine offenen Stellen», gilt ein Listeneintrag
+// erst, wenn seine Detailseite ein Inserat ist (siehe unbestaetigt).
 
 const (
 	maxHTMLTiefe = 500 // tiefer verschachtelte Teile verwerfen wir (Schutz vor Stapelüberlauf)
@@ -45,12 +48,8 @@ var blockElement = map[atom.Atom]bool{
 	atom.Hr: true, atom.H1: true, atom.H2: true, atom.H3: true, atom.H4: true, atom.H5: true, atom.H6: true,
 }
 
-// htmlStellen: siehe oben. Gibt nichts zurück, wenn die Seite nicht lesbar ist.
-func htmlStellen(seite *crawler.Antwort, q model.Quelle) []model.NeueStelle {
-	basis, err := url.Parse(seite.URL)
-	if err != nil {
-		return nil
-	}
+// inhalt liest die Seite ohne Menü, Kopf und Fuss. nil, wenn sie nicht lesbar ist.
+func inhalt(seite *crawler.Antwort) *xhtml.Node {
 	r, err := charset.NewReader(bytes.NewReader(seite.Body), seite.ContentType)
 	if err != nil {
 		return nil
@@ -60,11 +59,40 @@ func htmlStellen(seite *crawler.Antwort, q model.Quelle) []model.NeueStelle {
 		return nil
 	}
 	bereinigen(doc, false, 0)
-	zeilen := textZeilen(doc)
-	if keineStellen.MatchString(strings.Join(zeilen, "\n")) {
+	return doc
+}
+
+// seitenText ist der sichtbare Text einer HTML-Seite, leer bei einem PDF oder einer unlesbaren Seite.
+func seitenText(seite *crawler.Antwort) string {
+	if istPDF(seite) {
+		return ""
+	}
+	doc := inhalt(seite)
+	if doc == nil {
+		return ""
+	}
+	return strings.Join(textZeilen(doc), "\n")
+}
+
+// htmlStellen: siehe oben. Gibt nichts zurück, wenn die Seite nicht lesbar ist.
+func htmlStellen(seite *crawler.Antwort, q model.Quelle) []model.NeueStelle {
+	basis, err := url.Parse(seite.URL)
+	if err != nil {
 		return nil
 	}
-	if s, ok := inserat(doc, zeilen, seite.URL, q); ok {
+	doc := inhalt(seite)
+	if doc == nil {
+		return nil
+	}
+	zeilen := textZeilen(doc)
+	if s, ok := inserat(doc, zeilen, seite.URL, q); ok && !jobseite.KeineStelle(s.Titel, s.Text) &&
+		(!jobseite.SagtKeineOffene(s.Text) || jobseite.EigenerInhalt(s.Text)) {
+		// Eine Einstiegsseite mit eigenen Abschnitten: die verlinkten Stellen gehen vor.
+		if jobseite.WegweiserTitel(s.Titel) {
+			if l := liste(doc, basis, q); len(l) > 0 {
+				return l
+			}
+		}
 		return []model.NeueStelle{s}
 	}
 	return liste(doc, basis, q)
@@ -200,7 +228,7 @@ func liste(doc *xhtml.Node, basis *url.URL, q model.Quelle) []model.NeueStelle {
 			continue // fremder Host, oder dieselbe Seite mit anderem Filter
 		}
 		titel, ok := linkTitel(a, basis)
-		if !ok || (!stellenPfad.MatchString(u.Path) && !markerStelle.MatchString(titel)) {
+		if !ok || jobseite.WegweiserTitel(titel) || jobseite.IstInitiativ(titel, u.String()) || (!stellenPfad.MatchString(u.Path) && !markerStelle.MatchString(titel)) {
 			continue
 		}
 		adresse := u.String()

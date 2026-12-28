@@ -2,7 +2,10 @@ package vorfilter
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
+	"math/rand/v2"
+	"strings"
 	"sync"
 
 	"github.com/Sorry4Nothing/stellwerk/internal/model"
@@ -13,6 +16,9 @@ type Speicher interface {
 	GefundeneStellen(ctx context.Context) ([]model.Job, error)
 	VorfilterSetzen(ctx context.Context, id int64, ergebnis, grund string) error
 }
+
+// stichprobe: so viele neu aussortierte Stellen stehen zum Nachprüfen im Log.
+const stichprobe = 30
 
 // Anwenden prüft eine Stelle und schreibt das Ergebnis nur, wenn es sich ändert.
 func Anwenden(ctx context.Context, sp Speicher, pruefen func(model.Job) (string, string), j model.Job) (bool, error) {
@@ -30,6 +36,8 @@ type Neupruefer struct {
 	Speicher Speicher
 	Pruefen  func(model.Job) (ergebnis, grund string)
 	Log      *slog.Logger
+	// KeineStelle bekommt jede Stelle, die neu als «Keine ausgeschriebene Stelle» gilt (optional, für «Initiativ möglich»).
+	KeineStelle func(ctx context.Context, j model.Job)
 
 	mu      sync.Mutex
 	laeuft  bool
@@ -76,18 +84,38 @@ func (n *Neupruefer) durchgang(ctx context.Context) (geaendert int, err error) {
 		n.log().Error("Vorfilter neu anwenden: Stellen lesen", "fehler", err)
 		return 0, err
 	}
+	vorher, nachher := map[string]int{}, map[string]int{}
+	var neuAus []string
 	for _, j := range jobs {
 		if ctx.Err() != nil {
 			return geaendert, ctx.Err()
 		}
-		ok, e := Anwenden(ctx, n.Speicher, n.Pruefen, j)
+		ergebnis, grund := n.Pruefen(j)
+		vorher[j.Vorfilter]++
+		nachher[ergebnis]++
+		ok, e := Anwenden(ctx, n.Speicher, func(model.Job) (string, string) { return ergebnis, grund }, j)
 		switch {
 		case e != nil:
 			n.log().Error("Vorfilter neu anwenden: speichern", "id", j.ID, "fehler", e)
 			err = e
 		case ok:
 			geaendert++
+			if ergebnis == model.VorfilterAus && j.Vorfilter != ergebnis {
+				neuAus = append(neuAus, fmt.Sprintf("%d %s (%s)", j.ID, j.Titel, grund))
+			}
+			if n.KeineStelle != nil && Art(grund) == ArtKeineStelle {
+				n.KeineStelle(ctx, j)
+			}
 		}
+	}
+	if geaendert > 0 {
+		n.log().Info("Vorfilter vorher und nachher", "ok_vorher", vorher[model.VorfilterOK], "ok", nachher[model.VorfilterOK],
+			"vorbehalt_vorher", vorher[model.VorfilterVorbehalt], "vorbehalt", nachher[model.VorfilterVorbehalt],
+			"aus_vorher", vorher[model.VorfilterAus], "aus", nachher[model.VorfilterAus])
+	}
+	if len(neuAus) > 0 { // eine Zeile, damit sie im kurzen Log-Auszug Platz hat
+		rand.Shuffle(len(neuAus), func(a, b int) { neuAus[a], neuAus[b] = neuAus[b], neuAus[a] })
+		n.log().Info("Neu aussortiert, zufällige Auswahl", "anzahl", len(neuAus), "stellen", strings.Join(neuAus[:min(stichprobe, len(neuAus))], " | "))
 	}
 	return geaendert, err
 }

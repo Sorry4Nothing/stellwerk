@@ -1,16 +1,17 @@
-// Filter und Sortierung der Stellenliste. Alles läuft im Browser über die einmal geladene
-// Liste: die API kennt weder Vermittler, Pensum noch Firma als Filter, und so reagiert
-// die Liste sofort. Der Zustand steht in der Adresse, damit «Zurück zur Liste» ihn behält.
-import type { Job, Status } from '../../api';
+// Reiter, Filter und Sortierung der Stellenliste. Gefiltert, sortiert und gezählt wird auf dem Server.
+// Der Zustand steht in der Adresse, damit «Zurück zur Liste» ihn behält.
+import type { Job, JobsFilter, JobsGrundfilter, JobsZahlenFilter, Status } from '../../api';
 
+export type Ansicht = 'bewertet' | 'unbewertet' | 'initiativ';
 export type StatusFilter = 'offen' | 'alle' | Status;
-export type MatchFilter = 'alle' | '50' | '70' | '80' | 'ohne';
+export type MatchFilter = 'alle' | '50' | '70' | '80';
 export type VermittlerFilter = 'alle' | 'direkt' | 'vermittler';
 export type PensumFilter = 'alle' | '60' | '80' | '100';
 export type Sortierung = 'match' | 'neu' | 'titel';
 export type VorbehaltFilter = 'zeigen' | 'nur' | 'ausblenden';
 
 export interface Filter {
+  ansicht: Ansicht;
   suche: string;
   status: StatusFilter;
   match: MatchFilter;
@@ -25,6 +26,7 @@ export interface Filter {
 }
 
 export const STANDARD: Filter = {
+  ansicht: 'bewertet',
   suche: '',
   status: 'offen',
   match: 'alle',
@@ -36,6 +38,15 @@ export const STANDARD: Filter = {
   vorbehalt: 'zeigen',
   abgelaufene: false,
 };
+
+/** Unbewertete haben keinen Match: dort steht das Neueste zuerst. */
+const standardSortierung = (a: Ansicht): Sortierung => (a === 'unbewertet' ? 'neu' : 'match');
+
+/** Derselbe Filter auf einem anderen Reiter. Der Match gilt nur für Bewertete, die Sortierung folgt dem Reiter, wenn du sie nicht geändert hast. */
+export function mitAnsicht(f: Filter, ansicht: Ansicht): Filter {
+  const sortierung = f.sortierung === 'titel' ? 'titel' : standardSortierung(ansicht);
+  return { ...f, ansicht, sortierung, match: ansicht === 'unbewertet' ? 'alle' : f.match };
+}
 
 /** Status, die «noch nicht beworben» heissen: das ist, was auf der Stellenliste zu tun ist. */
 const OFFEN: readonly Status[] = ['gefunden', 'dossier_bereit'];
@@ -57,14 +68,18 @@ function eins<T extends string>(wert: string | null, erlaubt: readonly string[],
 
 /** Liest den Filter aus der Adresse. Unbekannte Werte fallen auf den Standard zurück. */
 export function filterAusAdresse(p: URLSearchParams): Filter {
+  // Alte Adressen: «noch nicht bewertet» war früher ein Wert des Match-Filters.
+  const ansicht = p.get('match') === 'ohne' ? 'unbewertet' : eins<Ansicht>(p.get('ansicht'), ['bewertet', 'unbewertet', 'initiativ'], STANDARD.ansicht);
+  const unbewertet = ansicht === 'unbewertet';
   return {
+    ansicht,
     suche: p.get('q') ?? '',
     status: eins(p.get('status'), ['offen', 'alle', ...STATUS_WERTE], STANDARD.status),
-    match: eins(p.get('match'), ['alle', '50', '70', '80', 'ohne'], STANDARD.match),
+    match: unbewertet ? 'alle' : eins(p.get('match'), ['alle', '50', '70', '80'], STANDARD.match),
     firma: p.get('firma') ?? '',
     vermittler: eins(p.get('vermittler'), ['alle', 'direkt', 'vermittler'], STANDARD.vermittler),
     pensum: eins(p.get('pensum'), ['alle', '60', '80', '100'], STANDARD.pensum),
-    sortierung: eins(p.get('sort'), ['match', 'neu', 'titel'], STANDARD.sortierung),
+    sortierung: eins(p.get('sort'), unbewertet ? ['neu', 'titel'] : ['match', 'neu', 'titel'], standardSortierung(ansicht)),
     aussortierte: p.get('aussortierte') === '1',
     vorbehalt: eins(p.get('vorbehalt'), ['zeigen', 'nur', 'ausblenden'], STANDARD.vorbehalt),
     abgelaufene: p.get('abgelaufene') === '1',
@@ -74,72 +89,48 @@ export function filterAusAdresse(p: URLSearchParams): Filter {
 /** Schreibt nur, was vom Standard abweicht: kurze Adressen. */
 export function filterInAdresse(f: Filter): URLSearchParams {
   const p = new URLSearchParams();
+  if (f.ansicht !== STANDARD.ansicht) p.set('ansicht', f.ansicht);
   if (f.suche) p.set('q', f.suche);
   if (f.status !== STANDARD.status) p.set('status', f.status);
   if (f.match !== STANDARD.match) p.set('match', f.match);
   if (f.firma) p.set('firma', f.firma);
   if (f.vermittler !== STANDARD.vermittler) p.set('vermittler', f.vermittler);
   if (f.pensum !== STANDARD.pensum) p.set('pensum', f.pensum);
-  if (f.sortierung !== STANDARD.sortierung) p.set('sort', f.sortierung);
+  if (f.sortierung !== standardSortierung(f.ansicht)) p.set('sort', f.sortierung);
   if (f.aussortierte) p.set('aussortierte', '1');
   if (f.vorbehalt !== STANDARD.vorbehalt) p.set('vorbehalt', f.vorbehalt);
   if (f.abgelaufene) p.set('abgelaufene', '1');
   return p;
 }
 
-export const istStandard = (f: Filter) => filterInAdresse(f).size === 0;
+/** Kein Filter gesetzt; der Reiter zählt nicht als Filter. */
+export const istStandard = (f: Filter) => [...filterInAdresse(f).keys()].every((k) => k === 'ansicht');
 
-/** Höchstes bekanntes Pensum der Stelle, 0 = unbekannt. */
-const pensumOben = (j: Job) => Math.max(j.pensum_max, j.pensum_min);
-
-export function passt(j: Job, f: Filter): boolean {
-  if (f.status === 'offen' ? !OFFEN.includes(j.status) : f.status !== 'alle' && j.status !== f.status) return false;
-  if (!f.aussortierte && j.vorfilter === 'aus') return false;
-  if (f.vorbehalt === 'nur' && j.vorfilter !== 'vorbehalt') return false;
-  if (f.vorbehalt === 'ausblenden' && j.vorfilter === 'vorbehalt') return false;
-  if (!f.abgelaufene && j.abgelaufen) return false;
-  if (f.firma && j.firma !== f.firma) return false;
-  if (f.vermittler === 'direkt' && j.ist_vermittler) return false;
-  if (f.vermittler === 'vermittler' && !j.ist_vermittler) return false;
-  if (f.match === 'ohne') {
-    if (j.match !== null) return false;
-  } else if (f.match !== 'alle' && (j.match === null || j.match < Number(f.match))) {
-    return false;
-  }
-  // Stellen ohne Pensumangabe fallen bei einem Pensum-Filter heraus.
-  if (f.pensum !== 'alle' && pensumOben(j) < Number(f.pensum)) return false;
-  const q = f.suche.trim().toLocaleLowerCase('de-CH');
-  if (q && ![j.titel, j.firma, j.ort, j.text].some((t) => t.toLocaleLowerCase('de-CH').includes(q))) return false;
-  return true;
+/** Filter, die für die Liste und für die Zahlen auf den Reitern gelten. */
+export function grundfilter(f: Filter): JobsGrundfilter {
+  return {
+    suche: f.suche.trim() || undefined,
+    status: f.status === 'offen' ? OFFEN.join(',') : f.status === 'alle' ? undefined : f.status,
+    firma: f.firma || undefined,
+    vermittler: f.vermittler === 'alle' ? undefined : f.vermittler === 'vermittler' ? 'ja' : 'nein',
+    pensum: f.pensum === 'alle' ? undefined : Number(f.pensum),
+    vorbehalt: f.vorbehalt === 'zeigen' ? undefined : f.vorbehalt === 'nur' ? 'nur' : 'ohne',
+    ohne_aus: f.aussortierte ? undefined : '1',
+    offen: f.abgelaufene ? undefined : '1',
+  };
 }
 
-const nachTitel = (a: Job, b: Job) => a.titel.localeCompare(b.titel, 'de-CH');
-
-export function sortiert(liste: readonly Job[], s: Sortierung): Job[] {
-  const kopie = [...liste];
-  if (s === 'titel') return kopie.sort(nachTitel);
-  if (s === 'neu') return kopie.sort((a, b) => b.erstmals_gesehen.localeCompare(a.erstmals_gesehen) || b.id - a.id);
-  // Match: hoch zuerst, nicht bewertete am Ende (nie als 0 gezählt). Bei gleichem Match steht «ok» vor «Vorbehalt».
-  const nachVorbehalt = (a: Job, b: Job) => Number(a.vorfilter === 'vorbehalt') - Number(b.vorfilter === 'vorbehalt');
-  return kopie.sort((a, b) => {
-    if (a.match === null && b.match === null) return nachVorbehalt(a, b) || nachTitel(a, b);
-    if (a.match === null) return 1;
-    if (b.match === null) return -1;
-    return b.match - a.match || nachVorbehalt(a, b) || nachTitel(a, b);
-  });
+/** Für die Zahlen: Reiter und Match gelten dort nur für `neu`. Unter «Initiativ möglich» gibt es keine Stellen und nichts Neues. */
+export function zahlenfilter(f: Filter): JobsZahlenFilter {
+  if (f.ansicht === 'initiativ') return grundfilter(f);
+  return {
+    ...grundfilter(f),
+    bewertet: f.ansicht === 'unbewertet' ? 'nein' : 'ja',
+    min_match: f.match === 'alle' ? undefined : Number(f.match),
+  };
 }
 
-export function filtern(liste: readonly Job[], f: Filter): Job[] {
-  return sortiert(
-    liste.filter((j) => passt(j, f)),
-    f.sortierung,
-  );
-}
-
-/** Alle Firmen der Liste, einmal, sortiert. Stellen ohne Firma kommen nicht vor. */
-export function firmen(liste: readonly Job[]): string[] {
-  return [...new Set(liste.map((j) => j.firma).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de-CH'));
-}
+export const listenfilter = (f: Filter): JobsFilter => ({ ...zahlenfilter(f), sortierung: f.sortierung });
 
 /** «80–100 %», «100 %» oder leer bei unbekanntem Pensum. */
 export function pensumText(j: Pick<Job, 'pensum_min' | 'pensum_max'>): string {
@@ -159,3 +150,9 @@ export function sichereAdresse(url: string): string | null {
     return null;
   }
 }
+
+/** Nur eine schlichte Mail-Adresse wird zum mailto-Link; mit «?» oder «&» liessen sich sonst weitere Felder einschleusen. */
+export const mailAdresse = (kontakt: string): string | null => {
+  const k = kontakt.trim();
+  return /^[\w.+-]+@[\w-]+(\.[\w-]+)+$/.test(k) ? `mailto:${k}` : null;
+};

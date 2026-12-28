@@ -147,7 +147,7 @@ function Inhalt({ start, quellen }: { start: JobDetail; quellen: Quelle[] }) {
     <div className="stellen-detail">
       <div className="stellen-hauptspalte">
         <div>
-          <ButtonLink to={`/stellen${state?.liste ?? ''}`}>Zurück zur Liste</ButtonLink>
+          <ButtonLink to={`/stellen${state?.liste ?? ''}`} state={{ zurueck: state?.liste !== undefined }}>Zurück zur Liste</ButtonLink>
         </div>
 
         <header className="stellen-titelzeile">

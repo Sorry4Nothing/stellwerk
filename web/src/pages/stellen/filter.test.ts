@@ -1,99 +1,44 @@
 import { describe, expect, it } from 'vitest';
-import { STANDARD, filterAusAdresse, filterInAdresse, filtern, firmen, istStandard, pensumText, sichereAdresse, type Filter } from './filter';
-import { SAMMLUNG, stelle } from './testdaten';
+import { STANDARD, filterAusAdresse, filterInAdresse, grundfilter, istStandard, listenfilter, mailAdresse, mitAnsicht, pensumText, sichereAdresse, zahlenfilter, type Filter } from './filter';
 
 const mit = (teil: Partial<Filter>): Filter => ({ ...STANDARD, ...teil });
-const ids = (f: Filter) => filtern(SAMMLUNG, f).map((j) => j.id);
+const gesetzt = (o: object) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
 
-const MIT_VORBEHALT = [
-  stelle({ id: 11, titel: 'Cloud Solution Engineer', match: 70, vorfilter: 'vorbehalt', vorfilter_grund: 'IT, aber kein Stichwort' }),
-  stelle({ id: 12, titel: 'Systemtechniker/-in', match: 70 }),
-  stelle({ id: 13, titel: 'Applikationsbetreuer/-in', match: 70 }),
-  stelle({ id: 14, titel: 'Network DevOps Engineer', match: null, vorfilter: 'vorbehalt', vorfilter_grund: 'IT, aber kein Stichwort' }),
-  stelle({ id: 15, titel: 'Support Engineer', match: null }),
-  stelle({ id: 16, titel: 'Projektleiter/-in IT', match: 88, vorfilter: 'vorbehalt', vorfilter_grund: 'Pensum 60 %, du suchst ab 80 %' }),
-];
-
-describe('Vorbehalt', () => {
-  it('zeigt Stellen mit Vorbehalt standardmässig wie «ok»', () => {
-    expect(filtern(MIT_VORBEHALT, STANDARD)).toHaveLength(6);
-    expect(filterAusAdresse(new URLSearchParams()).vorbehalt).toBe('zeigen');
+describe('Parameter an den Server', () => {
+  it('Standard: nur offene, nicht aussortierte, nicht abgelaufene, bewertete Stellen nach Match', () => {
+    expect(gesetzt(listenfilter(STANDARD))).toEqual({ status: 'gefunden,dossier_bereit', ohne_aus: '1', offen: '1', bewertet: 'ja', sortierung: 'match' });
   });
 
-  it('«nur» zeigt nur Vorbehalte, «ausblenden» alle anderen', () => {
-    expect(filtern(MIT_VORBEHALT, mit({ vorbehalt: 'nur' })).map((j) => j.id)).toEqual([16, 11, 14]);
-    expect(filtern(MIT_VORBEHALT, mit({ vorbehalt: 'ausblenden' })).map((j) => j.id)).toEqual([13, 12, 15]);
+  it('übersetzt jeden Filter', () => {
+    const f = mit({ suche: ' react ', status: 'alle', match: '80', firma: 'Alpha AG', vermittler: 'direkt', pensum: '80', vorbehalt: 'ausblenden', aussortierte: true, abgelaufene: true, sortierung: 'titel' });
+    expect(gesetzt(listenfilter(f))).toEqual({ suche: 'react', min_match: 80, firma: 'Alpha AG', vermittler: 'nein', pensum: 80, vorbehalt: 'ohne', bewertet: 'ja', sortierung: 'titel' });
+    expect(grundfilter(mit({ vermittler: 'vermittler', vorbehalt: 'nur', status: 'beworben' }))).toMatchObject({ vermittler: 'ja', vorbehalt: 'nur', status: 'beworben' });
   });
 
-  it('sortiert bei gleichem Match «ok» vor «Vorbehalt», sonst zählt der Match', () => {
-    // 88 vorne, dann 70: ok (Applikation, Systemtechniker) vor Vorbehalt (Cloud), dann unbewertet: ok vor Vorbehalt
-    expect(filtern(MIT_VORBEHALT, STANDARD).map((j) => j.id)).toEqual([16, 13, 12, 11, 15, 14]);
-  });
-
-  it('steht in der Adresse und kommt von dort zurück; Unbekanntes fällt auf den Standard', () => {
-    expect(filterInAdresse(mit({ vorbehalt: 'nur' })).get('vorbehalt')).toBe('nur');
-    expect(filterAusAdresse(new URLSearchParams('vorbehalt=ausblenden')).vorbehalt).toBe('ausblenden');
-    expect(filterAusAdresse(new URLSearchParams('vorbehalt=quatsch')).vorbehalt).toBe('zeigen');
-    expect(istStandard(mit({ vorbehalt: 'nur' }))).toBe(false);
+  it('die Zahlen bekommen Reiter und Match für «neu», aber keine Sortierung', () => {
+    expect(zahlenfilter(mit({ match: '80' }))).toMatchObject({ bewertet: 'ja', min_match: 80 });
+    expect(zahlenfilter(STANDARD)).not.toHaveProperty('sortierung');
+    expect(zahlenfilter(mitAnsicht(STANDARD, 'initiativ'))).not.toHaveProperty('bewertet');
   });
 });
 
-describe('Filter', () => {
-  it('zeigt standardmässig nur offene, nicht aussortierte, nicht abgelaufene Stellen', () => {
-    expect(ids(STANDARD).sort()).toEqual([1, 2, 3]);
+describe('Reiter', () => {
+  it('«Noch nicht bewertet» sortiert nach Neuestem und kennt keinen Match', () => {
+    const f = mitAnsicht(mit({ match: '80', suche: 'react' }), 'unbewertet');
+    expect(f).toMatchObject({ sortierung: 'neu', match: 'alle', suche: 'react' });
+    expect(filterInAdresse(f).toString()).toBe('ansicht=unbewertet&q=react');
+    expect(gesetzt(listenfilter(f))).toMatchObject({ bewertet: 'nein', sortierung: 'neu' });
+    expect(mitAnsicht(f, 'bewertet').sortierung).toBe('match');
+    expect(filterAusAdresse(new URLSearchParams('ansicht=unbewertet&sort=match&match=80'))).toMatchObject({ sortierung: 'neu', match: 'alle' });
   });
 
-  it('zeigt Aussortierte, Abgelaufene und andere Status auf Wunsch', () => {
-    expect(ids(mit({ aussortierte: true, abgelaufene: true })).sort()).toEqual([1, 2, 3, 4, 5]);
-    expect(ids(mit({ status: 'beworben' }))).toEqual([6]);
-    expect(ids(mit({ status: 'alle', aussortierte: true, abgelaufene: true }))).toHaveLength(6);
+  it('alte Adressen mit match=ohne führen auf «Noch nicht bewertet»', () => {
+    expect(filterAusAdresse(new URLSearchParams('match=ohne&q=react'))).toMatchObject({ ansicht: 'unbewertet', match: 'alle', suche: 'react', sortierung: 'neu' });
   });
 
-  it('filtert nach Match: «ab» schliesst unbewertete aus, «ohne» zeigt nur sie', () => {
-    expect(ids(mit({ match: '80' }))).toEqual([1]);
-    expect(ids(mit({ match: '50' })).sort()).toEqual([1, 3]);
-    expect(ids(mit({ match: 'ohne' }))).toEqual([2]);
-  });
-
-  it('filtert nach Vermittler und Firma', () => {
-    expect(ids(mit({ vermittler: 'vermittler' }))).toEqual([3]);
-    expect(ids(mit({ vermittler: 'direkt' })).sort()).toEqual([1, 2]);
-    expect(ids(mit({ firma: 'Seewarte Energie AG' }))).toEqual([2]);
-  });
-
-  it('filtert nach Pensum; unbekanntes Pensum fällt heraus', () => {
-    expect(ids(mit({ pensum: '100', abgelaufene: true })).sort()).toEqual([1, 2, 3]);
-    expect(ids(mit({ pensum: '60', abgelaufene: true })).sort()).toEqual([1, 2, 3]);
-    expect(ids(mit({ pensum: '60', abgelaufene: true, firma: 'Kornfeld Logistik AG' }))).toEqual([]);
-  });
-
-  it('sucht ohne Beachtung der Gross- und Kleinschreibung in Titel, Firma, Ort und Text', () => {
-    expect(ids(mit({ suche: 'SUPPORT' }))).toEqual([2]);
-    expect(ids(mit({ suche: 'rietwerk' }))).toEqual([3]);
-    expect(ids(mit({ suche: 'testlingen' }))).toEqual([3]);
-    expect(ids(mit({ suche: 'internen anwendungen' })).sort()).toEqual([1, 2, 3]);
-    expect(ids(mit({ suche: 'gibtsnicht' }))).toEqual([]);
-  });
-
-  it('sortiert nach Match mit unbewerteten am Ende, nie als 0', () => {
-    expect(ids(mit({ sortierung: 'match' }))).toEqual([1, 3, 2]);
-  });
-
-  it('sortiert nach Titel und nach neuester Fundzeit', () => {
-    expect(ids(mit({ sortierung: 'titel' }))).toEqual([2, 1, 3]);
-    const liste = [stelle({ id: 1, erstmals_gesehen: '2026-12-01T00:00:00Z' }), stelle({ id: 2, erstmals_gesehen: '2026-12-05T00:00:00Z' })];
-    expect(filtern(liste, mit({ sortierung: 'neu' })).map((j) => j.id)).toEqual([2, 1]);
-  });
-
-  it('listet jede Firma einmal', () => {
-    expect(firmen([...SAMMLUNG, stelle({ id: 9 })])).toEqual([
-      'Gemeinde Seematt',
-      'Kornfeld Logistik AG',
-      'Lindenhof Digital AG',
-      'Rietwerk Maschinen AG',
-      'Seewarte Energie AG',
-      'Tannrain Software GmbH',
-    ]);
+  it('der Reiter allein ist kein Filter', () => {
+    expect(istStandard(mitAnsicht(STANDARD, 'unbewertet'))).toBe(true);
+    expect(istStandard(mit({ vorbehalt: 'nur' }))).toBe(false);
   });
 });
 
@@ -123,5 +68,11 @@ describe('Hilfen', () => {
     expect(sichereAdresse('javascript:alert(1)')).toBeNull();
     expect(sichereAdresse('data:text/html,<b>x</b>')).toBeNull();
     expect(sichereAdresse('kein link')).toBeNull();
+  });
+
+  it('macht nur schlichte Mail-Adressen zu mailto', () => {
+    expect(mailAdresse(' jobs@alpha.example ')).toBe('mailto:jobs@alpha.example');
+    expect(mailAdresse('jobs@alpha.example?bcc=x@y.example')).toBeNull();
+    expect(mailAdresse('Telefon 000 000 00 00')).toBeNull();
   });
 });

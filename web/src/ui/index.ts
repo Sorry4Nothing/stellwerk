@@ -18,5 +18,5 @@ export * from './FehlerAnsicht';
 export { FEHLERARTEN, FEHLER_STANDARDTEXT, artAusStatus, fehlerArt, fehlerMeldung, type FehlerArt } from './fehlerarten';
 export { Toggle } from './Toggle';
 export { useSeitentitel } from './useSeitentitel';
-export { datumCH, zeitCH, datumZeitCH, parseDatumCH, prozent } from './format';
+export { datumCH, zeitCH, datumZeitCH, parseDatumCH, prozent, zahl } from './format';
 export { STATUS_ALLE, STATUS_NAMEN, STATUS_TON } from './status';

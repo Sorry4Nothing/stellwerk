@@ -77,7 +77,7 @@ func run(log *slog.Logger) error {
 	if err := quellenAusFirmenliste(ctx, st, cfg.FirmenPfad, log); err != nil {
 		return err
 	}
-	adapter := map[string]crawler.Adapter{model.ArtFirma: firmen.Neu()}
+	adapter := map[string]crawler.Adapter{} // die Firmen folgen unten, sie brauchen die Regeln des Vorfilters
 	// Quellen mit Schlüssel: jede Quelle trägt sich hier selbst ein, in einem eigenen Block.
 	// Muster: schluesselQuelle(ctx, st, "Name", model.ArtX, cfg.XKey != "", log), dann bei
 	// gesetztem Schlüssel adapter[model.ArtX] = ...Neu(...). Ohne Schlüssel kein Adapter, keine Anfrage.
@@ -108,6 +108,21 @@ func run(log *slog.Logger) error {
 	pruefen := einst.VorfilterFunc()
 	// Der Vorfilter läuft sonst nur beim Anlegen: nach geänderten Regeln, Profil oder Text prüft dieser Teil alle neuen Stellen nochmals.
 	neu := &vorfilter.Neupruefer{Speicher: st, Pruefen: pruefen, Log: log}
+	// Jobseiten ohne ausgeschriebene Stelle: IT-Firmen, die Initiativbewerbungen annehmen, kommen in eine eigene Liste.
+	initiativ := &entdecken.Initiativ{Speicher: st, Log: log}
+	neu.KeineStelle = initiativ.AusStelle
+	titelPasst := func(j model.Job) bool { return vorfilter.TitelPasst(einst.Vorfilter(ctx), j) }
+	adapter[model.ArtFirma] = firmen.NeuMit(firmen.Optionen{
+		Melden: initiativ.Melden,
+		Bekannt: func(ctx context.Context, adresse string) []model.NeueStelle {
+			b, err := st.BekannteMitText(ctx, adresse)
+			if err != nil {
+				log.Warn("Bekannte Stellen lesen", "fehler", err) // dann wird die Seite einfach nochmals gelesen
+			}
+			return b
+		},
+		Passt: func(titel string) bool { return titelPasst(model.Job{Titel: titel}) },
+	})
 	neuPruefen := func(ctx context.Context) { _, _ = neu.Lauf(ctx) }
 	lauf := &runner.Runner{
 		Store:      st,
@@ -135,7 +150,7 @@ func run(log *slog.Logger) error {
 	}
 	defer bewerter.Warten() // beim Beenden das Modell noch entladen lassen
 	client := lauf.Client
-	entdecker := &entdecken.Dienst{Speicher: st, Firmen: &entdecken.Overpass{Basis: cfg.OverpassURL}, Client: client, Log: log}
+	entdecker := &entdecken.Dienst{Speicher: st, Firmen: &entdecken.Overpass{Basis: cfg.OverpassURL}, Client: client, Einladung: initiativ.Melden, Log: log}
 	// Mitte und Umkreis aus den Einstellungen; ohne Adresse und Umkreis gibt es nichts zu entdecken.
 	ort := func(ctx context.Context) (model.Punkt, int, bool) {
 		e, err := einst.Lesen(ctx)
@@ -155,7 +170,7 @@ func run(log *slog.Logger) error {
 	go neuPruefen(ctx) // einmal beim Start: Regeln oder Profil können sich seit dem letzten Lauf geändert haben
 	// Fehlenden Inserat-Text holt der Lauf nach dem Durchgang bei der Karriereseite der Firma.
 	// Der Vorfilter prüft die Stellen am Ende des Durchgangs ohnehin neu (VorfilterNeu), darum bleibt NachText leer.
-	lauf.TextErgaenzen = (&entdecken.TextErgaenzer{Speicher: st, Client: client, Log: log}).Ergaenzen
+	lauf.TextErgaenzen = (&entdecken.TextErgaenzer{Speicher: st, Client: client, Passt: titelPasst, Log: log}).Ergaenzen
 	go entdecker.Laufend(ctx, ort)
 	if _, err := runner.UhrzeitenLesen(cfg.Datei.Lauf.Zeiten); err != nil {
 		return err

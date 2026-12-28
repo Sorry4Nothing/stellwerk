@@ -19,6 +19,7 @@ paths:
   /jobs:
     get:
       summary: Stellen auflisten
+      description: Der Server filtert, sucht und sortiert über alle Stellen. Die Reihenfolge ist eindeutig, mit limit und offset geht keine Stelle verloren.
       operationId: jobsListe
       parameters:
         - {name: status, in: query, description: "Kommagetrennte Status", schema: {type: string}}
@@ -26,11 +27,21 @@ paths:
         - {name: min_match, in: query, schema: {type: integer, minimum: 0, maximum: 100}}
         - {name: vorfilter, in: query, schema: {type: string, enum: [ok, vorbehalt, aus]}}
         - {name: offen, in: query, description: "1 = ohne abgelaufene", schema: {type: string, enum: ["1"]}}
+        - {name: ohne_aus, in: query, description: "1 = ohne aussortierte", schema: {type: string, enum: ["1"]}}
+        - {name: vorbehalt, in: query, description: "nur = nur mit Vorbehalt, ohne = ohne Vorbehalt", schema: {type: string, enum: [nur, ohne]}}
+        - {name: bewertet, in: query, description: "ja = mit Match, nein = ohne", schema: {type: string, enum: [ja, nein]}}
+        - {name: firma, in: query, description: Genauer Name, schema: {type: string}}
+        - {name: vermittler, in: query, schema: {type: string, enum: [ja, nein]}}
+        - {name: pensum, in: query, description: "Höchstes Pensum mindestens so viel Prozent; unbekanntes zählt mit", schema: {type: integer, minimum: 0, maximum: 100}}
         - {name: sortierung, in: query, schema: {type: string, enum: [neu, match, titel]}}
         - {name: limit, in: query, schema: {type: integer, maximum: 500}}
         - {name: offset, in: query, schema: {type: integer}}
       responses:
-        "200": {description: Liste, content: {application/json: {schema: {type: array, items: {$ref: "#/components/schemas/Job"}}}}}
+        "200":
+          description: Liste
+          headers:
+            X-Gesamt: {description: Trefferzahl des Filters ohne limit und offset, schema: {type: integer}}
+          content: {application/json: {schema: {type: array, items: {$ref: "#/components/schemas/Job"}}}}
         "400": {$ref: "#/components/responses/Fehler"}
         "401": {$ref: "#/components/responses/Fehler"}
     post:
@@ -52,6 +63,36 @@ paths:
       operationId: vorfilterLesen
       responses:
         "200": {description: Zahlen, content: {application/json: {schema: {$ref: "#/components/schemas/Vorfilter"}}}}
+  /jobs/zahlen:
+    get:
+      summary: Zahlen über der Stellenliste
+      description: |
+        Nimmt die Filter von /jobs. bewertet, wartet und ohne_text zählen im Filter und lassen «bewertet» und «min_match» weg.
+        gespeichert, initiativ und firmen gelten für alle Stellen.
+      operationId: jobsZahlen
+      parameters:
+        - {name: status, in: query, description: "Kommagetrennte Status", schema: {type: string}}
+        - {name: suche, in: query, description: "Teilwort in Titel, Firma, Ort, Text", schema: {type: string}}
+        - {name: min_match, in: query, description: Zählt nur für «neu», schema: {type: integer, minimum: 0, maximum: 100}}
+        - {name: vorfilter, in: query, schema: {type: string, enum: [ok, vorbehalt, aus]}}
+        - {name: offen, in: query, description: "1 = ohne abgelaufene", schema: {type: string, enum: ["1"]}}
+        - {name: ohne_aus, in: query, description: "1 = ohne aussortierte", schema: {type: string, enum: ["1"]}}
+        - {name: vorbehalt, in: query, description: "nur = nur mit Vorbehalt, ohne = ohne Vorbehalt", schema: {type: string, enum: [nur, ohne]}}
+        - {name: bewertet, in: query, description: "ja = mit Match, nein = ohne", schema: {type: string, enum: [ja, nein]}}
+        - {name: firma, in: query, description: Genauer Name, schema: {type: string}}
+        - {name: vermittler, in: query, schema: {type: string, enum: [ja, nein]}}
+        - {name: pensum, in: query, description: "Höchstes Pensum mindestens so viel Prozent; unbekanntes zählt mit", schema: {type: integer, minimum: 0, maximum: 100}}
+        - {name: seit, in: query, description: "Zeitpunkt nach RFC 3339; «neu» zählt die später gefundenen Stellen im Filter", schema: {type: string, format: date-time}}
+      responses:
+        "200": {description: Zahlen, content: {application/json: {schema: {$ref: "#/components/schemas/JobZahlen"}}}}
+        "400": {$ref: "#/components/responses/Fehler"}
+  /initiativ:
+    get:
+      summary: Firmen, bei denen eine Initiativbewerbung möglich ist
+      description: IT-Firmen und Firmen mit Entwickler-Bereichen, deren Karriereseite dazu einlädt. Keine Stellen, ohne Match.
+      operationId: initiativListe
+      responses:
+        "200": {description: Liste nach Firma, content: {application/json: {schema: {type: array, items: {$ref: "#/components/schemas/Initiativ"}}}}}
   /jobs/{id}:
     parameters: [{$ref: "#/components/parameters/Id"}]
     get:
@@ -325,6 +366,28 @@ components:
       description: Fehler (immer ohne interne Details)
       content: {application/json: {schema: {$ref: "#/components/schemas/Fehler"}}}
   schemas:
+    JobZahlen:
+      type: object
+      required: [bewertet, wartet, ohne_text, gespeichert, initiativ, firmen, stand, neu]
+      properties:
+        bewertet: {type: integer}
+        wartet: {type: integer, description: "Ohne Match, der Text ist da"}
+        ohne_text: {type: integer, description: "Ohne Match, der Inserat-Text fehlt"}
+        gespeichert: {type: integer}
+        initiativ: {type: integer}
+        firmen: {type: array, items: {type: string}}
+        stand: {type: string, format: date-time}
+        neu: {type: integer}
+    Initiativ:
+      type: object
+      required: [id, firma, ort, url, kontakt, zuletzt_gesehen]
+      properties:
+        id: {type: integer}
+        firma: {type: string}
+        ort: {type: string}
+        url: {type: string}
+        kontakt: {type: string}
+        zuletzt_gesehen: {type: string, format: date-time}
     Fehler:
       type: object
       required: [fehler]
@@ -457,7 +520,7 @@ components:
           items:
             type: object
             properties:
-              art: {type: string, enum: [abgelaufen, titel, pensum, ort, stichwort, andere]}
+              art: {type: string, enum: [abgelaufen, titel, titel_profil, keine_stelle, pensum, ort, stichwort, andere]}
               anzahl: {type: integer}
         vorbehalt_gruende:
           type: array

@@ -52,13 +52,14 @@ type Firmenquelle interface {
 // Firmen ununterbrochen im Hintergrund. Der Zustand steht in der Datenbank,
 // ein Neustart setzt dort fort, wo die Prüfung stand.
 type Dienst struct {
-	Speicher Speicher
-	Firmen   Firmenquelle
-	Client   firmen.Holer
-	Log      *slog.Logger
-	Parallel int           // Vorgabe 8
-	Pause    time.Duration // Vorgabe 5 Minuten, wenn nichts fällig ist
-	Jetzt    func() time.Time
+	Speicher  Speicher
+	Firmen    Firmenquelle
+	Client    firmen.Holer
+	Log       *slog.Logger
+	Einladung func(context.Context, firmen.Einladung) // optional: die Karriereseite lädt zu Initiativbewerbungen ein
+	Parallel  int                                     // Vorgabe 8
+	Pause     time.Duration                           // Vorgabe 5 Minuten, wenn nichts fällig ist
+	Jetzt     func() time.Time
 
 	mu          sync.Mutex // schützt die Liste: nie zwei Abfragen zugleich
 	listeSperre time.Time  // vorher nicht erneut versuchen (nach einem Fehler)
@@ -243,7 +244,7 @@ func (d *Dienst) pruefen(ctx context.Context, k store.Kandidat) (ergebnis, seite
 		return store.PruefKeine, ""
 	}
 	for _, link := range karriereLinks(start.URL, start.Body) {
-		ok, err := firmen.HatStellen(ctx, d.Client, link)
+		ok, err := firmen.Pruefen(ctx, d.Client, model.Quelle{Name: k.Name, Adresse: link}, d.Einladung)
 		if r, hart := alsErgebnis(err); hart {
 			return r, ""
 		}

@@ -42,6 +42,8 @@ type TextErgaenzer struct {
 	Jetzt    func() time.Time
 	// NachText läuft, nachdem eine Stelle ihren Text bekam (der Vorfilter prüft sie dann neu). Optional.
 	NachText func(ctx context.Context, jobID int64)
+	// Passt sagt, ob der Titel zum Suchprofil passt: diese Stellen kommen zuerst dran (optional).
+	Passt func(model.Job) bool
 }
 
 // karriereseite ist eine Seite, die zu einer Firma gehört. quelleID ist 0, wenn es keine Quelle dazu gibt.
@@ -62,6 +64,7 @@ func (t *TextErgaenzer) Ergaenzen(ctx context.Context) {
 		}
 		return
 	}
+	jobs = textReihenfolge(jobs, t.Passt)
 	seiten, err := t.seiten(ctx)
 	if err != nil {
 		t.Log.Warn("Karriereseiten lesen fehlgeschlagen", "fehler", err)

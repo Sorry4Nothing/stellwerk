@@ -439,6 +439,10 @@ func TestNeueStellenVorNeubewertungenUndLimit(t *testing.T) {
 	if u.fake.anzahl("") != 25 {
 		t.Fatalf("erster Lauf: %d", u.fake.anzahl(""))
 	}
+	// Gleiche Zeit für alle: sonst hängt die Reihenfolge davon ab, ob der Lauf über eine Sekundengrenze ging.
+	if _, err := u.db.Exec(`UPDATE job SET bewertet_am = '2026-01-01T00:00:00Z'`); err != nil {
+		t.Fatal(err)
+	}
 	u.profilSchreiben(musterProfil + "\nneu\n")
 	for i := 0; i < 3; i++ {
 		u.stelle(fmt.Sprintf("Neue Stelle %d", i), fmt.Sprintf("NEU-%d", i))

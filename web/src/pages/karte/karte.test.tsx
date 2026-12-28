@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import KartenSeite from './index';
@@ -329,5 +329,32 @@ describe('Karte: Suchlauf', () => {
     await act(() => vi.advanceTimersByTimeAsync(7000));
     expect(screen.getAllByRole('listitem').filter((li) => li.id.startsWith('liste-'))).toHaveLength(3);
     expect(screen.queryByText(/neue Stelle/)).toBeNull();
+  });
+});
+
+describe('Viele Stellen', () => {
+  const VIELE = Array.from({ length: 250 }, (_, i) => treffer(i + 1, { match: 99 - Math.floor(i / 5), erstmals_gesehen: '2026-12-20T08:00:00Z' }));
+  const zeilen = () => document.querySelectorAll('.karte-panel .liste-eintrag');
+
+  it('zeigt links die ersten 100, zählt aber alle, und lädt auf Knopfdruck mehr', async () => {
+    const user = userEvent.setup();
+    start({ karte: karte(VIELE) });
+    expect(await screen.findByRole('heading', { level: 1, name: /250\s*Stellen in 18 km/ })).toBeInTheDocument();
+    expect(zeilen()).toHaveLength(100);
+    expect(screen.getByText('100 von 250 gezeigt')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Mehr laden' }));
+    expect(zeilen()).toHaveLength(200);
+    expect(document.querySelector('#liste-101 button')).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: 'Mehr laden' }));
+    expect(zeilen()).toHaveLength(250);
+    expect(screen.queryByRole('button', { name: 'Mehr laden' })).toBeNull();
+  });
+
+  it('eine auf der Karte gewählte Stelle steht in der Liste, auch wenn sie nicht zu den ersten 100 gehört', async () => {
+    start({ karte: karte(VIELE.map((t) => (t.id === 240 ? { ...t, passt: 'Rust' } : t))) });
+    await screen.findByRole('heading', { level: 1, name: /250\s*Stellen in 18 km/ });
+    fireEvent.click(document.querySelector('.kf-punkt[aria-label^="Stelle 240,"]')!);
+    expect(await screen.findByText('Rust')).toBeInTheDocument();
+    expect(zeilen()).toHaveLength(101);
   });
 });

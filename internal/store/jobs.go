@@ -180,20 +180,60 @@ type JobFilter struct {
 	Status     []model.Status
 	Suche      string // Teilwort in Titel, Firma, Ort oder Text
 	MinMatch   *int
-	Vorfilter  string // "", "ok", "vorbehalt" oder "aus"
-	NurOffen   bool   // nicht abgelaufen
-	MitDossier bool   // mindestens ein Dossier-Text abgelegt
-	Sortierung string // "match", "neu" (Standard), "titel"
-	Limit      int    // 0 = 200
+	Bewertet   *bool  // true: mit Match, false: ohne
+	Firma      string // genauer Name
+	Vermittler *bool
+	PensumAb   int       // das höchste Pensum liegt nicht darunter; unbekanntes bleibt drin
+	Vorbehalt  string    // "nur" oder "ohne"
+	OhneAus    bool      // ohne Aussortierte
+	Seit       time.Time // erst danach gefunden
+	Vorfilter  string    // "", "ok", "vorbehalt" oder "aus"
+	NurOffen   bool      // nicht abgelaufen
+	MitDossier bool      // mindestens ein Dossier-Text abgelegt
+	Sortierung string    // "match", "neu" (Standard), "titel"
+	Limit      int       // 0 = 200, höchstens 500
+	Alle       bool      // ohne Obergrenze (Karte)
 	Offset     int
 }
 
-// Jobs liefert die Liste ohne Fundorte (die Detailansicht holt sie mit Job).
-func (s *Store) Jobs(ctx context.Context, f JobFilter) ([]model.Job, error) {
+// bedingung baut das WHERE; Liste und Zählung benutzen dasselbe.
+func (f JobFilter) bedingung() (string, []any) {
 	var (
 		wo   []string
 		args []any
 	)
+	if f.Bewertet != nil {
+		if *f.Bewertet {
+			wo = append(wo, "match IS NOT NULL")
+		} else {
+			wo = append(wo, "match IS NULL")
+		}
+	}
+	if f.Firma != "" {
+		wo = append(wo, "firma = ?")
+		args = append(args, f.Firma)
+	}
+	if f.Vermittler != nil {
+		wo = append(wo, "ist_vermittler = ?")
+		args = append(args, boolInt(*f.Vermittler))
+	}
+	if f.PensumAb > 0 {
+		wo = append(wo, "(pensum_max = 0 OR pensum_max >= ?)")
+		args = append(args, f.PensumAb)
+	}
+	switch f.Vorbehalt {
+	case "nur":
+		wo = append(wo, "vorfilter = 'vorbehalt'")
+	case "ohne":
+		wo = append(wo, "vorfilter != 'vorbehalt'")
+	}
+	if f.OhneAus {
+		wo = append(wo, "vorfilter != 'aus'")
+	}
+	if !f.Seit.IsZero() {
+		wo = append(wo, "erstmals_gesehen > ?")
+		args = append(args, zeitText(f.Seit))
+	}
 	if len(f.Status) > 0 {
 		platz := make([]string, len(f.Status))
 		for i, st := range f.Status {
@@ -221,21 +261,31 @@ func (s *Store) Jobs(ctx context.Context, f JobFilter) ([]model.Job, error) {
 	if f.MitDossier {
 		wo = append(wo, "EXISTS (SELECT 1 FROM dossier d WHERE d.job_id = job.id)")
 	}
-	// Die Sortierung kommt aus einer festen Liste, nie direkt vom Client.
+	if len(wo) == 0 {
+		return "", nil
+	}
+	return " WHERE " + strings.Join(wo, " AND "), args
+}
+
+// Jobs liefert die Liste ohne Fundorte (die Detailansicht holt sie mit Job).
+func (s *Store) Jobs(ctx context.Context, f JobFilter) ([]model.Job, error) {
+	wo, args := f.bedingung()
+	// Die Sortierung endet immer mit der id: beim Nachladen darf keine Stelle fehlen oder doppelt kommen.
+	// Sie kommt aus einer festen Liste, nie direkt vom Client.
 	order := "erstmals_gesehen DESC, id DESC"
 	switch f.Sortierung {
 	case "match":
-		order = "match IS NULL, match DESC, (vorfilter = 'vorbehalt'), erstmals_gesehen DESC" // bei gleichem Match steht «vorbehalt» hinter «ok»
+		order = "match IS NULL, match DESC, (vorfilter = 'vorbehalt'), erstmals_gesehen DESC, id DESC" // bei gleichem Match steht «vorbehalt» hinter «ok»
 	case "titel":
-		order = "titel COLLATE NOCASE ASC"
+		order = "titel COLLATE NOCASE ASC, id DESC"
 	}
-	q := `SELECT ` + jobSpalten + ` FROM job`
-	if len(wo) > 0 {
-		q += " WHERE " + strings.Join(wo, " AND ")
-	}
-	limit := f.Limit
-	if limit <= 0 || limit > 500 {
+	q := `SELECT ` + jobSpalten + ` FROM job` + wo
+	limit := min(f.Limit, 500)
+	if limit <= 0 {
 		limit = 200
+	}
+	if f.Alle {
+		limit = -1 // SQLite: ohne Grenze
 	}
 	q += fmt.Sprintf(" ORDER BY %s LIMIT %d OFFSET %d", order, limit, max(f.Offset, 0))
 

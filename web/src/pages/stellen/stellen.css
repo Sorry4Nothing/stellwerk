@@ -4,6 +4,24 @@
 .stellen-klein-text { font-size: var(--schrift-s); }
 .stellen-aktionen { display: flex; flex-wrap: wrap; align-items: center; gap: var(--abstand-2); }
 
+/* Reiter: Links auf dieselbe Seite, der Zustand steht in der Adresse. */
+.stellen-reiter { display: flex; flex-wrap: wrap; gap: var(--abstand-1) var(--abstand-5); margin-bottom: var(--abstand-4); border-bottom: 1px solid var(--leiste-rand); }
+.stellen-reiter a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--abstand-2);
+  min-height: var(--ziel);
+  margin-bottom: -1px;
+  border-bottom: 3px solid transparent;
+  color: var(--gedaempft);
+  font-weight: 650;
+  text-decoration: none;
+}
+.stellen-reiter a:hover { color: var(--text); }
+.stellen-reiter a[aria-current] { color: var(--text); border-bottom-color: var(--akzent); }
+.stellen-reiter-zahl { font-size: var(--schrift-s); font-weight: 400; color: var(--gedaempft); font-variant-numeric: tabular-nums; }
+.stellen-satz { margin-bottom: var(--abstand-3); }
+
 /* Filterleiste: eine Zeile mit den häufigen Filtern, der Rest klappt auf. */
 .stellen-filter { display: grid; gap: var(--abstand-3); margin-bottom: var(--abstand-3); padding: var(--abstand-3) var(--abstand-4); }
 .stellen-filter-haupt {
@@ -12,6 +30,7 @@
   gap: var(--abstand-3);
   align-items: end;
 }
+.stellen-filter-haupt.stellen-filter-ohne-match { grid-template-columns: minmax(0, 1.3fr) minmax(14rem, 1fr) auto; }
 .stellen-filter-weitere {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
@@ -22,7 +41,7 @@
 .stellen-filter-weitere[hidden] { display: none; }
 .stellen-haken-gruppe { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--abstand-2) var(--abstand-5); }
 .stellen-anzahl-zeile { display: flex; align-items: center; justify-content: space-between; gap: var(--abstand-3); margin-bottom: var(--abstand-2); }
-.stellen-anzahl { color: var(--gedaempft); font-size: var(--schrift-s); }
+.stellen-anzahl { color: var(--gedaempft); font-size: var(--schrift-s); font-variant-numeric: tabular-nums; }
 
 /* Liste */
 .stellen-liste { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--abstand-2); }
@@ -39,12 +58,28 @@
 }
 .stellen-zeile:hover { background: var(--flaeche-2); }
 .stellen-zeile-match .match { font-size: var(--schrift-xl); }
-.stellen-zeile-match .match-leer { display: block; font-size: var(--schrift-xs); line-height: 1.3; }
+.stellen-zeile-match .match-leer { display: block; overflow-wrap: anywhere; font-size: var(--schrift-xs); line-height: 1.3; }
 .stellen-zeile-text { display: grid; gap: 2px; min-width: 0; }
 .stellen-zeile-titel { font-weight: 650; overflow-wrap: anywhere; }
 .stellen-zeile-angaben { color: var(--gedaempft); font-size: var(--schrift-s); overflow-wrap: anywhere; }
 .stellen-zeile-marken { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--abstand-2); max-width: 16rem; }
 .stellen-zeile-datum { color: var(--gedaempft); font-size: var(--schrift-xs); white-space: nowrap; }
+
+/* Die Antwort zum neuen Filter ist unterwegs: die alten Zeilen treten zurück. */
+.stellen-liste-alt { opacity: 0.55; }
+.stellen-mehr { display: grid; justify-items: center; gap: var(--abstand-3); margin-top: var(--abstand-4); }
+.stellen-firma {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--abstand-4);
+  min-height: 4.5rem;
+  padding: var(--abstand-3) var(--abstand-4);
+  background: var(--flaeche);
+  border-radius: var(--radius-m);
+}
+.stellen-firma-wege { display: flex; flex-wrap: wrap; gap: 0 var(--abstand-4); min-width: 0; overflow-wrap: anywhere; }
+.stellen-firma-wege a { display: inline-flex; align-items: center; min-height: var(--ziel); }
 
 /* Detail */
 .stellen-detail {
