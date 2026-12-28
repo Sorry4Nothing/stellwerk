@@ -67,6 +67,19 @@ describe('Einstellungen', () => {
     await waitFor(() => expect(patches(server)).toEqual([{ beilagen_standard: ['Diplom.pdf'] }]));
   });
 
+  it('speichert das Monatsziel und lehnt Zahlen über 100 ab', async () => {
+    const user = userEvent.setup();
+    start();
+    const feld = await screen.findByLabelText('Monatsziel, Bewerbungen pro Monat');
+    expect(feld).toHaveValue('10');
+    await user.clear(feld);
+    await user.type(feld, '101');
+    expect(screen.getByText('Schreib eine ganze Zahl von 0 bis 100.')).toBeInTheDocument();
+    await user.clear(feld);
+    await user.type(feld, '12');
+    await waitFor(() => expect(patches(server).at(-1)).toEqual({ monatsziel: 12 }));
+  });
+
   it('meldet eine Ablage, die nicht erreichbar ist', async () => {
     start({ ablage: { eingerichtet: true, erreichbar: false, geprueft: null, offen: 0, fehler: '', beilagen: [] } });
     expect(await screen.findByText('Ablage nicht erreichbar')).toBeInTheDocument();

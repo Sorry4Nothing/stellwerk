@@ -1,7 +1,7 @@
 // Einstellungen: alles auf einer Seite, jederzeit offen, speichert automatisch. Rechts die Karte, die sofort reagiert.
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import { ablageLesen, useApi } from '../../api';
-import { Button, FehlerZustand, Segment, Skeleton, TextFeld, Toggle, UhrzeitFeld, datumZeitCH, istUhrzeit, parseDatumCH, useSeitentitel } from '../../ui';
+import { Button, FehlerZustand, Segment, Skeleton, TextFeld, Toggle, UhrzeitFeld, chZuIso, datumZeitCH, istUhrzeit, isoZuCH, useSeitentitel } from '../../ui';
 import { KartenFlaeche } from '../karte/KartenFlaeche';
 import { SpeicherAnzeige, SpeicherFehler } from '../karte/SpeicherAnzeige';
 import { Stichwoerter } from '../karte/Stichwoerter';
@@ -20,17 +20,6 @@ const PENSUM = [
   { wert: '80', label: '80–100 %' },
   { wert: '100', label: '100 %' },
 ] as const;
-
-/** 2027-02-01 -> 01.02.2027 */
-const isoZuCH = (iso: string) => (iso ? iso.split('-').reverse().join('.') : '');
-
-/** Liest 01.02.2027 und gibt 2027-02-01 zurück; ungültig ergibt null. Leer ist erlaubt (kein Datum). */
-function chZuIso(text: string): string | null {
-  if (!text.trim()) return '';
-  const d = parseDatumCH(text);
-  if (!d) return null;
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
 
 export default function EinstellungenSeite() {
   useSeitentitel('Einstellungen');
@@ -104,6 +93,10 @@ export default function EinstellungenSeite() {
 
         <Zeile titel="Beilagen" gruppe hinweis="Standard für IT-Stellen">
           <Beilagen gewaehlt={e.beilagen_standard ?? []} onChange={(b) => einst.aendern({ beilagen_standard: b }, 250)} />
+        </Zeile>
+
+        <Zeile titel="Monatsziel" mitFeld hinweis="Bewerbungen pro Monat">
+          <Monatsziel start={e.monatsziel ?? 0} onChange={(n) => einst.aendern({ monatsziel: n })} />
         </Zeile>
 
         <Zeile titel="Claude" gruppe>
@@ -221,6 +214,33 @@ function StartDatum({ start, onChange }: { start: string; onChange: (iso: string
           Diesen Tag gibt es nicht. Schreib das Datum so: 01.02.2027.
         </p>
       )}
+    </div>
+  );
+}
+
+function Monatsziel({ start, onChange }: { start: number; onChange: (ziel: number) => void }) {
+  const [text, setText] = useState(String(start));
+  const gueltig = (t: string) => /^\d{1,3}$/.test(t.trim()) && Number(t) <= 100;
+  return (
+    <div className="einst-start">
+      <TextFeld
+        label="Monatsziel, Bewerbungen pro Monat"
+        labelVersteckt
+        type="text"
+        inputMode="numeric"
+        autoComplete="off"
+        maxLength={3}
+        value={text}
+        hinweis="Steht auf «Bewerbungen». 0 heisst kein Ziel."
+        fehler={text !== '' && !gueltig(text) ? 'Schreib eine ganze Zahl von 0 bis 100.' : undefined}
+        onChange={(e) => {
+          setText(e.target.value);
+          if (gueltig(e.target.value)) onChange(Number(e.target.value));
+        }}
+        onBlur={() => {
+          if (text === '') setText(String(start)); // leer ist keine Angabe: das gespeicherte Ziel bleibt
+        }}
+      />
     </div>
   );
 }
