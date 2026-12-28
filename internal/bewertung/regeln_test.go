@@ -77,6 +77,10 @@ func TestPensumAlsMangelWirdVerworfen(t *testing.T) {
 		{unbekannt, "Aufgaben passen", "Pensum unbekannt", false},
 		{unbekannt, "Pensum unbekannt", "Java fehlt", false},
 		{unbekannt, "Aufgaben passen", "Pensum nicht angegeben", false}, // stimmt, ist keine Behauptung
+		{unbekannt, "Aufgaben passen", "Angabe zum Pensum fehlt", false},
+		{unbekannt, "Aufgaben passen", "Arbeitspensum fehlt im Inserat", false},
+		{unbekannt, "Pensum offen", "", false},
+		{unbekannt, "Pensum unklar", "", false},
 		{unbekannt, "Aufgaben passen", "Pensum zu tief", true},
 		{unbekannt, "Aufgaben passen", "Stelle evtl. nur 80 %", true},
 		{unbekannt, "Pensum passt", "nichts", true},
@@ -228,6 +232,23 @@ func TestGescheiterteBlockierenDieWarteschlangeNicht(t *testing.T) {
 		if u.job(gut.ID).Match != nil {
 			t.Fatal("der erste Durchlauf sollte nur die sturen Stellen erreichen")
 		}
+		u.durchlauf()
+		if u.job(gut.ID).Match == nil {
+			t.Fatal("gute Stelle kommt nie dran")
+		}
+	})
+
+	t.Run("Serverfehler bei einer Stelle", func(t *testing.T) {
+		u := neu(t)
+		gut := u.stelle("Gute Stelle", "GUT")
+		u.stelle("Sture Stelle", "STUR")
+		u.fake.chat = func(a chatAnfrage) (int, string) {
+			if strings.Contains(a.Messages[1].Content, "STUR") {
+				return 500, `{"error":"interner Fehler"}`
+			}
+			return 200, antwortBody(antwortJSON(90, "Aufgaben passen", "nichts", false))
+		}
+		u.durchlauf()
 		u.durchlauf()
 		if u.job(gut.ID).Match == nil {
 			t.Fatal("gute Stelle kommt nie dran")

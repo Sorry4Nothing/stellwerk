@@ -214,6 +214,7 @@ class Anfrage(BaseHTTPRequestHandler):
         except Ungueltig as e:
             return self.fehler(400, str(e))
         lauf = Lauf(auftrag, self.server.netz, self.server.zeitlimit, self.server.sandbox)
+        lauf.noch_da = self.verbunden
 
         async def formular():
             ergebnis = await (lauf.pruefen() if self.path == "/pruefen" else lauf.absenden(freigabe))

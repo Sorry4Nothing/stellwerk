@@ -6,6 +6,9 @@ services:
     build: .
     image: stellwerk:latest
     restart: unless-stopped
+    # Beim Anhalten eine begonnene Bewerbung fertig senden: der Browser-Dienst braucht bis 340 s. Sonst endet sie als «Unklar».
+    # Hilft nur, wenn der Browser-Dienst weiterläuft: ein neues Browser-Image oder «down» bricht den Versand trotzdem ab.
+    stop_grace_period: 6m
     env_file: .env
     environment:
       # Pfade innerhalb des Containers

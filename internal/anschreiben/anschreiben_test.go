@@ -617,3 +617,92 @@ func TestFehlerart(t *testing.T) {
 		}
 	}
 }
+
+// Ein Interesse-Wort entlastet nur, was wirklich Interesse ist, nicht den ganzen Teilsatz.
+func TestKoennenNebenInteresse(t *testing.T) {
+	const nurInserat, behauptet = "Steht nur im Inserat", "Behauptet"
+	sie := strings.NewReplacer("dass ihr", "dass Sie", "wie ihr", "wie Sie", "was ihr", "was Sie", "nutzt", "nutzen", "setzt", "setzen",
+		"Möbel baut", "Möbel bauen", "baut ihr", "bauen Sie", "mit euch", "mit Ihnen", "bei euch", "bei Ihnen", "Eure", "Ihre", "eure", "Ihre", "eurem", "Ihrem", "euren", "Ihren")
+	for _, f := range []struct{ text, grund string }{ // grund leer: der Satz ist in Ordnung
+		{"Als Kubernetes-Profi reizt mich eure Werkstatt.", nurInserat},
+		{"Nach drei Projekten mit Kubernetes reizt mich eure Werkstatt.", nurInserat},
+		{"Ich will wie bisher mit Kubernetes arbeiten.", nurInserat},
+		{"Ich habe Lust auf Kubernetes, wie schon in früheren Projekten.", nurInserat},
+		{"Ich möchte meine Kubernetes-Praxis bei euch in die Werkstatt tragen und mit euch arbeiten.", nurInserat},
+		{"Ich schrieb Software für Spitäler.", behauptet},
+		{"Ich entwarf Datenbanken für Spitäler.", behauptet},
+		{"Ich wartete Server und behob Störungen.", behauptet},
+		{"Mich reizt Kubernetes, das in früheren Projekten täglich half.", nurInserat},
+		{"Ich löse seit Langem knifflige Aufgaben für Kunden.", behauptet},
+		{"Ich optimiere gern Abläufe und automatisiere Prozesse.", behauptet},
+
+		{"Mich reizt eure Werkstatt als Kubernetes-Kenner.", nurInserat},
+		{"Dank Kubernetes im Studium interessiert mich eure Werkstatt.", nurInserat},
+		{"Mit Kubernetes im Gepäck möchte ich bei euch mitarbeiten.", nurInserat},
+		{"Ich möchte wieder mit Kubernetes arbeiten.", nurInserat},
+		{"Ich möchte weiter mit Kubernetes arbeiten.", nurInserat},
+		{"Ich freue mich darauf, mein Kubernetes-Rüstzeug bei euch zu zeigen.", nurInserat},
+		{"Nach zwei Jahren Kubernetes, die viel Freude machten, reizt mich eure Werkstatt.", nurInserat},
+		{"Mich spricht an, dass ich Kubernetes betreue.", nurInserat},
+		{"Mich freut meine Zeit mit Kubernetes.", nurInserat},
+		{"Mich reizt eure Werkstatt nach vielen Projekten mit Kubernetes.", nurInserat},
+		{"Mich reizt Kubernetes, wie in der Lehre.", nurInserat},
+		{"Geübt in Kubernetes freue ich mich auf eure Werkstatt.", nurInserat},
+		{"In drei Projekten mit Kubernetes reizte mich die Planung.", nurInserat},
+		{"Meine Kubernetes-Projekte möchte ich bei euch weiterentwickeln.", nurInserat},
+		{"Ich setze Maschinen gern ein.", behauptet},
+		{"Eure Werkstatt reizt mich, weil ich gern Abläufe optimiere.", behauptet},
+		{"Früher gestaltete ich Möbel für Schulen.", behauptet},
+		{"Mich reizt Holz und ich repariere alte Möbel.", behauptet},
+		{"Ich mag Holz und baue Möbel.", behauptet},
+		{"Ich plane Möbel, seit 50 Jahren.", behauptet},
+		{"Ich mag Holz, seit vielen Jahren.", behauptet},
+		{"Holz begleitet mich seit 50 Jahren.", behauptet},
+		{"Mir gelingen Möbel seit Langem.", behauptet},
+
+		{"Mich spricht an, dass ihr Kubernetes nutzt.", ""},
+		{"Mich freut, dass ihr auf Kubernetes setzt.", ""},
+		{"Mich reizt eure Plattform, die bereits auf Kubernetes läuft.", ""},
+		{"Mich interessiert eine Werkstatt, in der Kubernetes täglich im Einsatz ist.", ""},
+		{"Mich reizt der Umstieg auf Kubernetes, der bereits läuft.", ""},
+		{"Eure Werkstatt kannte ich noch nicht, umso mehr reizt sie mich.", ""},
+		{"Eure Arbeit mit Kubernetes macht mich neugierig.", ""},
+		{"Ich möchte eure Plattform mit Kubernetes weiterbringen.", ""},
+		{"Mich reizt, dass ihr seit 50 Jahren Möbel baut.", ""},
+
+		{"Mich spricht eure Plattform mit Kubernetes an.", ""},
+		{"Dass ihr Kubernetes nutzt, spricht mich besonders an.", ""},
+		{"Es freut mich, dass ihr Kubernetes nutzt.", ""},
+		{"Nach eurem Umstieg auf Kubernetes reizt mich die Stelle.", ""},
+		{"Mit Kubernetes möchte ich bei euch arbeiten.", ""},
+		{"Als DevOps Engineer möchte ich Kubernetes kennenlernen.", ""},
+		{"Nach meiner Ausbildung möchte ich Kubernetes kennenlernen.", ""},
+		{"Mit meiner Praxis in Podman möchte ich Kubernetes kennenlernen.", ""}, // Podman steht in den Angaben
+		{"Ich möchte Kubernetes in der Praxis kennenlernen.", ""},
+		{"Mich macht neugierig, wie ihr Kubernetes nutzt.", ""},
+		{"Die Werkstatt baut seit 50 Jahren Möbel. Das gefällt mir.", ""},
+		{"Ich möchte mit euch eure Werkstatt voranbringen, die Kubernetes nutzt.", ""},
+		{"Mich reizt eure Arbeit in Betreuung, Pflege und Handwerk.", ""},
+		{"Seit 50 Jahren baut ihr Möbel, das gefällt mir.", ""},
+		{"Ich möchte aus euren Projekten mit Kubernetes lernen.", ""},
+		{"Mich reizt Aufbau und Betrieb von Kubernetes.", ""},
+		{"Ich freue mich auf euren Betrieb.", ""},
+		{"Mich reizt eine Arbeit, die ich noch nicht kenne.", ""},
+		{"Ich schreibe euch, weil mich eure Werkstatt reizt.", ""},
+	} {
+		for _, form := range []string{model.AnredeDu, model.AnredeSie} {
+			v := vorgabe(t, inseratDu+" Wir betreiben Kubernetes, seit 50 Jahren bauen wir Möbel.")
+			v.Job.Titel = "Senior DevOps Engineer (m/w/d)"
+			v.Lebenslauf.Lebenslauf.Projekte[0].Technik = "Podman"
+			v.Teile.Form = form
+			text := f.text
+			if form == model.AnredeSie {
+				text = strings.ReplaceAll(sie.Replace(text), "schreibe euch", "schreibe Ihnen")
+			}
+			g := strings.Join(PruefenTeil(v, TeilEinstieg, model.BriefTeil{Text: text, Von: model.TeilHand}), "; ")
+			if f.grund == "" && g != "" || !strings.Contains(g, f.grund) {
+				t.Errorf("%q: %q, erwartet %q", text, g, f.grund)
+			}
+		}
+	}
+}

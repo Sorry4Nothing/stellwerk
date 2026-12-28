@@ -296,7 +296,7 @@ Startet er nicht und nennt die Sandbox, erlaubt der Rechner keine Namensräume (
 - Name, Mail, Telefon und Wohnort kommen aus deinem Profil. Alles andere fragt das Dashboard. Antworten kannst du für spätere Formulare merken, Einwilligungen nie.
 - Ist die Bewertung mit dem lokalen Modell eingerichtet, ordnet es übrige Felder einer vorhandenen Angabe zu. Es sieht nur die Beschriftungen und die Namen deiner Angaben, nicht die Werte.
 - Bei Captcha, Anmeldung oder einer Sperre hält der Dienst an, und der Stand heisst «Von Hand nötig».
-- Bestätigt die Seite den Eingang nicht klar, steht der Stand auf «Unklar». Stellwerk versucht es nie von selbst nochmals.
+- Bestätigt die Seite den Eingang nicht klar, steht der Stand auf «Unklar». Stellwerk versucht es nie von selbst nochmals. «Ist nicht verschickt» geht erst rund 6 Minuten nach dem Beginn, solange kann der Dienst noch am Absenden sein.
 - Bilder und Dateien jeder Bewerbung liegen unter `versand/` im Ordner der Dossiers und enthalten persönliche Daten.
 
 ## Anschreiben und Lebenslauf (optional)
@@ -387,6 +387,8 @@ Einmalig entfernt das Update auch `pid` aus den gespeicherten Adressen von jobs.
 git pull
 docker compose up -d --build
 ```
+
+Läuft gerade ein Versand, wartet Stellwerk beim Anhalten, bis er fertig ist: ein Update kann dann bis 6 Minuten länger dauern. Hält gleichzeitig der Browser-Dienst an (`docker compose down` oder ein neues Browser-Image), bricht ein Online-Formular trotzdem ab und steht danach auf «Unklar». Darum am besten nicht während eines Versands aktualisieren.
 
 ```bash
 docker compose down

@@ -30,12 +30,19 @@ type dossiers struct {
 	quelle string
 	fehler error
 	n      int
+	danach func() // nach jedem Lesen der Quelle
 }
 
 func (d *dossiers) Datei(context.Context, int64, int, string) (string, error) {
 	return filepath.Join(d.ordner, "bau.pdf"), nil
 }
-func (d *dossiers) Quelle(context.Context, int64, int) (string, error) { return d.quelle, d.fehler }
+func (d *dossiers) Quelle(context.Context, int64, int) (string, error) {
+	quelle := d.quelle
+	if d.danach != nil {
+		d.danach()
+	}
+	return quelle, d.fehler
+}
 func (d *dossiers) Bewerbung(ctx context.Context, _ int64, version int) (model.BewerbungPDF, error) {
 	d.n++
 	p, _ := d.Datei(ctx, 0, 0, "")

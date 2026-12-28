@@ -54,7 +54,7 @@ var (
 	pensumGut   = regexp.MustCompile(`pass(?:t|en)|stimm(?:t|en)|erfüllt|reich(?:t|en)|in ordnung|geeignet`)
 	pensumKein  = regexp.MustCompile(`kein(?:en)? (?:mangel|problem|abzug|hindernis)`)
 	pensumNicht = regexp.MustCompile(`nicht|\bnur\b|kaum|teilweise|bedingt|unklar|unpassend|unerfüllt|möglicherweise|vielleicht|\bzu (?:tief|niedrig|klein|gering|hoch)|\bunter\b`)
-	pensumOffen = regexp.MustCompile(`unbekannt|keine angabe|nicht (?:bekannt|angegeben|genannt|erwähnt)`)
+	pensumOffen = regexp.MustCompile(`unbekannt|unklar|\boffen\b|fehl(?:t|en)\b|keine angabe|nicht (?:bekannt|angegeben|genannt|erwähnt)`)
 	// andereProzente: Prozentzahlen, die nicht das Pensum meinen («100 % Homeoffice», «passt nicht zu 100 %»).
 	andereProzente = regexp.MustCompile(`reise|home-?\s?office|remote|vor ort|anforderung|profil|\bzu \d+ ?(?:%|prozent)`)
 	antwortGlatt   = strings.NewReplacer("\u00a0", " ", "\u202f", " ", ", was ", " was ") // «…, was zu tief ist» gehört zum Satz davor

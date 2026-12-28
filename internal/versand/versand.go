@@ -427,7 +427,7 @@ func (d *Dienst) aufraeumen(alt *model.Versand, neu string) {
 	}
 }
 
-const grundVonHand = "Du hast diese Bewerbung im Nachweis als selbst verschickt eingetragen. Nimm das zuerst dort zurück, falls sie doch nicht raus ist."
+const grundVonHand = "Du hast diese Bewerbung im Nachweis als selbst verschickt eingetragen. Ist sie doch nicht raus, nimm das dort zurück und stell die Stelle wieder auf «Dossier bereit»."
 
 // nichtVonHand lehnt ab, was der Nutzer schon selbst verschickt hat: eine Bewerbung geht nie zweimal raus.
 func (d *Dienst) nichtVonHand(ctx context.Context, jobID int64) error {
@@ -545,6 +545,10 @@ func (d *Dienst) Klaeren(ctx context.Context, jobID int64, verschickt bool) erro
 	}
 	if v.Zustand != model.VersandUnklar || v.Begonnen == nil {
 		return konflikt("Bei dieser Bewerbung ist nichts zu klären")
+	}
+	// Nach einem Neustart kann der alte Auftrag im Browser-Dienst noch absenden. Eine neue Freigabe käme dann zu früh.
+	if bis := v.Begonnen.Add(browserLimit); !verschickt && v.Art == model.WegFormular && d.jetzt().Before(bis) {
+		return konflikt("Der Browser-Dienst kann noch am Absenden sein. Entscheide das ab " + bis.Add(time.Minute).In(d.Zone).Format("15:04") + " Uhr")
 	}
 	if verschickt {
 		wie := "Per Mail an " + v.Empfaenger

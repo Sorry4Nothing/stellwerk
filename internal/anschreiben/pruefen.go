@@ -59,32 +59,59 @@ var (
 	habeMuster  = wortgrenze(`ich (?:\p{L}+ )?habe|habe ich|ich bin|bin ich`)
 	habeErlaubt = wortgrenze(`(?:habe|bin) (?:ich )?` + fuellwort + `(?:freude|lust|interesse|gespannt|neugierig|überzeugt|interessiert|begeistert|offen)`)
 	gelesen     = regexp.MustCompile(` (?:gelesen|gesehen|gefunden|gefragt|gestossen|aufmerksam geworden|gespannt|neugierig|überzeugt|interessiert|begeistert|offen) (?:(?:habe|bin) )?$`)
-	koennen     = wortgrenze(`(?:ich (?:\p{L}+ )?(?:` + verbenIch + `)|(?:` + verbenIch + `) ich` +
+	koennen     = wortgrenze(`(?:ich (?:\p{L}+ )?(?:` + verbenIch + `|` + verbenDamals + `|weiss)|(?:` + verbenIch + `|` + verbenDamals + `|weiss) ich|ich (?:pflege|betrieb)|(?:pflege|betrieb) ich` +
 		`|mein(?:e|en|em|er|es)? (?:\p{L}+ )?(?:\p{L}*erfahrung(?:en)?|\p{L}*kenntnisse?n?|\p{L}*fähigkeit(?:en)?|stärken?|kompetenz(?:en)?|expertise|\p{L}*wissen|können|know how)` +
 		`|mein(?:e|en|em|er|es)? (?:letzt|bisherig|früher|aktuell|jetzig|heutig)\p{L}*` +
 		`|als (?:erfahren|versiert|langjährig|ausgewiesen|qualifiziert|gelernt|ausgebildet|diplomiert|zertifiziert)\p{L}*` +
-		`|(?:fällt|fallen|liegt|liegen) mir|vertraut mit|jahrelang\p{L}*|seit (?:\p{L}+ |\d+ )?jahren)`)
+		`|(?:fällt|fallen|liegt|liegen) mir|vertraut mit|jahrelang\p{L}*)`)
+	// «weil ich gern Abläufe optimiere», «… und baue Möbel»: das Verb steht am Ende oder ohne «ich» am Anfang.
+	koennenRand = regexp.MustCompile(` ich (?:.* )?(?:` + verbenIch + `|` + verbenDamals + `) $|^ (?:` + verbenIch + `) | (?:ich setze|setze ich) .*ein $`)
+	// Eine Dauer zählt nur, wenn der Teilsatz vom Nutzer handelt: «dass ihr seit 50 Jahren Möbel baut» ist harmlos.
+	dauer    = wortgrenze(`seit (?:\p{L}+ |\d+ )?jahren|seit (?:langem|längerem|jeher|langer zeit)`)
+	nurDauer = regexp.MustCompile(`^ (?:\p{L}+ )?seit (?:\p{L}+ |\d+ )?(?:jahren|langem|längerem|jeher|zeit) $`)
 )
 
 const (
-	verbenIch = `beherrsche|kenne|weiss|verfüge|besitze|bringe|war|hatte|konnte|arbeite|arbeitete|entwickle|entwickelte|baue|baute|programmiere|leite|leitete|betreue|betreute|plane|plante|führe|führte|nutze|verwende|betreibe|administriere|unterrichte|sammelte`
+	verbenIch = `beherrsche|kenne|verfüge|besitze|bringe|arbeite|entwickle|baue|programmiere|leite|betreue|plane|führe|nutze|verwende|betreibe|administriere|unterrichte` +
+		`|löse|optimiere|automatisiere|erstelle|gestalte|realisiere|implementiere|installiere|konfiguriere|teste|analysiere|berate|koordiniere|organisiere|verkaufe|produziere|konstruiere|repariere|montiere|verantworte`
+	// Am Anfang eines Teilsatzes ohne «ich» gehören diese oft zu jemand anderem: «…, war eure Planung».
+	verbenDamals = `war|hatte|konnte|arbeitete|entwickelte|baute|leitete|betreute|plante|führte|sammelte` +
+		`|schrieb|löste|optimierte|automatisierte|erstellte|gestaltete|realisierte|implementierte|installierte|konfigurierte|testete|analysierte|beriet|koordinierte|organisierte|verkaufte|produzierte|konstruierte|reparierte|montierte|verantwortete` +
+		`|programmierte|administrierte|unterrichtete|nutzte|verwendete|pflegte|entwarf|wartete|behob|wusste|beherrschte|verfügte|besass|brachte|machte|übernahm|unterstützte|begleitete|half|lieferte`
 	lernen    = `\p{L}*lernen|dazuzulernen|einarbeiten|mitarbeiten|mitgestalten|mitwirken|mitentwickeln|mithelfen|weiterentwickeln|verstehen`
 	fuellwort = `(?:(?:sehr|gross\p{L}*|viel|besonders|vor|allem|auch|schon|daran|darauf|dafür|darum|gerne?|mich) )*`
 	// So geht ein Satz weiter, wenn «ich» nicht nochmals dasteht: «… und setze Kubernetes ein».
-	fortsetzung = verbenIch + `|habe|bin|kann|möchte|will|würde|setze|schreibe|pflege|installiere|automatisiere|erfahrung|kenntnisse`
+	fortsetzung = verbenIch + `|` + verbenDamals + `|weiss|pflege|habe|bin|kann|möchte|will|würde|setze|schreibe|erfahrung|kenntnisse`
 )
 
 // Fachbegriffe, die nur im Inserat stehen: Spricht der Satz vom Nutzer, muss jeder Teilsatz über ihn Interesse
-// oder einen Lernwunsch ausdrücken.
+// oder einen Lernwunsch ausdrücken, und keiner darf nebenbei auf Früheres verweisen.
 var (
 	vonMir    = regexp.MustCompile(` (?:ich|mir|mich|mein(?:e|en|em|er|es)?|weiter zu) |^ (?:` + fortsetzung + `) `)
-	interesse = regexp.MustCompile(` (?:mich ` + fuellwort + `(?:reizt|reizen|interessiert|interessieren)|(?:reizt|reizen|interessiert|interessieren) mich` +
+	interesse = regexp.MustCompile(` (?:mich ` + fuellwort + `(?:reizt|reizen|interessiert|interessieren|freut|freuen)|(?:reizt|reizen|interessiert|interessieren|freut|freuen) mich` +
+		`|mich (?:spricht|sprechen) (?:.* )?an|(?:spricht|sprechen) mich (?:.* )?an|(?:macht|machen) mich ` + fuellwort + `neugierig|mich (?:macht|machen) ` + fuellwort + `neugierig` +
 		`|mir ` + fuellwort + `(?:gefällt|gefallen)|(?:gefällt|gefallen) mir|(?:freue|interessiere|bewerbe) (?:ich )?mich` +
 		`|(?:habe|bin) (?:ich )?` + fuellwort + `(?:lust|interesse|gespannt|neugierig|interessiert)) ` +
 		`| (?:möchte|will|würde|kann|darf) .*(?:` + lernen + `|arbeiten) $| (?:` + lernen + `|arbeiten) (?:möchte|will|würde|kann|darf) $` +
+		`| (?:möchte|will|würde) (?:.* )?(?:eure|ihre|deine)[nmrs]? (?:.* )?(?:weiterbringen|voranbringen) $` +
 		`| (?:ich finde|finde ich|für mich) (?:.* )?(?:spannend|spannender|interessant) ` +
 		`| (?:kennenlerne|dazulerne|neues lerne) $| lerne .*kennen $`)
-	schonDa = wortgrenze(`\p{L}*erfahrung(?:en)?|\p{L}*kenntnisse?n?|vertraut|täglich|weiterhin|alltag`)
+	schonDa = wortgrenze(`\p{L}*erfahrung(?:en)?|\p{L}*kenntnisse?n?|vertraut|täglich|weiterhin|alltag` +
+		`|bisher|bereits|wieder|erneut|weiter (?:mit|an|in)|wie (?:schon|früher|immer|zuvor|damals|gewohnt)|wie (?:in|bei) (?:der|den|einem|einer)` +
+		`|(?:früher|vergangen|vorig|letzt)e[nmrs]? (?:projekt|stelle|firma|arbeit|beruf|job)\p{L}*|(?:nach|aus|in|bei) (?:\d+|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|einigen|mehreren|vielen) (?:projekten|firmen|stellen|einsätzen)|nach (?:\p{L}+ |\d+ )(?:jahren|monaten)` +
+		`|geübt|erprobt|geprägt|im gepäck|im rucksack|als (?:\p{L}+ )?(?:profi|kenner|kennerin|experte|expertin)`)
+
+	// «…, die bereits auf Kubernetes läuft» beschreibt die Firma, ausser es geht um Früheres oder Erfahrung.
+	relativ     = regexp.MustCompile(`^ (?:(?:in|auf|mit|bei|an) )?(?:die|der|das|dem|den|denen) `)
+	vergangenes = regexp.MustCompile(`früher|vergangen|vorig|letzt|damals|erfahrung|kenntnis|projekt|stellen `)
+
+	vonEuch = wortgrenze(`ihr|sie|euch|ihnen|du|dir|dich|(?:eure?|ihre|deine?)[nmrs]?`)
+	// Das Verb trennt den Vorspann vom Rest: «Nach drei Projekten mit Kubernetes | reizt mich eure Werkstatt».
+	hauptverb = wortgrenze(`möchte|will|würde|kann|darf|habe|bin|freue|finde|bewerbe|interessiere|lerne|reizt|reizen|interessiert|interessieren|gefällt|gefallen|freut|freuen|macht|machen|spricht|sprechen`)
+	// Ein solcher Vorspann mit Fachbegriff erzählt, was der Nutzer mitbringt. Bei «Nach eurem Umstieg» geht es um die Firma.
+	vorspann      = regexp.MustCompile(`^ (?:(?:als|nach|dank|seit|durch|trotz) |mit \S+ \S+ )`)
+	vorspannFirma = regexp.MustCompile(`^ \S+ (?:euch|ihnen|(?:eure?|ihre?|deine?)[nmrs]?) `)
+	meines        = wortgrenze(`mein(?:e|en|em|er|es)?`)
 )
 
 // wortgrenze rahmt ein Muster für Text aus phrase(): dort trennt genau ein Leerzeichen die Wörter.
@@ -226,9 +253,11 @@ func aussagen(text string) []string {
 // behauptet erkennt Aussagen über das eigene Können an festen Mustern, Teilsatz für Teilsatz.
 // shortcut: Muster statt Sprachverständnis; der Rest fällt dem Nutzer bei der Freigabe auf.
 func behauptet(text string) bool {
+	mir := false
 	for _, satz := range aussagen(text) {
 		p := phrase(satz)
-		if koennen.MatchString(p) ||
+		mir = vonMir.MatchString(p) || mir && nurDauer.MatchString(p) // «Ich mag Holz, seit vielen Jahren.»
+		if koennen.MatchString(p) || koennenRand.MatchString(p) && !strings.HasSuffix(p, " nicht kenne ") || mir && dauer.MatchString(p) ||
 			kannMuster.MatchString(p) && !kannErlaubt.MatchString(p) ||
 			habeMuster.MatchString(p) && !habeErlaubt.MatchString(p) && !gelesen.MatchString(p) {
 			return true
@@ -286,7 +315,7 @@ func fremdeBegriffe(v Vorgabe, text string) (fremd, nurInserat []string) {
 				fremd = append(fremd, w)
 			}
 		}
-		if len(hier) > 0 && !nurInteresse(satz, titel) {
+		if len(hier) > 0 && !nurInteresse(satz, titel, hier) {
 			nurInserat = append(nurInserat, hier...)
 		}
 	}
@@ -295,16 +324,40 @@ func fremdeBegriffe(v Vorgabe, text string) (fremd, nurInserat []string) {
 }
 
 // nurInteresse: Jeder Teilsatz über den Nutzer drückt Interesse aus, oder er sagt ohne Fachbegriff,
-// was der Nutzer gelesen hat («Im Inserat habe ich gelesen, dass …»).
-func nurInteresse(satz string, titel map[string]bool) bool {
+// was der Nutzer gelesen hat («Im Inserat habe ich gelesen, dass …»). fremd sind die Fachbegriffe nur aus dem Inserat.
+func nurInteresse(satz string, titel map[string]bool, fremd []string) bool {
+	if !slices.ContainsFunc(aussagen(satz), func(t string) bool { return vonMir.MatchString(phrase(t)) }) {
+		return true
+	}
 	for _, t := range aussagen(satz) {
 		p := phrase(t)
-		if vonMir.MatchString(p) && (schonDa.MatchString(p) || !interesse.MatchString(p)) &&
+		ich := vonMir.MatchString(p)
+		if !ich && (vonEuch.MatchString(p) || relativ.MatchString(p) && !vergangenes.MatchString(p)) {
+			continue
+		}
+		if bringtMit(p, fremd) || !ich && schonDa.MatchString(p) {
+			return false
+		}
+		if ich && (schonDa.MatchString(p) || !interesse.MatchString(p)) &&
 			!(gelesen.MatchString(p) && len(fachbegriffe(t, titel)) == 0) {
 			return false
 		}
 	}
 	return true
+}
+
+// bringtMit erkennt einen fremden Fachbegriff im Vorspann, nach «mein» oder nach «als»: «Als Kubernetes-Profi reizt mich …».
+func bringtMit(p string, fremd []string) bool {
+	vorne, hinten := p, ""
+	if ort := hauptverb.FindStringIndex(p); ort != nil {
+		vorne, hinten = p[:ort[0]+1], p[ort[0]:]
+	}
+	return slices.ContainsFunc(fremd, func(w string) bool {
+		w = " " + strings.ToLower(w) + " "
+		return strings.Contains(p, " als"+w) ||
+			strings.Contains(vorne, w) && (meines.MatchString(vorne) || vorspann.MatchString(vorne) && !vorspannFirma.MatchString(vorne)) ||
+			strings.Contains(hinten, w) && meines.MatchString(hinten)
+	})
 }
 
 // fachbegriffe sucht die Fachbegriffe. Der Stellentitel nach «als» ist keiner: «als DevOps Engineer».
