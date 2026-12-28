@@ -1,9 +1,7 @@
 import { useId, useState } from 'react';
 import { vorfilterStand, useApi, type VorfilterArt, type VorfilterVorbehaltArt } from '../../api';
-import { Button, Skeleton } from '../../ui';
+import { Button, Skeleton, zahl } from '../../ui';
 import type { VorbehaltFilter } from './filter';
-
-const zahl = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) ? n : 0).toLocaleString('de-CH');
 
 /** Namen der Gründe. Eine Art, die der Server später dazubringt, heisst «Anderer Grund». */
 const GRUND_TEXT: Record<VorfilterArt, string> = {
@@ -12,6 +10,8 @@ const GRUND_TEXT: Record<VorfilterArt, string> = {
   pensum: 'Pensum zu tief',
   ort: 'Ort ausserhalb der Region',
   stichwort: 'Kein Stichwort aus dem Suchprofil im Inserat',
+  titel_profil: 'Titel passt nicht zum Suchprofil',
+  keine_stelle: 'Keine ausgeschriebene Stelle',
   andere: 'Anderer Grund',
 };
 const grundText = (art: string) => (art in GRUND_TEXT ? GRUND_TEXT[art as VorfilterArt] : GRUND_TEXT.andere);

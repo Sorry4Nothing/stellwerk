@@ -96,6 +96,7 @@
 .liste-detail dl { display: grid; gap: var(--abstand-1); margin: 0; }
 .liste-detail dt { font-size: var(--schrift-s); font-weight: 650; margin-top: var(--abstand-2); }
 .liste-passt { color: var(--gruen); }
+.liste-mehr { display: grid; justify-items: center; gap: var(--abstand-2); padding: var(--abstand-3) 0; font-size: var(--schrift-s); color: var(--gedaempft); }
 /* Zeilen kommen und gehen mit den Stellen auf der Karte (Umkreis, Suche, «Passt nicht») */
 .liste-eintrag-ein { animation: liste-ein var(--dauer-erscheinen) var(--kurve) backwards; }
 .liste-eintrag-neu { animation: liste-gleiten var(--dauer-einblenden) var(--kurve) backwards; }

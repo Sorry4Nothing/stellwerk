@@ -212,6 +212,11 @@ export interface Beschriftung {
 export const ortKurz = (ort: string) => (ort.split(/[,/(;]/)[0] ?? '').trim();
 
 const VERSATZ = 17;
+/** Bis so viele Stellen liegen im Kreis; mehr füllen eine Scheibe, sonst wüchse der Kreis aus dem Bild. */
+const KREIS_MAX = 12;
+/** Grösster Radius einer Scheibe. shortcut: Hunderte im selben Ort überdecken sich, einzeln wählt man sie in der Liste. */
+const SCHEIBE_MAX_PX = 130;
+const GOLDENER_WINKEL = Math.PI * (3 - Math.sqrt(5));
 
 /** Liegt ein Punkt (Kreis, Radius 19 samt Rand) auf dem Namen (13 px Schrift, Basislinie y)? */
 function ueberdeckt(b: Beschriftung, p: { x: number; y: number }) {
@@ -226,7 +231,7 @@ const HAUFEN_PX = 16;
 
 /**
  * Punkte und Ortsnamen auf die Karte legen, so wie sie bei dieser Kamera aussehen (Vorgabe: Ruhestand).
- * Ein Haufen (Stellen im selben Ort oder dicht beieinander) wird im Kreis auseinandergelegt; wer näher
+ * Ein Haufen (Stellen im selben Ort oder dicht beieinander) wird im Kreis auseinandergelegt, ein grosser als Scheibe; wer näher
  * heranzoomt, trennt ihn. Namen, die sich mit einem schon gesetzten oder einem Punkt überdecken würden,
  * bleiben weg (die Liste nennt jeden Ort).
  */
@@ -249,13 +254,15 @@ export function verteilen(g: Geometrie, zuhause: Punkt, umkreisKm: number, treff
   for (const gruppe of gruppen) {
     const n = gruppe.length;
     const mitte = { x: gruppe.reduce((s, m) => s + m.p.x, 0) / n, y: gruppe.reduce((s, m) => s + m.p.y, 0) / n };
-    const radius = n === 1 ? 0 : VERSATZ * Math.max(1, n / 5);
+    const scheibe = n > KREIS_MAX;
+    const radius = n === 1 ? 0 : scheibe ? Math.min(SCHEIBE_MAX_PX, VERSATZ * Math.sqrt(n)) : VERSATZ * Math.max(1, n / 5);
     let oben = mitte.y;
     let unten = mitte.y;
     gruppe.forEach(({ t }, i) => {
-      const winkel = -Math.PI / 2 + (2 * Math.PI * i) / n;
-      const x = mitte.x + radius * Math.cos(winkel);
-      const y = mitte.y + radius * Math.sin(winkel);
+      const winkel = -Math.PI / 2 + (scheibe ? i * GOLDENER_WINKEL : (2 * Math.PI * i) / n);
+      const r = scheibe ? radius * Math.sqrt(i / n) : radius;
+      const x = mitte.x + r * Math.cos(winkel);
+      const y = mitte.y + r * Math.sin(winkel);
       oben = Math.min(oben, y);
       unten = Math.max(unten, y);
       markierungen.push({ treffer: t, x, y });

@@ -38,3 +38,6 @@ export function parseDatumCH(text: string): Date | null {
 
 /** Prozent mit geschütztem Leerschlag: «91 %». */
 export const prozent = (n: number) => `${n}\u00a0%`;
+
+/** Ganze Zahl mit Tausendertrennung: «2’109». Fehlt sie, steht 0. */
+export const zahl = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) ? n : 0).toLocaleString('de-CH');

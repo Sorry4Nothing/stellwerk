@@ -22,7 +22,7 @@ Alle Seiten importieren aus `../../ui` (Barrel `index.ts`, lädt auch `ui.css`).
 | `UhrzeitFeld`, `istUhrzeit`, `uhrzeitMaske` | Feld für HH:MM ohne `type="time"`: `label`, `value` (auch unvollständig), `onChange(text)`. Die Maske setzt den Doppelpunkt, der Fehler erscheint bei fünf Zeichen oder beim Verlassen. Vor dem Speichern mit `istUhrzeit(value)` prüfen (00:00 bis 23:59). Sonst wie `TextFeld`. |
 | `Haken` | Kontrollkästchen mit Beschriftung, `checked`, `onChange(boolean)`, `className`. Echtes `input type="checkbox"`, gezeichnet nach dem Design. |
 | `Segment` | Wenige Werte zur Auswahl (echte Radiobuttons). `legendeVersteckt` für Bildschirmleser-Legende. |
-| `datumCH`, `zeitCH`, `datumZeitCH`, `parseDatumCH`, `prozent` | Schweizer Format, `22.12.2026`. |
+| `datumCH`, `zeitCH`, `datumZeitCH`, `parseDatumCH`, `prozent`, `zahl` | Schweizer Format, `22.12.2026`, `2’109`. |
 | `useSeitentitel('Stellen')` | Setzt den Tab-Titel. Jede Seite ruft es einmal auf. |
 | Klassen `seitenkopf`, `karte` | Kopfzeile mit Titel und Aktionen; Fläche mit Radius. |
 
