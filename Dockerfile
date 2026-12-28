@@ -21,13 +21,13 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/stellwerk ./cmd/st
 FROM debian:trixie-slim
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
-      ca-certificates python3 python3-docx python3-pypdf libreoffice-writer fonts-crosextra-carlito \
+      ca-certificates python3 python3-docx python3-pypdf python3-pil libreoffice-writer fonts-crosextra-carlito \
  && rm -rf /var/lib/apt/lists/*
 RUN useradd --system --uid 10001 --home-dir /nonexistent --shell /usr/sbin/nologin stellwerk \
  && mkdir /data && chown stellwerk /data
 WORKDIR /app
 COPY --from=build /out/stellwerk /app/stellwerk
-COPY dossier/dossier.py dossier/textauszug.py /app/dossier/
+COPY dossier/dossier.py dossier/textauszug.py dossier/zusammen.py /app/dossier/
 
 ENV STELLWERK_ADDR=:8080 \
     STELLWERK_DB=/data/stellwerk.db \

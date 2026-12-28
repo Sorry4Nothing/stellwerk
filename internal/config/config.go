@@ -25,6 +25,7 @@ type Config struct {
 	FirmenPfad     string // Liste der Firmen mit Karriereseiten (firmen.yaml, persönlich), optional
 	Zeitzone       string // Zeitzone der Suchzeiten
 	BackupOrdner   string // Ordner für die täglichen Sicherungen der Datenbank
+	Ablage         string // STELLWERK_ABLAGE: eingebundener Ordner (z. B. NAS) für Kopien und Beilagen, leer = aus
 	ProfilPfad     string // Suchprofil (Markdown, persönlich, ausserhalb von Git), optional
 	StammdatenPfad string // Stammdaten (Markdown, persönlich), optional
 	GeoURL         string // Adressdienst (Nominatim), leer = openstreetmap.org; für einen eigenen Server oder Tests
@@ -81,6 +82,7 @@ func Laden(env func(string) string) (Config, error) {
 		FirmenPfad:     env("STELLWERK_FIRMEN"),
 		Zeitzone:       vorgabe(env("STELLWERK_TZ"), "Europe/Zurich"),
 		BackupOrdner:   vorgabe(env("STELLWERK_BACKUP"), "data/backup"),
+		Ablage:         strings.TrimSpace(env("STELLWERK_ABLAGE")),
 		ProfilPfad:     env("STELLWERK_PROFIL"),
 		StammdatenPfad: env("STELLWERK_STAMMDATEN"),
 		GeoURL:         env("STELLWERK_GEO_URL"),

@@ -24,6 +24,9 @@ func (d *testDossier) TextAblegen(context.Context, int64, string) (model.Dossier
 func (d *testDossier) Erzeugen(context.Context, int64, int) (model.Dossier, error) {
 	return model.Dossier{}, d.fehler
 }
+func (d *testDossier) Bewerbung(_ context.Context, _ int64, version int) (model.BewerbungPDF, error) {
+	return model.BewerbungPDF{Version: version, Groesse: 5, Beilagen: []string{}}, d.fehler
+}
 func (d *testDossier) Datei(_ context.Context, _ int64, _ int, format string) (string, error) {
 	if d.fehler != nil {
 		return "", d.fehler

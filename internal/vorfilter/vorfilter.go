@@ -81,6 +81,13 @@ func Pruefen(c config.Vorfilter, j model.Job) (ergebnis, grund string) {
 	return model.VorfilterOK, ""
 }
 
+// IstIT sagt, ob eine Stelle zur IT gehört: ein Stichwort aus dem Suchprofil kommt vor oder der Titel ist klar IT.
+// Nur für Vorgaben im Dashboard (Beilagen), nicht für das Aussortieren.
+func IstIT(c config.Vorfilter, j model.Job) bool {
+	stichworte := bereinigt(c.Stichworte)
+	return (len(stichworte) > 0 && enthaeltEines(j.Titel+"\n"+j.Text, stichworte)) || istITStelle(c, j)
+}
+
 // istITStelle sagt, ob der Titel klar IT ist. Lehrpersonen und Dozierende nie. Projektleitung nur,
 // wenn die Firma eine IT-Firma ist (der Titel selbst enthält dann keinen IT-Begriff, sonst träfe schon der erste Test).
 func istITStelle(c config.Vorfilter, j model.Job) bool {

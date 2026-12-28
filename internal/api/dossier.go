@@ -90,6 +90,10 @@ func (a *API) dossierDatei(w http.ResponseWriter, r *http.Request) {
 		fehler(w, http.StatusNotFound, "Nicht gefunden")
 		return
 	}
+	if format == "bewerbung-pdf" && !a.dashboard {
+		fehler(w, http.StatusForbidden, nurImDashboard) // enthält die Beilagen (Zeugnisse): nicht für den MCP-Server
+		return
+	}
 	pfad, err := a.Dossier.Datei(r.Context(), id, version, format)
 	if err != nil {
 		a.dossierFehler(w, r, err)
@@ -122,7 +126,7 @@ var dossierFormate = map[string]string{
 	"docx": "docx", "pdf": "pdf", // Kurzform für anschreiben-docx und gesamt-pdf
 	"anschreiben-docx": "docx", "anschreiben-pdf": "pdf",
 	"lebenslauf-docx": "docx", "lebenslauf-pdf": "pdf",
-	"gesamt-pdf": "pdf",
+	"gesamt-pdf": "pdf", "bewerbung-pdf": "pdf",
 }
 
 func (a *API) dossierFehler(w http.ResponseWriter, r *http.Request, err error) {

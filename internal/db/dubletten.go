@@ -467,7 +467,8 @@ func stellenZusammenfuehren(ctx context.Context, tx *sql.Tx, w, l int64) (verwor
 		gespraech_ort = CASE WHEN job.gespraech_ort = '' THEN l.gespraech_ort ELSE job.gespraech_ort END,
 		match_bei_bewerbung = COALESCE(job.match_bei_bewerbung, l.match_bei_bewerbung),
 		quelle_art_bei_bewerbung = COALESCE(job.quelle_art_bei_bewerbung, l.quelle_art_bei_bewerbung),
-		quelle_name_bei_bewerbung = COALESCE(job.quelle_name_bei_bewerbung, l.quelle_name_bei_bewerbung)
+		quelle_name_bei_bewerbung = COALESCE(job.quelle_name_bei_bewerbung, l.quelle_name_bei_bewerbung),
+		beilagen = COALESCE(job.beilagen, l.beilagen)
 		FROM job AS l WHERE job.id = ?1 AND l.id = ?2`, w, l, textVonL, bewertungVonL, vorlaeufig); err != nil {
 		return 0, err
 	}

@@ -73,6 +73,9 @@ func (a *API) antwortEinstellungen(r *http.Request) (einstellungenAntwort, error
 	if e.Suche.Zeiten == nil {
 		e.Suche.Zeiten = []string{}
 	}
+	if e.BeilagenStandard == nil {
+		e.BeilagenStandard = []string{}
+	}
 	out := einstellungenAntwort{Einstellungen: e, Claude: claudeStatus{PortAktiv: a.APIPortAktiv}}
 	roh, err := a.Store.EinstellungenLesen(r.Context())
 	if err != nil {
@@ -103,6 +106,7 @@ type einstellungenPatch struct {
 	Stichwoerter *[]string `json:"stichwoerter"`
 	PensumMin    *int      `json:"pensum_min"`
 	StartDatum   *string   `json:"start_datum"`
+	Beilagen     *[]string `json:"beilagen_standard"`
 	Suche        *struct {
 		Aktiv  *bool     `json:"aktiv"`
 		Zeiten *[]string `json:"zeiten"`
@@ -173,6 +177,13 @@ func (a *API) einstellungenAendern(w http.ResponseWriter, r *http.Request) {
 		}
 		setze(einstellungen.KeySucheAktiv, aktiv)
 		setze(einstellungen.KeySucheZeiten, zeiten)
+	}
+
+	if p.Beilagen != nil {
+		if len(*p.Beilagen) > 0 && !a.beilagenGueltig(w, r, *p.Beilagen) {
+			return
+		}
+		setze(einstellungen.KeyBeilagen, *p.Beilagen)
 	}
 
 	// Die Adresse zuletzt: erst wenn alles andere stimmt, geht sie einmal an Nominatim.

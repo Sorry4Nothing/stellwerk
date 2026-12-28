@@ -34,6 +34,10 @@ type Dienst struct {
 	vorlage   string
 	zeitlimit time.Duration
 	befehl    Befehl
+
+	zusammen     string   // Skript, das die Bewerbung zu einer PDF zusammenfügt
+	beilagen     Beilagen // nil = ohne Beilagen
+	nachErzeugen func(ctx context.Context, dossierID int64)
 }
 
 // Neu erstellt den Dienst. ordner ist der Ablageort der Dateien (STELLWERK_DATEN).
@@ -47,6 +51,7 @@ func Neu(s *store.Store, ordner string) *Dienst {
 		store: s, ordner: ordner,
 		python: "python3", skript: filepath.Join("dossier", "dossier.py"), vorlage: vorlage,
 		zeitlimit: 90 * time.Second, befehl: ausfuehren,
+		zusammen: filepath.Join("dossier", "zusammen.py"),
 	}
 }
 
@@ -215,6 +220,9 @@ func (d *Dienst) Erzeugen(ctx context.Context, jobID int64, version int) (model.
 	if err := d.store.DossierDateien(ctx, dos.ID, filepath.Join(rel, erg.AnschreibenDocx), filepath.Join(rel, erg.GesamtPDF)); err != nil {
 		return model.Dossier{}, err
 	}
+	if d.nachErzeugen != nil {
+		d.nachErzeugen(ctx, dos.ID)
+	}
 	if err := d.bereitMelden(ctx, jobID, version); err != nil {
 		return model.Dossier{}, err
 	}
@@ -264,7 +272,7 @@ func (d *Dienst) Datei(ctx context.Context, jobID int64, version int, format str
 	if err != nil {
 		return "", err
 	}
-	if _, ok := (ergebnis{}).dateiname(format); !ok {
+	if _, ok := (ergebnis{}).dateiname(format); !ok && format != "bewerbung-pdf" {
 		return "", store.ErrNichtGefunden
 	}
 	if dos.DocxPfad == "" {
@@ -282,6 +290,13 @@ func (d *Dienst) Datei(ctx context.Context, jobID int64, version int, format str
 	}
 	if err != nil {
 		return "", err
+	}
+	if format == "bewerbung-pdf" {
+		pfad := filepath.Join(ordner, bewerbungDatei)
+		if _, err := os.Stat(pfad); errors.Is(err, fs.ErrNotExist) {
+			return "", model.ErrNichtErzeugt
+		}
+		return pfad, nil
 	}
 	name, _ := erg.dateiname(format)
 	return filepath.Join(ordner, name), nil // ordner ist geprüft, name ist ein reiner Dateiname
