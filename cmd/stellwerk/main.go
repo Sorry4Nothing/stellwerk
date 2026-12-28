@@ -201,8 +201,13 @@ func run(log *slog.Logger) error {
 	go ablageDienst.Laufend(ctx)
 
 	dossiers := dossier.Neu(st, cfg.DatenOrdner).WithBeilagen(ablageDienst.Holen).WithNachErzeugen(ablageDienst.Vormerken)
-	// Bewerbungen per Mail (#132): ohne STELLWERK_VERSAND bleibt es beim Prüfen, es geht nichts raus.
-	versender := versand.Neu(versand.Angaben{Store: st, Dossiers: dossiers, Beilagen: ablageDienst.Wahl, DatenOrdner: cfg.DatenOrdner,
+	// Bewerbungen per Mail (#132) und Online-Formular (#133): ohne STELLWERK_VERSAND bleibt es beim Prüfen, es geht nichts raus.
+	var zuordnen func(context.Context, []model.FormularFeld, []string) (map[string]string, error)
+	if bewerter.Eingerichtet() {
+		zuordnen = bewerter.Client.Zuordnen
+	}
+	versender := versand.Neu(versand.Angaben{Store: st, Dossiers: dossiers, Beilagen: ablageDienst.Wahl, BeilagenHolen: ablageDienst.Holen,
+		Browser: versand.NeuerBrowser(cfg.Browser), Zuordnen: zuordnen, Kontext: ctx, DatenOrdner: cfg.DatenOrdner,
 		Konfig: cfg.Versand, Zone: zone, Log: log,
 		Ziel: func(ctx context.Context) int {
 			e, err := einst.Lesen(ctx)
@@ -213,7 +218,7 @@ func run(log *slog.Logger) error {
 		},
 		Gesendet: func(ctx context.Context, id string) (bool, error) { return mail.Gesendet(ctx, cfg.Mail, id) },
 	})
-	log.Info("Versand", "modus", cfg.Versand.Modus)
+	log.Info("Versand", "modus", cfg.Versand.Modus, "formulare", cfg.Browser.URL != "")
 	go versender.Laufend(ctx)
 	defer func() { // eine begonnene Mail noch fertig senden, bevor die Datenbank schliesst
 		stop()

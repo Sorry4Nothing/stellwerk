@@ -28,7 +28,8 @@ func (v *testVersand) Kurz(_ context.Context, jobs []model.Job) (map[int64]model
 	return out, nil
 }
 func (v *testVersand) Detail(context.Context, int64) (model.VersandDetail, error) {
-	return model.VersandDetail{VersandKurz: model.VersandKurz{Stand: model.VersandBereit}}, nil
+	return model.VersandDetail{VersandKurz: model.VersandKurz{Stand: model.VersandBereit},
+		Formular: &model.FormularAnzeige{Felder: []model.FormularFeldAnzeige{{FormularFeld: model.FormularFeld{Wert: "geheime Antwort"}}}, Bilder: []string{"bild-1.png"}}}, nil
 }
 func (v *testVersand) Monat(context.Context) (model.VersandMonat, error) {
 	return model.VersandMonat{Monat: "2027-01"}, nil
@@ -54,6 +55,19 @@ func (v *testVersand) Klaeren(context.Context, int64, bool) error {
 	return v.fehler
 }
 
+func (v *testVersand) FormularPruefen(context.Context, int64, model.FormularEingabe) error {
+	v.aufrufe = append(v.aufrufe, "formular")
+	return v.fehler
+}
+func (v *testVersand) FormularGeprueft(context.Context, int64, string) error {
+	v.aufrufe = append(v.aufrufe, "formular geprueft")
+	return v.fehler
+}
+func (v *testVersand) FormularBild(context.Context, int64, string) (string, error) {
+	v.aufrufe = append(v.aufrufe, "bild")
+	return "gibt-es-nicht.png", nil
+}
+
 const freigabeJetzt = `{"eintraege":[{"job_id":1,"pruefsumme":"abc"}],"datum":null,"zeit":null}`
 
 // Freigeben, planen, abbrechen und klären geht nur im Dashboard. Auf dem API-Port kommt trotz gültigem Token 403.
@@ -73,11 +87,17 @@ func TestVersandNurImDashboard(t *testing.T) {
 		{"POST", "/api/v1/versand/freigabe", freigabeJetzt, 200},
 		{"POST", "/api/v1/jobs/1/versand/abbrechen", "", 200},
 		{"POST", "/api/v1/jobs/1/versand/klaeren", `{"verschickt":true}`, 200},
+		{"POST", "/api/v1/jobs/1/formular/pruefen", `{"antworten":{"a":"b"},"einwilligungen":{},"merken":[],"adresse_bestaetigt":false}`, 200},
+		{"POST", "/api/v1/jobs/1/formular/geprueft", `{"pruefsumme":"abc"}`, 200},
+		{"GET", "/api/v1/jobs/1/formular/bilder/bild-1.png", "", 404},
 	}
 	for _, r := range routen {
 		if rec := u.anfrage(r.m, r.p, r.body); rec.Code != http.StatusForbidden {
 			t.Errorf("API-Port %s %s: erwartet 403, bekam %d", r.m, r.p, rec.Code)
 		}
+	}
+	if rec := u.anfrage("GET", "/api/v1/jobs/1/versand", ""); rec.Code != 200 || strings.Contains(rec.Body.String(), "geheime Antwort") {
+		t.Errorf("der API-Port zeigt Angaben aus dem Formular: %d %s", rec.Code, rec.Body)
 	}
 	if len(v.aufrufe) != 0 {
 		t.Fatalf("über den API-Port ausgeführt: %v", v.aufrufe)

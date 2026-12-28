@@ -21,6 +21,9 @@ type VersandDienst interface {
 	Freigeben(ctx context.Context, liste []model.Freigabe, datum, zeit string) ([]model.FreigabeErgebnis, error)
 	Abbrechen(ctx context.Context, jobID int64) error
 	Klaeren(ctx context.Context, jobID int64, verschickt bool) error
+	FormularPruefen(ctx context.Context, jobID int64, e model.FormularEingabe) error
+	FormularGeprueft(ctx context.Context, jobID int64, pruefsumme string) error
+	FormularBild(ctx context.Context, jobID int64, name string) (pfad string, err error)
 }
 
 const maxFreigaben = 50
@@ -59,6 +62,10 @@ func (a *API) versandDetail(w http.ResponseWriter, r *http.Request, id int64) {
 	if err != nil {
 		a.versandFehler(w, r, err)
 		return
+	}
+	if !a.dashboard && d.Formular != nil {
+		// Der MCP-Server liest den Stand. Angaben, Antworten und Bilder aus dem Formular braucht er nicht.
+		d.Formular.Felder, d.Formular.Bilder, d.Formular.Belege = []model.FormularFeldAnzeige{}, []string{}, []string{}
 	}
 	json200(w, http.StatusOK, d)
 }
@@ -178,4 +185,50 @@ func (a *API) versandKlaeren(w http.ResponseWriter, r *http.Request, id int64) {
 		return
 	}
 	a.versandDetail(w, r, id)
+}
+
+// formularPruefen startet das Ausfüllen im Hintergrund, das Ergebnis steht danach im Stand des Versands.
+func (a *API) formularPruefen(w http.ResponseWriter, r *http.Request, id int64) {
+	var e model.FormularEingabe
+	if !lesen(w, r, &e) {
+		return
+	}
+	if err := a.Versand.FormularPruefen(r.Context(), id, e); err != nil {
+		a.versandFehler(w, r, err)
+		return
+	}
+	a.versandDetail(w, r, id)
+}
+
+func (a *API) formularGeprueft(w http.ResponseWriter, r *http.Request, id int64) {
+	var e struct {
+		Pruefsumme string `json:"pruefsumme"`
+	}
+	if !lesen(w, r, &e) {
+		return
+	}
+	if err := a.Versand.FormularGeprueft(r.Context(), id, e.Pruefsumme); err != nil {
+		a.versandFehler(w, r, err)
+		return
+	}
+	a.versandDetail(w, r, id)
+}
+
+// formularBild liefert ein Bild des ausgefüllten Formulars oder der Bestätigung. Es zeigt persönliche Angaben.
+func (a *API) formularBild(w http.ResponseWriter, r *http.Request, id int64) {
+	pfad, err := a.Versand.FormularBild(r.Context(), id, r.PathValue("name"))
+	if err != nil {
+		a.versandFehler(w, r, err)
+		return
+	}
+	f, err := os.Open(pfad)
+	if err != nil {
+		a.Log.Error("Bild des Formulars fehlt", "stelle", id, "fehler", err)
+		fehler(w, http.StatusNotFound, "Bild nicht gefunden")
+		return
+	}
+	defer f.Close()
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", "no-store") // nach neuem Ausfüllen gleicher Name, anderes Bild
+	http.ServeContent(w, r, "", a.Jetzt(), f)
 }

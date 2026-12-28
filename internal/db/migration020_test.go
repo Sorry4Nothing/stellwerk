@@ -67,6 +67,8 @@ func TestVersandUndWegBeimZusammenfuehren(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
+		// Das Formular der Stelle, deren Versand bleibt, bleibt mit.
+		ausfuehren(t, d, `INSERT INTO formular (job_id, zustand, auftrag, begonnen) VALUES (1, 'bereit', 'w', 'b'), (2, 'bereit', 'l', 'b')`)
 		tx, err := d.BeginTx(ctx, nil)
 		if err != nil {
 			t.Fatal(err)
@@ -76,6 +78,9 @@ func TestVersandUndWegBeimZusammenfuehren(t *testing.T) {
 		var zustand, adresse string
 		tx.QueryRow(`SELECT COUNT(*), COALESCE(MAX(zustand), '') FROM versand WHERE job_id = 1`).Scan(&n, &zustand)
 		tx.QueryRow(`SELECT weg_adresse FROM job WHERE id = 1`).Scan(&adresse)
+		var formular string
+		var formulare int
+		tx.QueryRow(`SELECT COUNT(*), MAX(auftrag) FROM formular WHERE job_id = 1`).Scan(&formulare, &formular)
 		tx.Rollback()
 		d.Close()
 		if f.soll == "fehler" {
@@ -86,6 +91,9 @@ func TestVersandUndWegBeimZusammenfuehren(t *testing.T) {
 		}
 		if err != nil || zustand != f.soll || n > 1 || adresse != "jobs@muster.example" {
 			t.Errorf("%+v: %d %q %q %v", f, n, zustand, adresse, err)
+		}
+		if soll := map[bool]string{true: "l", false: "w"}[f.l == f.soll && f.l != ""]; formulare != 1 || formular != soll {
+			t.Errorf("%+v: Formular %q statt %q (%d)", f, formular, soll, formulare)
 		}
 	}
 }

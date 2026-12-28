@@ -28,6 +28,7 @@ import type {
   QuelleEingabe,
   StelleEingabe,
   Textdatei,
+  FormularEingabe,
   VersandDetail,
   VersandInhalt,
   VersandUebersicht,
@@ -93,6 +94,13 @@ export const versandAbbrechen = (id: number) =>
   anfrage<VersandDetail>(`/jobs/${id}/versand/abbrechen`, { methode: 'POST', body: {} });
 export const versandKlaeren = (id: number, verschickt: boolean) =>
   anfrage<VersandDetail>(`/jobs/${id}/versand/klaeren`, { methode: 'POST', body: { verschickt } });
+
+/** Startet das Ausfüllen im Hintergrund. Der Stand kommt danach über versandLesen (formular.zustand). */
+export const formularPruefen = (id: number, body: FormularEingabe) => anfrage<VersandDetail>(`/jobs/${id}/formular/pruefen`, { methode: 'POST', body });
+/** Bestätigt genau das gezeigte Ergebnis. Danach steht der Versand auf «bereit». */
+export const formularGeprueft = (id: number, pruefsumme: string) =>
+  anfrage<VersandDetail>(`/jobs/${id}/formular/geprueft`, { methode: 'POST', body: { pruefsumme } });
+export const formularBildUrl = (id: number, name: string) => `/api/v1/jobs/${id}/formular/bilder/${encodeURIComponent(name)}`;
 export const quellenListe = async (o: Signal = {}) => liste(await anfrage<Quelle[] | null>('/sources', o));
 export const quelleAnlegen = (body: QuelleEingabe) => anfrage<Quelle>('/sources', { methode: 'POST', body });
 export const quelleAendern = (id: number, aktiv: boolean) =>

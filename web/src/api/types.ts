@@ -128,6 +128,8 @@ export interface Bewerbungsweg {
 }
 
 export interface VersandDetail extends VersandKurz {
+  /** Nur gesetzt, wenn die Firma ein Online-Formular hat (weg.art 'formular'). */
+  formular: Formular | null;
   modus: VersandModus;
   /** Zugangsdaten für den Mail-Server sind da */
   eingerichtet: boolean;
@@ -142,6 +144,55 @@ export interface VersandDetail extends VersandKurz {
   datei: { name: string; groesse: number; gross: boolean; beilagen: string[] } | null;
   /** Inserat. Fremder Inhalt: nur http(s) verlinken. */
   link: string;
+}
+
+/** Stand des Online-Formulars; '' = noch nie geprüft. */
+export type FormularZustand = '' | 'laeuft' | 'fragen' | 'bereit' | 'von_hand' | 'fehler';
+
+/** Ein Feld aus dem Formular der Firma. `beschriftung`, `optionen` und `link` sind fremder Inhalt: nur als Text zeigen. */
+export interface FormularFeld {
+  id: string;
+  schritt: number;
+  beschriftung: string;
+  art: string;
+  pflicht: boolean;
+  /** Auswahl und Radio: Texte zur Wahl. Datei: vorhandene Arten (gesamt, anschreiben, lebenslauf, beilage). */
+  optionen: string[];
+  /** Häkchen: 'ja' oder 'nein'. */
+  wert: string;
+  /** offen = nicht ausgefüllt oder nur von der Seite vorbelegt; zuordnung = das lokale Modell hat eine Angabe zugeordnet. */
+  quelle: 'antwort' | 'regel' | 'zuordnung' | 'datei' | 'offen';
+  einwilligung: boolean;
+  link: string;
+  /** Die Antwort lässt sich für spätere Formulare merken. */
+  merkbar: boolean;
+  /** Die Antwort ist für spätere Formulare gemerkt. */
+  gemerkt: boolean;
+}
+
+export interface Formular {
+  /** Der Browser-Dienst ist eingerichtet und der Versand nicht ausgeschaltet. */
+  pruefbar: boolean;
+  zustand: FormularZustand;
+  grund: string;
+  geprueft_am: string | null;
+  felder: FormularFeld[];
+  /** Namen der Bilder: das ausgefüllte Formular, eines je Schritt. */
+  bilder: string[];
+  /** Namen der Bilder nach dem Absenden (Bestätigungsseite). */
+  belege: string[];
+  /** Für formularGeprueft: genau dieses Ergebnis hat der Nutzer gesehen. */
+  pruefsumme: string;
+}
+
+export interface FormularEingabe {
+  /** Nur was der Nutzer selbst angegeben oder geändert hat, nach Feld-id. Früheres bleibt auf dem Server erhalten. */
+  antworten: Record<string, string>;
+  einwilligungen: Record<string, boolean>;
+  /** Feld-ids, deren Antwort für spätere Formulare gemerkt bleibt. Eine Antwort ohne Merken löscht die gemerkte. */
+  merken: string[];
+  /** Pflicht, wenn die Adresse nicht aus dem Inserat stammt und noch nicht bestätigt ist. */
+  adresse_bestaetigt: boolean;
 }
 
 export type VersandInhalt = Pick<VersandDetail, 'empfaenger' | 'betreff' | 'text'>;

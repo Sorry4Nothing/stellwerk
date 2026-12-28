@@ -1,0 +1,24 @@
+<!doctype html><html lang="de"><meta charset="utf-8"><title>Bewerbung</title>
+<header><form role="search" action="/suche"><input name="q" type="search"><button>Suchen</button></form></header>
+<h1>Bewerbung als Testfachperson</h1>
+<form id="bewerbung" action="/senden" method="post" enctype="multipart/form-data">
+  <p><label for="v">Vorname *</label><input id="v" name="vorname" required></p>
+  <p><label for="n">Nachname *</label><input id="n" name="nachname" autocomplete="family-name" required></p>
+  <p><label for="e">Ihre E-Mail-Adresse *</label><input id="e" name="mail" type="email" required></p>
+  <p><label for="r">E-Mail der Referenzperson</label><input id="r" name="email" type="text"></p>
+  <p><label for="l">Lohnvorstellung *</label><input id="l" name="lohn" required maxlength="20"></p>
+  <p><label for="k">Wie hast du von uns erfahren?</label>
+     <select id="k" name="kanal"><option value="">Bitte wählen</option><option>Inserat</option><option>Empfehlung</option></select></p>
+  <fieldset><legend>Anrede *</legend>
+     <label><input type="radio" name="anrede" value="1" required> Frau</label>
+     <label><input type="radio" name="anrede" value="2"> Herr</label>
+     <label><input type="radio" name="anrede" value="3"> Keine Angabe</label></fieldset>
+  <p><label for="t">Früheste Verfügbarkeit</label><input id="t" name="start" type="date"></p>
+  <p><label for="d">Bewerbungsdossier (PDF) *</label><input id="d" name="dossier" type="file" accept=".pdf" required></p>
+  <p><label><input type="checkbox" name="datenschutz" value="1" required> Ich habe die <a href="/datenschutz">Datenschutzerklärung</a> gelesen *</label></p>
+  <p><label><input type="checkbox" name="news" value="1" checked> Newsletter abonnieren</label></p>
+  <p style="position:absolute;left:-9999px"><label>Webseite <input name="falle"></label></p>
+  <button type="submit">Bewerbung absenden</button>
+</form>
+<footer><form action="/newsletter" method="post"><label>E-Mail <input name="nl" type="email"></label><button>Absenden</button></form></footer>
+</html>

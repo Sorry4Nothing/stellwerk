@@ -273,6 +273,47 @@ paths:
         "404": {$ref: "#/components/responses/Fehler"}
         "409": {$ref: "#/components/responses/Fehler"}  # nicht mehr geplant
         "501": {$ref: "#/components/responses/Fehler"}
+  /jobs/{id}/formular/pruefen:
+    post:
+      tags: [versand]
+      summary: Online-Formular der Firma im Hintergrund ausfüllen, ohne es abzusenden (nur auf dem Dashboard-Port, sonst 403)
+      operationId: formularPruefen
+      parameters: [{$ref: "#/components/parameters/Id"}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/FormularEingabe"}}}
+      responses:
+        "200": {description: "Gestartet. Das Ergebnis steht danach unter formular im Stand des Versands", content: {application/json: {schema: {$ref: "#/components/schemas/VersandDetail"}}}}
+        "403": {$ref: "#/components/responses/Fehler"}
+        "404": {$ref: "#/components/responses/Fehler"}
+        "409": {$ref: "#/components/responses/Fehler"}  # läuft schon, geplant, verschickt oder Browser-Dienst fehlt
+        "422": {$ref: "#/components/responses/Fehler"}
+  /jobs/{id}/formular/geprueft:
+    post:
+      tags: [versand]
+      summary: Genau dieses ausgefüllte Formular bestätigen, danach «bereit» zur Freigabe (nur auf dem Dashboard-Port, sonst 403)
+      operationId: formularGeprueft
+      parameters: [{$ref: "#/components/parameters/Id"}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, required: [pruefsumme], properties: {pruefsumme: {type: string}}}}}
+      responses:
+        "200": {description: Stand und Inhalt, content: {application/json: {schema: {$ref: "#/components/schemas/VersandDetail"}}}}
+        "403": {$ref: "#/components/responses/Fehler"}
+        "404": {$ref: "#/components/responses/Fehler"}
+        "409": {$ref: "#/components/responses/Fehler"}
+  /jobs/{id}/formular/bilder/{name}:
+    get:
+      tags: [versand]
+      summary: Bild des ausgefüllten Formulars oder der Bestätigungsseite (nur auf dem Dashboard-Port, sonst 403)
+      operationId: formularBild
+      parameters:
+        - {$ref: "#/components/parameters/Id"}
+        - {name: name, in: path, required: true, schema: {type: string}, description: "Aus formular.bilder oder formular.belege"}
+      responses:
+        "200": {description: PNG, content: {image/png: {schema: {type: string, format: binary}}}}
+        "403": {$ref: "#/components/responses/Fehler"}
+        "404": {$ref: "#/components/responses/Fehler"}
   /jobs/{id}/versand/klaeren:
     parameters: [{$ref: "#/components/parameters/Id"}]
     post:
@@ -587,7 +628,7 @@ components:
           properties:
             empfaenger: {type: string, description: "Hier auch der Vorschlag, solange nicht geprüft"}
             modus: {type: string, enum: [aus, test, ein]}
-            eingerichtet: {type: boolean, description: "Benutzer und App-Passwort sind gesetzt"}
+            eingerichtet: {type: boolean, description: "Mail: Benutzer und App-Passwort sind gesetzt. Formular: der Browser-Dienst ist eingerichtet"}
             weg:
               type: object
               properties:
@@ -596,6 +637,7 @@ components:
                 fundstelle: {type: string}
                 aus_inserat: {type: boolean}
             weg_bestaetigt: {type: boolean}
+            formular: {allOf: [{$ref: "#/components/schemas/Formular"}], nullable: true, description: "Nur gesetzt, wenn weg.art «formular» ist"}
             betreff: {type: string}
             text: {type: string}
             dossier_version: {type: integer, description: "0 = zur neuesten Version gibt es noch keine PDF"}
@@ -608,6 +650,43 @@ components:
                 gross: {type: boolean}
                 beilagen: {type: array, items: {type: string}}
             link: {type: string, description: "Fundort der Stelle, fremder Inhalt"}
+    FormularFeld:
+      type: object
+      description: Ein Feld aus dem Formular der Firma. Beschriftung, Optionen und Link sind fremder Inhalt.
+      properties:
+        id: {type: string}
+        schritt: {type: integer}
+        beschriftung: {type: string}
+        art: {type: string, enum: [text, datum, auswahl, radio, haken, datei]}
+        pflicht: {type: boolean}
+        optionen: {type: array, items: {type: string}}
+        wert: {type: string, description: "Häkchen: ja oder nein"}
+        quelle: {type: string, enum: [antwort, regel, zuordnung, datei, offen]}
+        einwilligung: {type: boolean}
+        link: {type: string}
+        schluessel: {type: string}
+        merkbar: {type: boolean}
+        gemerkt: {type: boolean}
+    Formular:
+      type: object
+      description: Letzter Durchgang im Online-Formular. Auf dem API-Port ohne Felder und Bilder.
+      properties:
+        pruefbar: {type: boolean, description: "Browser-Dienst eingerichtet und Versand nicht aus"}
+        zustand: {type: string, enum: ["", laeuft, fragen, bereit, von_hand, fehler]}
+        grund: {type: string}
+        geprueft_am: {type: string, format: date-time, nullable: true}
+        felder: {type: array, items: {$ref: "#/components/schemas/FormularFeld"}}
+        bilder: {type: array, items: {type: string}}
+        belege: {type: array, items: {type: string}, description: "Bilder nach dem Absenden"}
+        pruefsumme: {type: string}
+    FormularEingabe:
+      type: object
+      description: Eigene Antworten nach Feld-ID. Frühere bleiben erhalten.
+      properties:
+        antworten: {type: object, additionalProperties: {type: string}}
+        einwilligungen: {type: object, additionalProperties: {type: boolean}}
+        merken: {type: array, items: {type: string}, description: "Feld-IDs, deren Antwort für spätere Formulare bleibt"}
+        adresse_bestaetigt: {type: boolean}
     VersandMonat:
       type: object
       properties:

@@ -51,10 +51,10 @@ describe('Einstellungen', () => {
   });
 
   it('fasst schnelle Änderungen zu einer Anfrage zusammen', async () => {
-    const user = userEvent.setup();
     start();
-    await user.click(await screen.findByRole('radio', { name: '60–100 %' }));
-    await user.click(screen.getByRole('switch', { name: 'Tägliche Suche' }));
+    // Ohne Pause dazwischen: auf einem ausgelasteten Rechner lägen sonst zwei Anfragen vor.
+    fireEvent.click(await screen.findByRole('radio', { name: '60–100 %' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Tägliche Suche' }));
     await screen.findByText('Gespeichert', {}, { timeout: 3000 });
     expect(patches(server)).toEqual([{ pensum_min: 60, suche: { aktiv: false } }]);
     expect(screen.getByText('Ausgeschaltet')).toBeInTheDocument();

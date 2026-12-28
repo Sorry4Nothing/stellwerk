@@ -24,7 +24,7 @@ Alle Seiten importieren aus `../../ui` (Barrel `index.ts`, lädt auch `ui.css`).
 | `VersandAnzeige`, `versandText`, `VERSAND_NAMEN` | Stand des Mail-Versands als Zeichen und Text, mit Zeit bei «Geplant» und «Verschickt». Jeder Stand hat eine eigene Form. |
 | `schweizerZeit`, `schweizerZeitText` | Datum und Uhrzeit immer in Schweizer Zeit, für alles, was der Server zu einer Uhrzeit auslöst. |
 | `Haken` | Kontrollkästchen mit Beschriftung, `checked`, `onChange(boolean)`, `className`. Echtes `input type="checkbox"`, gezeichnet nach dem Design. |
-| `Segment` | Wenige Werte zur Auswahl (echte Radiobuttons). `legendeVersteckt` für Bildschirmleser-Legende. |
+| `Segment` | Wenige Werte zur Auswahl (echte Radiobuttons). `legendeVersteckt` für Bildschirmleser-Legende, `hinweis` und `fehler` wie bei `Feld`. |
 | `datumCH`, `zeitCH`, `datumZeitCH`, `parseDatumCH`, `prozent`, `zahl` | Schweizer Format, `22.12.2026`, `2’109`. |
 | `useSeitentitel('Stellen')` | Setzt den Tab-Titel. Jede Seite ruft es einmal auf. |
 | Klassen `seitenkopf`, `karte` | Kopfzeile mit Titel und Aktionen; Fläche mit Radius. |

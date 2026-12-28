@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -14,14 +15,14 @@ import (
 var ErrVersandLaeuft = errors.New("Versand lässt sich in diesem Zustand nicht ändern")
 
 const versandSpalten = `id, job_id, zustand, grund, empfaenger, betreff, text, dossier_version, beilagen, datei_name, datei_pfad,
-	datei_groesse, datei_hash, quelle_hash, pruefsumme, modus, zeitpunkt, message_id, begonnen, verschickt_am, test_am`
+	datei_groesse, datei_hash, quelle_hash, pruefsumme, art, formular, modus, zeitpunkt, message_id, begonnen, verschickt_am, test_am`
 
 func scanVersand(s scanner) (model.Versand, error) {
 	var v model.Versand
 	var beilagen string
 	var zeitpunkt, begonnen, verschickt, test sql.NullString
 	if err := s.Scan(&v.ID, &v.JobID, &v.Zustand, &v.Grund, &v.Empfaenger, &v.Betreff, &v.Text, &v.DossierVersion, &beilagen, &v.DateiName,
-		&v.DateiPfad, &v.DateiGroesse, &v.DateiHash, &v.QuelleHash, &v.Pruefsumme, &v.Modus, &zeitpunkt, &v.MessageID, &begonnen, &verschickt, &test); err != nil {
+		&v.DateiPfad, &v.DateiGroesse, &v.DateiHash, &v.QuelleHash, &v.Pruefsumme, &v.Art, &v.Formular, &v.Modus, &zeitpunkt, &v.MessageID, &begonnen, &verschickt, &test); err != nil {
 		return v, err
 	}
 	if err := json.Unmarshal([]byte(beilagen), &v.Beilagen); err != nil {
@@ -84,15 +85,15 @@ func (s *Store) VersandGeprueft(ctx context.Context, v model.Versand, weg model.
 	}
 	defer tx.Rollback()
 	res, err := tx.ExecContext(ctx, `INSERT INTO versand (job_id, zustand, empfaenger, betreff, text, dossier_version, beilagen, datei_name,
-			datei_pfad, datei_groesse, datei_hash, quelle_hash, pruefsumme, geaendert)
-		SELECT ?1, 'bereit', ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13
+			datei_pfad, datei_groesse, datei_hash, quelle_hash, pruefsumme, geaendert, art, formular)
+		SELECT ?1, 'bereit', ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15
 			WHERE EXISTS (SELECT 1 FROM job WHERE id = ?1 AND status IN ('gefunden', 'dossier_bereit'))
 		ON CONFLICT (job_id) DO UPDATE SET zustand = 'bereit', grund = '', empfaenger = ?2, betreff = ?3, text = ?4, dossier_version = ?5,
 			beilagen = ?6, datei_name = ?7, datei_pfad = ?8, datei_groesse = ?9, datei_hash = ?10, quelle_hash = ?11, pruefsumme = ?12,
-			modus = '', zeitpunkt = NULL, message_id = '', begonnen = NULL, geaendert = ?13
-			WHERE versand.zustand IN ('entwurf', 'bereit', 'fehlgeschlagen', 'verpasst')`,
+			modus = '', zeitpunkt = NULL, message_id = '', begonnen = NULL, geaendert = ?13, art = ?14, formular = ?15
+			WHERE versand.zustand IN ('entwurf', 'bereit', 'von_hand', 'fehlgeschlagen', 'verpasst')`,
 		v.JobID, v.Empfaenger, v.Betreff, v.Text, v.DossierVersion, string(beilagen), v.DateiName, v.DateiPfad, v.DateiGroesse,
-		v.DateiHash, v.QuelleHash, v.Pruefsumme, zeitText(s.jetzt()))
+		v.DateiHash, v.QuelleHash, v.Pruefsumme, zeitText(s.jetzt()), cmp.Or(v.Art, model.WegMail), v.Formular)
 	if err := genauEine(res, err); err != nil {
 		return err
 	}

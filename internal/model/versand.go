@@ -2,7 +2,7 @@ package model
 
 import "time"
 
-// Zustände eines Versands in der Datenbank. «von_hand» und «frage_offen» gibt es nur in der Anzeige.
+// Zustände eines Versands in der Datenbank. «frage_offen» gibt es nur in der Anzeige.
 const (
 	VersandEntwurf        = "entwurf"
 	VersandFrageOffen     = "frage_offen"
@@ -40,6 +40,8 @@ type Versand struct {
 	DateiHash      string
 	QuelleHash     string
 	Pruefsumme     string
+	Art            string // WegMail oder WegFormular
+	Formular       string // freigegebener Auftrag als JSON, nur beim Formular
 	Modus          string
 	Zeitpunkt      *time.Time
 	MessageID      string
@@ -70,15 +72,16 @@ type VersandDatei struct {
 // VersandDetail ist alles für die Prüfansicht.
 type VersandDetail struct {
 	VersandKurz
-	Modus          string        `json:"modus"`
-	Eingerichtet   bool          `json:"eingerichtet"`
-	Weg            Bewerbungsweg `json:"weg"`
-	WegBestaetigt  bool          `json:"weg_bestaetigt"`
-	Betreff        string        `json:"betreff"`
-	Text           string        `json:"text"`
-	DossierVersion int           `json:"dossier_version"` // 0 = noch keine PDF erzeugt
-	Datei          *VersandDatei `json:"datei"`
-	Link           string        `json:"link"`
+	Modus          string           `json:"modus"`
+	Eingerichtet   bool             `json:"eingerichtet"` // Mail-Server oder Browser-Dienst, je nach Weg
+	Weg            Bewerbungsweg    `json:"weg"`
+	Formular       *FormularAnzeige `json:"formular"` // nur wenn die Firma ein Online-Formular hat
+	WegBestaetigt  bool             `json:"weg_bestaetigt"`
+	Betreff        string           `json:"betreff"`
+	Text           string           `json:"text"`
+	DossierVersion int              `json:"dossier_version"` // 0 = noch keine PDF erzeugt
+	Datei          *VersandDatei    `json:"datei"`
+	Link           string           `json:"link"`
 }
 
 // VersandMonat ist der Monatsstand.
