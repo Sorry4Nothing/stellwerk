@@ -3,6 +3,7 @@ import { istReduziert } from '../../bewegung';
 import { dossierErzeugen, type JobDetail } from '../../api';
 import { Button, ButtonLink, datumCH, fehlerMeldung, zeitCH } from '../../ui';
 import { AussenLink } from './Bausteine';
+import { BeilagenBlock } from './Beilagen';
 import type { Dokument } from './DossierLesen';
 import { DossierSchrift } from './DossierSchrift';
 import { sichereAdresse } from './filter';
@@ -129,6 +130,7 @@ export function DossierKarte({ job, onLesen, onBeworben, onGeaendert }: Props) {
           </button>
         </div>
       )}
+      {neuestes && !laeuft && <BeilagenBlock jobId={job.id} version={neuestes.version} />}
 
       <div className="stellen-aktionen">
         {offen && (

@@ -80,6 +80,7 @@ Geheimnisse und Pfade stehen in Umgebungsvariablen, Vorlage in [.env.example](.e
 | `STELLWERK_DB` | Pfad der SQLite-Datei | `data/stellwerk.db` |
 | `STELLWERK_DATEN` | Ordner für erzeugte Dossiers (Word, PDF) | `data/dossiers` |
 | `STELLWERK_BACKUP` | Ordner für die täglichen Sicherungen, die letzten 14 bleiben | `data/backup` |
+| `STELLWERK_ABLAGE` | Eingebundener Ordner (z. B. NAS): Kopien der Dossiers und Sicherungen, dazu die Beilagen. Siehe [Installation](docs/installation.md) | leer = aus |
 | `STELLWERK_CONFIG` | Pfad zu `config.yaml`, Vorlage: [config.example.yaml](config.example.yaml) | leer |
 | `STELLWERK_FIRMEN` | Pfad zur Firmenliste, Vorlage: [firmen.example.yaml](firmen.example.yaml) | leer |
 | `STELLWERK_PROFIL` | Suchprofil (Markdown, persönlich): der Vorfilter liest daraus «K.o.», und der MCP-Server bekommt es über die API | leer |

@@ -153,13 +153,55 @@ paths:
     parameters:
       - {$ref: "#/components/parameters/Id"}
       - {name: version, in: path, required: true, schema: {type: integer, minimum: 1}}
-      - {name: format, in: path, required: true, schema: {type: string, enum: [docx, pdf, anschreiben-docx, anschreiben-pdf, lebenslauf-docx, lebenslauf-pdf, gesamt-pdf], description: "docx = anschreiben-docx, pdf = gesamt-pdf (Anschreiben und Lebenslauf in einer Datei)"}}
+      - {name: format, in: path, required: true, schema: {type: string, enum: [docx, pdf, anschreiben-docx, anschreiben-pdf, lebenslauf-docx, lebenslauf-pdf, gesamt-pdf, bewerbung-pdf], description: "docx = anschreiben-docx, pdf = gesamt-pdf (Anschreiben und Lebenslauf in einer Datei), bewerbung-pdf = mit Beilagen, nur auf dem Dashboard-Port und erst nach POST /jobs/{id}/bewerbung"}}
     get:
       summary: Datei einer Dossier-Version laden
       operationId: dossierDatei
       responses:
         "200": {description: Datei, content: {application/pdf: {}, "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {}}}
+        "403": {$ref: "#/components/responses/Fehler"}  # bewerbung-pdf auf dem API-Port
         "404": {$ref: "#/components/responses/Fehler"}
+  /ablage:
+    get:
+      summary: Zustand der Ablage (STELLWERK_ABLAGE) und wählbare Beilagen
+      operationId: ablage
+      responses:
+        "200": {description: Zustand, content: {application/json: {schema: {$ref: "#/components/schemas/Ablage"}}}}
+  /jobs/{id}/beilagen:
+    parameters: [{$ref: "#/components/parameters/Id"}]
+    get:
+      summary: Gewählte Beilagen einer Bewerbung
+      operationId: beilagenLesen
+      responses:
+        "200": {description: Wahl, content: {application/json: {schema: {$ref: "#/components/schemas/BeilagenWahl"}}}}
+        "404": {$ref: "#/components/responses/Fehler"}
+        "501": {$ref: "#/components/responses/Fehler"}
+    put:
+      summary: Beilagen wählen (nur auf dem Dashboard-Port, sonst 403)
+      operationId: beilagenSetzen
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/BeilagenEingabe"}}}
+      responses:
+        "200": {description: Wahl, content: {application/json: {schema: {$ref: "#/components/schemas/BeilagenWahl"}}}}
+        "403": {$ref: "#/components/responses/Fehler"}
+        "404": {$ref: "#/components/responses/Fehler"}
+        "422": {$ref: "#/components/responses/Fehler"}
+        "503": {$ref: "#/components/responses/Fehler"}  # Ablage nicht erreichbar
+  /jobs/{id}/bewerbung:
+    parameters: [{$ref: "#/components/parameters/Id"}]
+    post:
+      summary: Anschreiben, Lebenslauf und Beilagen zu einer PDF zusammenfügen (nur auf dem Dashboard-Port, sonst 403)
+      description: Baut die Datei jedes Mal neu. Geladen wird sie danach als Format bewerbung-pdf.
+      operationId: bewerbungBauen
+      requestBody:
+        content: {application/json: {schema: {$ref: "#/components/schemas/DossierErzeugenEingabe"}}}
+      responses:
+        "200": {description: Fertige PDF, content: {application/json: {schema: {$ref: "#/components/schemas/BewerbungPDF"}}}}
+        "403": {$ref: "#/components/responses/Fehler"}
+        "404": {$ref: "#/components/responses/Fehler"}
+        "422": {$ref: "#/components/responses/Fehler"}  # z. B. Beilage nicht lesbar oder nicht mehr da
+        "501": {$ref: "#/components/responses/Fehler"}
   /applications:
     get:
       summary: Bewerbungen (ab «Dossier bereit», dazu gefundene Stellen mit abgelegtem Dossier-Text, ohne «Passt nicht») mit Nachfass-Hinweis
@@ -784,6 +826,7 @@ components:
           properties:
             aktiv: {type: boolean}
             zeiten: {type: array, maxItems: 8, items: {type: string, pattern: "^[0-2][0-9]:[0-5][0-9]$"}}
+        beilagen_standard: {type: array, items: {type: string}, description: "Beilagen für IT-Stellen, solange bei der Bewerbung nichts gewählt ist"}
         claude:
           type: object
           description: Nur Anzeige
@@ -805,6 +848,41 @@ components:
           properties:
             aktiv: {type: boolean}
             zeiten: {type: array, maxItems: 8, items: {type: string}}
+        beilagen_standard: {type: array, maxItems: 20, items: {type: string}, description: "Nur auf dem Dashboard-Port, sonst 403"}
+    Ablage:
+      type: object
+      properties:
+        eingerichtet: {type: boolean, description: "false = STELLWERK_ABLAGE ist leer"}
+        erreichbar: {type: boolean}
+        geprueft: {type: string, format: date-time, nullable: true, description: "Letzter Abgleich"}
+        offen: {type: integer, description: "Dossiers, deren Kopie noch aussteht"}
+        fehler: {type: string, description: "Kurzer Satz ohne Pfade, leer = alles gut"}
+        beilagen:
+          type: array
+          items:
+            type: object
+            properties:
+              name: {type: string}
+              typ: {type: string, enum: [pdf, jpg, png]}
+              groesse: {type: integer, format: int64, description: Bytes}
+    BeilagenWahl:
+      type: object
+      properties:
+        namen: {type: array, items: {type: string}, description: "In der Reihenfolge der PDF"}
+        herkunft: {type: string, enum: [eigene, standard, keine]}
+    BeilagenEingabe:
+      type: object
+      additionalProperties: false
+      properties:
+        namen: {type: array, nullable: true, maxItems: 20, items: {type: string}, description: "null = zurück zum Standard, leere Liste = keine Beilagen"}
+    BewerbungPDF:
+      type: object
+      properties:
+        version: {type: integer}
+        groesse: {type: integer, format: int64, description: Bytes}
+        gross: {type: boolean, description: "Ab 10 MB: viele Postfächer lehnen so grosse Mails ab"}
+        sha256: {type: string}
+        beilagen: {type: array, items: {type: string}}
     Karte:
       type: object
       properties:

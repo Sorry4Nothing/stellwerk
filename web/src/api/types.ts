@@ -397,6 +397,8 @@ export interface Einstellungen {
   /** JJJJ-MM-TT oder leer */
   start_datum: string;
   suche: { aktiv: boolean; zeiten: string[] };
+  /** Beilagen für IT-Stellen, solange bei der Bewerbung nichts gewählt ist. */
+  beilagen_standard: string[];
   claude: { port_aktiv: boolean; zuletzt: string | null };
 }
 
@@ -407,6 +409,41 @@ export interface EinstellungenPatch {
   pensum_min?: number;
   start_datum?: string;
   suche?: { aktiv?: boolean; zeiten?: string[] };
+  beilagen_standard?: string[];
+}
+
+export interface Beilage {
+  name: string;
+  typ: 'pdf' | 'jpg' | 'png';
+  /** Bytes */
+  groesse: number;
+}
+
+/** Eingebundener Ordner für Kopien und Beilagen (STELLWERK_ABLAGE). */
+export interface Ablage {
+  eingerichtet: boolean;
+  erreichbar: boolean;
+  /** Letzter Abgleich, null = noch keiner */
+  geprueft: string | null;
+  /** Dossiers, deren Kopie noch aussteht */
+  offen: number;
+  /** Kurzer Satz, leer = alles gut */
+  fehler: string;
+  beilagen: Beilage[];
+}
+
+export interface BeilagenWahl {
+  namen: string[];
+  herkunft: 'eigene' | 'standard' | 'keine';
+}
+
+export interface BewerbungPdf {
+  version: number;
+  groesse: number;
+  /** Ab 10 MB */
+  gross: boolean;
+  sha256: string;
+  beilagen: string[];
 }
 
 export interface KarteTreffer {

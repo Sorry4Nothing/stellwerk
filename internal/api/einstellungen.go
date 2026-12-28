@@ -179,6 +179,10 @@ func (a *API) einstellungenAendern(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if p.Beilagen != nil {
+		if !a.dashboard { // was an eine Bewerbung kommt, wählt nur der Mensch im Dashboard
+			fehler(w, http.StatusForbidden, nurImDashboard)
+			return
+		}
 		if len(*p.Beilagen) > 0 && !a.beilagenGueltig(w, r, *p.Beilagen) {
 			return
 		}

@@ -3,7 +3,7 @@ import { render } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import type { ReactElement } from 'react';
 import { vi } from 'vitest';
-import type { Einstellungen, Karte } from '../../api';
+import type { Ablage, Einstellungen, Karte } from '../../api';
 import { ToastProvider } from '../../ui';
 import { einstellungen as beispielEinst, karte as beispielKarte } from './testdaten';
 
@@ -23,6 +23,7 @@ export interface Server {
   /** Läuft gerade eine Suche? (GET /runs) */
   laeuft?: boolean;
   /** Antwort auf PATCH /settings überschreiben (z. B. 422). */
+  ablage?: Ablage;
   patch?: (body: Record<string, unknown>) => Response | undefined;
 }
 
@@ -46,6 +47,7 @@ export function neuerServer(ueber: Partial<Server> = {}) {
       }
       return json(200, s.einst);
     }
+    if (pfad === '/ablage') return json(200, s.ablage ?? { eingerichtet: false, erreichbar: false, geprueft: null, offen: 0, fehler: '', beilagen: [] });
     if (pfad === '/map') return json(200, { ...s.karte, zuhause: s.einst.zuhause, umkreis_km: s.einst.umkreis_km });
     if (pfad === '/runs' && methode === 'GET') return json(200, { laeuft: s.laeuft ?? false });
     if (pfad === '/runs') return json(202, { status: 'gestartet' });

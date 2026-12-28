@@ -12,6 +12,7 @@ export function einstellungen(ueber: Partial<Einstellungen> = {}): Einstellungen
     pensum_min: 80,
     start_datum: '2027-02-01',
     suche: { aktiv: true, zeiten: ['06:00'] },
+    beilagen_standard: [],
     claude: { port_aktiv: true, zuletzt: '2026-12-22T05:20:00Z' },
     ...ueber,
   };
