@@ -1,7 +1,7 @@
 // Karte «Online-Formular» der Prüfansicht: Adresse, Fragen, ausgefüllte Angaben und Bilder.
 // Beschriftungen, Optionen und Links stammen von der Seite der Firma und erscheinen nur als Text.
-import { useRef, useState, type FormEvent } from 'react';
-import { ablageLesen, beilagenLesen, formularBildUrl, useApi, type Formular, type FormularEingabe, type FormularFeld, type VersandDetail } from '../../api';
+import { useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { ablageLesen, beilagenLesen, formularBildUrl, useApi, type Ablage, type Formular, type FormularEingabe, type FormularFeld, type VersandDetail } from '../../api';
 import { Auswahl, Button, DatumFeld, Haken, Segment, Skeleton, TextBereich, TextFeld, dateigroesse, fehlerMeldung } from '../../ui';
 import { AussenLink } from '../stellen/Bausteine';
 import { sichereAdresse } from '../stellen/filter';
@@ -17,10 +17,10 @@ import {
   istGeaendert,
   istGemerkt,
   istMerkbar,
-  istOffen,
   istZugestimmt,
   nachSchritt,
   offeneZuerst,
+  ohneBeilage,
   vorgabe,
   type Entwurf,
 } from './formularLogik';
@@ -36,12 +36,13 @@ interface Props {
   gesperrt: boolean;
   entwurf: Entwurf;
   onEntwurf: (e: Entwurf) => void;
+  onBeilagen: (namen: string[]) => void;
   adresseOk: boolean;
   onAdresseOk: (ok: boolean) => void;
   onPruefen: (eingabe: FormularEingabe) => void;
 }
 
-export function FormularKarte({ v, f, jobId, formId, ansicht, gesperrt, entwurf, onEntwurf, adresseOk, onAdresseOk, onPruefen }: Props) {
+export function FormularKarte({ v, f, jobId, formId, ansicht, gesperrt, entwurf, onEntwurf, onBeilagen, adresseOk, onAdresseOk, onPruefen }: Props) {
   const [versucht, setVersucht] = useState(false);
   const form = useRef<HTMLFormElement>(null);
   const brauchtHaken = !v.weg.aus_inserat && !v.weg_bestaetigt;
@@ -50,11 +51,23 @@ export function FormularKarte({ v, f, jobId, formId, ansicht, gesperrt, entwurf,
   const fragen = offeneZuerst(felder.filter((x) => !x.einwilligung));
   const einwilligungen = felder.filter((x) => x.einwilligung);
 
+  const brauchtBeilage = felder.some(ohneBeilage);
+  const ablage = useApi(
+    async (signal) => {
+      if (!brauchtBeilage) return null;
+      const [ablage, wahl] = await Promise.all([ablageLesen({ signal }), beilagenLesen(jobId, { signal })]);
+      return { ablage, gewaehlt: wahl.namen };
+    },
+    [jobId, brauchtBeilage],
+  );
+  const schon = ablage.daten?.gewaehlt.filter((n) => !entwurf.geschickt.includes(n)) ?? [];
+  const fehlerVon = (x: FormularFeld) => feldFehler(x, entwurf, entwurf.beilagen.length > 0 || schon.length > 0);
+
   function absenden(e: FormEvent) {
     e.preventDefault();
     setVersucht(true);
     // In der Reihenfolge auf dem Bildschirm, damit der Fokus auf den ersten Fehler geht.
-    const erstes = hakenFehlt ? 'adresse' : [...fragen.flatMap(([, liste]) => liste), ...einwilligungen].find((x) => feldFehler(x, entwurf))?.id;
+    const erstes = hakenFehlt ? 'adresse' : [...fragen.flatMap(([, liste]) => liste), ...einwilligungen].find((x) => fehlerVon(x))?.id;
     if (erstes !== undefined) {
       const block = [...(form.current?.querySelectorAll<HTMLElement>('[data-feld]') ?? [])].find((el) => el.dataset.feld === erstes);
       block?.querySelector<HTMLElement>('input, textarea, button')?.focus();
@@ -65,7 +78,9 @@ export function FormularKarte({ v, f, jobId, formId, ansicht, gesperrt, entwurf,
   }
 
   const eingabe = (x: FormularFeld) => (
-    <Eingabe key={x.id} jobId={jobId} f={x} entwurf={entwurf} onEntwurf={onEntwurf} fehler={versucht ? feldFehler(x, entwurf) || undefined : undefined} />
+    <Eingabe key={x.id} f={x} entwurf={entwurf} onEntwurf={onEntwurf} fehler={versucht ? fehlerVon(x) || undefined : undefined}>
+      {ohneBeilage(x) && <BeilagenWaehlen stand={ablage} schon={schon} feld={nameVon(x)} gewaehlt={entwurf.beilagen} onChange={onBeilagen} />}
+    </Eingabe>
   );
 
   return (
@@ -143,14 +158,14 @@ const gross = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const nameVon = (f: FormularFeld) => f.beschriftung || 'Feld ohne Beschriftung';
 
 interface EingabeProps {
-  jobId: number;
   f: FormularFeld;
   entwurf: Entwurf;
   onEntwurf: (e: Entwurf) => void;
   fehler?: string;
+  children?: ReactNode;
 }
 
-function Eingabe({ jobId, f, entwurf, onEntwurf, fehler }: EingabeProps) {
+function Eingabe({ f, entwurf, onEntwurf, fehler, children }: EingabeProps) {
   if (f.einwilligung) return <Einwilligung f={f} entwurf={entwurf} onEntwurf={onEntwurf} fehler={fehler} />;
 
   const wert = antwortVon(f, entwurf);
@@ -163,9 +178,7 @@ function Eingabe({ jobId, f, entwurf, onEntwurf, fehler }: EingabeProps) {
   return (
     <div className="vs-frage" data-feld={f.id}>
       <Bedienelement f={f} wert={wert} setzen={setzen} {...allgemein} />
-      {f.art === 'datei' && istOffen(f) && f.optionen.length === 0 && (
-        <BeilagenWaehlen jobId={jobId} feld={nameVon(f)} gewaehlt={entwurf.beilagen} onChange={(beilagen) => onEntwurf({ ...entwurf, beilagen })} />
-      )}
+      {children}
       {seite &&
         !wert &&
         (seite.persoenlich ? (
@@ -190,15 +203,21 @@ function Eingabe({ jobId, f, entwurf, onEntwurf, fehler }: EingabeProps) {
 }
 
 /** Ein Pflichtfeld für eine Datei, die im Dossier fehlt: der Nutzer kreuzt selbst an, was aus der Ablage dazukommt. */
-function BeilagenWaehlen({ jobId, feld, gewaehlt, onChange }: { jobId: number; feld: string; gewaehlt: readonly string[]; onChange: (namen: string[]) => void }) {
-  const stand = useApi(
-    async (signal) => {
-      const [ablage, wahl] = await Promise.all([ablageLesen({ signal }), beilagenLesen(jobId, { signal })]);
-      return { ablage, schon: wahl.namen };
-    },
-    [jobId],
-  );
-  if (stand.zustand === 'laden') return <Skeleton anzahl={1} />;
+function BeilagenWaehlen({
+  stand,
+  schon,
+  feld,
+  gewaehlt,
+  onChange,
+}: {
+  stand: ReturnType<typeof useApi<{ ablage: Ablage } | null>>;
+  /** Schon bei der Bewerbung, nicht von hier. */
+  schon: readonly string[];
+  feld: string;
+  gewaehlt: readonly string[];
+  onChange: (namen: string[]) => void;
+}) {
+  if (stand.zustand === 'laden' || stand.daten === null) return <Skeleton anzahl={1} />;
   if (stand.zustand === 'fehler') {
     return (
       <div className="vs-stapel-eng">
@@ -207,7 +226,7 @@ function BeilagenWaehlen({ jobId, feld, gewaehlt, onChange }: { jobId: number; f
       </div>
     );
   }
-  const { ablage, schon } = stand.daten;
+  const { ablage } = stand.daten;
   const frei = ablage.beilagen.filter((b) => !schon.includes(b.name));
   if (!ablage.eingerichtet) return <p className="vs-leise">Auf dem Server ist keine Ablage für Beilagen eingerichtet.</p>;
   if (!ablage.erreichbar) {
@@ -285,7 +304,7 @@ function Bedienelement({ f, wert, setzen, ...rest }: BedienProps) {
   }
 }
 
-function Einwilligung({ f, entwurf, onEntwurf, fehler }: Omit<EingabeProps, 'jobId'>) {
+function Einwilligung({ f, entwurf, onEntwurf, fehler }: Omit<EingabeProps, 'children'>) {
   const link = sichereAdresse(f.link);
   const vorgewaehlt = f.quelle === 'offen' && f.wert === 'ja';
   const id = `vs-einwilligung-${f.id}`;

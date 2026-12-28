@@ -20,12 +20,13 @@ interface Props {
 export function Texte({ a, w, onChange, gesperrt, onNeuSchreiben }: Props) {
   const gesamt = woerterGesamt(a, w);
   const beispiele = a.beispiele ?? [];
-  const teil = (name: 'einstieg' | 'firmensatz', label: string, zeilen: number, max: number) => (
+  const teil = (name: 'einstieg' | 'firmensatz', label: string, zeilen: number, max: number, freiwillig = false) => (
     <GeschriebenerTeil
       name={name}
       label={label}
       zeilen={zeilen}
       max={max}
+      freiwillig={freiwillig}
       teil={a[name]}
       text={w[name]}
       gesperrt={gesperrt}
@@ -56,7 +57,7 @@ export function Texte({ a, w, onChange, gesperrt, onNeuSchreiben }: Props) {
         <p className="fg-fest">{beispiele.find((b) => b.id === w.beispiel)?.text}</p>
       </div>
       <Auswahl label="Technik im Werdegang" wert={w.technik} optionen={(a.technik_erlaubt ?? []).map((t) => ({ wert: t, label: t }))} disabled={gesperrt} onChange={(technik) => onChange({ technik })} />
-      {teil('firmensatz', 'Satz zur Firma', 3, a.regeln.firmensatz_woerter_max)}
+      {teil('firmensatz', 'Satz zur Firma', 3, a.regeln.firmensatz_woerter_max, true)}
     </section>
   );
 }
@@ -66,6 +67,7 @@ function GeschriebenerTeil({
   label,
   zeilen,
   max,
+  freiwillig,
   teil,
   text,
   gesperrt,
@@ -76,6 +78,8 @@ function GeschriebenerTeil({
   label: string;
   zeilen: number;
   max: number;
+  /** Darf leer bleiben: das ist dann ein Hinweis, kein Fehler. */
+  freiwillig: boolean;
   teil: BriefTeil;
   text: string;
   gesperrt: boolean;
@@ -86,6 +90,7 @@ function GeschriebenerTeil({
   const geaendert = text !== teil.text;
   const zaehler = `${n} von höchstens ${max} Wörtern`;
   const herkunft = geaendert ? 'Von dir geändert, nicht gespeichert' : VON_NAMEN[teil.von];
+  const leer = n === 0 && (freiwillig ? `${(!geaendert && teil.hinweis.replace(/\.$/, '')) || 'Leer'}. Dieser Satz ist freiwillig` : '');
   return (
     <div className="fg-teil">
       {teil.beleg && !geaendert && (
@@ -101,8 +106,8 @@ function GeschriebenerTeil({
         rows={zeilen}
         value={text}
         readOnly={gesperrt}
-        hinweis={[herkunft, zaehler].filter(Boolean).join('. ')}
-        fehler={n > max ? `Zu lang: ${zaehler}.` : n === 0 ? teil.hinweis || `${label} fehlt.` : undefined}
+        hinweis={[herkunft, leer, zaehler].filter(Boolean).join('. ')}
+        fehler={n > max ? `Zu lang: ${zaehler}.` : n === 0 && !freiwillig ? teil.hinweis || `${label} fehlt.` : undefined}
         onChange={(e) => onText(e.target.value)}
       />
       {onNeu && (

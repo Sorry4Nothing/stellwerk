@@ -14,6 +14,7 @@ import {
   jobLesen,
   useApi,
   useTakt,
+  type AnschreibenAenderung,
   type AnschreibenDetail,
   type JobDetail,
 } from '../../api';
@@ -85,7 +86,8 @@ type Frage = { art: 'verwerfen' } | { art: 'neu'; teil: 'einstieg' | 'firmensatz
 const TEIL_NAMEN = { einstieg: 'Einstieg', firmensatz: 'Satz zur Firma' };
 
 /** Meldung, sobald das Schreiben im Hintergrund fertig ist. */
-const FERTIG: Partial<Record<AnschreibenDetail['zustand'], string>> = { entwurf: 'Das Anschreiben ist fertig.', fehler: 'Das Anschreiben ist nicht fertig geworden.' };
+const fertigText = (a: AnschreibenDetail) =>
+  a.zustand === 'fehler' ? 'Das Anschreiben ist nicht fertig geworden.' : a.zustand !== 'entwurf' ? '' : a.grund ? 'Das Schreiben ist beendet. Lies den Hinweis.' : 'Das Anschreiben ist fertig.';
 
 function Inhalt({ job, start }: { job: JobDetail; start: AnschreibenDetail }) {
   const [a, setA] = useState(start);
@@ -128,7 +130,7 @@ function Inhalt({ job, start }: { job: JobDetail; start: AnschreibenDetail }) {
   function uebernehmen(neu: AnschreibenDetail) {
     fassung.current++;
     setA(neu);
-    if (laeuft && neu.zustand !== 'laeuft') setMeldung(FERTIG[neu.zustand] ?? '');
+    if (laeuft && neu.zustand !== 'laeuft') setMeldung(fertigText(neu));
     setUngewiss(false);
     setKeinKontakt(false);
   }
@@ -168,19 +170,21 @@ function Inhalt({ job, start }: { job: JobDetail; start: AnschreibenDetail }) {
     }
   }
 
+  /** Die Texte sind danach gespeichert, auch wenn das PDF nicht entstand: dann steht der Grund beim Schritt. */
+  async function drucken(aenderung: AnschreibenAenderung, text: string) {
+    const neu = await anschreibenAendern(job.id, aenderung);
+    uebernehmen(neu);
+    if (neu.zustand === 'entwurf' && neu.dossier_version > 0) setMeldung(text);
+  }
+
   const speichern = () =>
     void ausfuehren('speichern', async () => {
-      uebernehmen(await anschreibenAendern(job.id, aenderung));
+      await drucken(aenderung, 'Gespeichert. Das PDF ist neu.');
       setEntwurf({});
-      setMeldung('Gespeichert. Das PDF ist neu.');
     });
 
   /** Baut das PDF mit den gespeicherten Texten und den neuesten Angaben neu. */
-  const neuBauen = () =>
-    void ausfuehren('speichern', async () => {
-      uebernehmen(await anschreibenAendern(job.id, {}));
-      setMeldung('Das PDF ist neu erstellt.');
-    });
+  const neuBauen = () => void ausfuehren('speichern', () => drucken({}, 'Das PDF ist neu erstellt.'));
 
   const schreiben = (teil: '' | 'einstieg' | 'firmensatz' = '') =>
     void ausfuehren('schreiben', async () => {
@@ -249,7 +253,15 @@ function Inhalt({ job, start }: { job: JobDetail; start: AnschreibenDetail }) {
       };
     }
     if (laeuft) {
-      return { titel: 'Wird geschrieben', inhalt: <p className="fg-leise">Das lokale Modell schreibt und prüft den Text. Das kann ein paar Minuten dauern. Du kannst die Seite verlassen.</p> };
+      return {
+        titel: 'Wird geschrieben',
+        inhalt: (
+          <>
+            <p className="fg-leise">Das lokale Modell schreibt und prüft den Text. Das kann ein paar Minuten dauern. Du kannst die Seite verlassen.</p>
+            {verwerfenKnopf}
+          </>
+        ),
+      };
     }
     if (schonBeworben) {
       return { titel: 'Nichts freizugeben', inhalt: <p>Diese Stelle steht auf «{STATUS_NAMEN[job.status]}». Das Anschreiben lässt sich darum nicht mehr ändern.</p> };
@@ -291,6 +303,19 @@ function Inhalt({ job, start }: { job: JobDetail; start: AnschreibenDetail }) {
       };
     }
     if (leer) {
+      if (!a.modell && a.einstieg.text) {
+        return {
+          titel: 'Verworfen',
+          inhalt: (
+            <>
+              <p className="fg-leise">Deine Texte sind noch da. Ändere sie unten, oder erstelle das PDF gleich mit ihnen.</p>
+              <Button variante="primaer" onClick={neuBauen} disabled={beschaeftigt}>
+                {arbeit === 'speichern' ? 'PDF wird erstellt' : 'PDF erstellen'}
+              </Button>
+            </>
+          ),
+        };
+      }
       if (!a.modell) return { titel: 'Selbst schreiben', inhalt: <p className="fg-leise">Auf dem Server ist kein lokales Modell eingerichtet. Trag Einstieg und Satz zur Firma selbst ein und speichere, dann entsteht das PDF.</p> };
       if (!a.inserat_ok) return { titel: 'Zuerst den Inserat-Text einfügen', inhalt: <p className="fg-leise">Ohne den Originaltext schreibt Stellwerk nichts, damit nichts erfunden ist.</p> };
       return {
@@ -367,6 +392,12 @@ function Inhalt({ job, start }: { job: JobDetail; start: AnschreibenDetail }) {
             <Button variante={sperren.length > 0 ? 'sekundaer' : 'primaer'} onClick={freigeben} disabled={beschaeftigt}>
               {arbeit === 'freigeben' ? 'Wird freigegeben' : 'Freigeben'}
             </Button>
+            {/* Veraltet hat die Karte «Mit neuen Angaben erzeugen» denselben Knopf. */}
+            {a.bereit && !a.veraltet && (
+              <Button onClick={neuBauen} disabled={beschaeftigt}>
+                {arbeit === 'speichern' ? 'PDF wird erstellt' : 'PDF neu erstellen'}
+              </Button>
+            )}
             {verwerfenKnopf}
           </div>
         </>
@@ -446,6 +477,7 @@ function Inhalt({ job, start }: { job: JobDetail; start: AnschreibenDetail }) {
             <p className={meldung || arbeit === 'speichern' ? 'fg-leise' : 'nur-screenreader'} role="status">
               {arbeit === 'speichern' ? 'Das kann ein paar Sekunden dauern.' : meldung}
             </p>
+            {a.zustand === 'entwurf' && a.grund && !schonBeworben && !ungewiss && <p className="fg-warnung">{a.grund}</p>}
             {keinKontakt && <p className="fg-leise">Der Server antwortet gerade nicht. Dieser Stand kann veraltet sein.</p>}
             {/* key: der Knopf des nächsten Schritts ist nie derselbe wie der eben gedrückte. */}
             <div key={s.titel} className="fg-stapel">

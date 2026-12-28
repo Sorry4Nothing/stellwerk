@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { ablageLesen, beilagenLesen, useApi, type Ablage, type AnschreibenDetail, type BeilagenWahl } from '../../api';
 import { FehlerZustand, Haken, Skeleton, fehlerMeldung } from '../../ui';
-import { beilagenErgaenzen } from '../stellen/beilagenLogik';
+import { beilagenErgaenzen, entferntText } from '../stellen/beilagenLogik';
 
 const HERKUNFT: Record<BeilagenWahl['herkunft'], string> = { eigene: 'Von dir für diese Stelle gewählt', standard: 'Standard aus den Einstellungen', keine: '' };
 
@@ -55,27 +55,33 @@ function Wahl({ jobId, ablage, start, vorschlag, onGeaendert }: { jobId: number;
   const [wahl, setWahl] = useState(start);
   /** Hier angekreuzt: bleibt als Haken stehen, auch wenn der Server die Datei nicht mehr vorschlägt. */
   const [hier, setHier] = useState<string[]>([]);
-  const [speichert, setSpeichert] = useState<string | null>(null);
+  /** Haken, die noch nicht gespeichert sind. */
+  const [unterwegs, setUnterwegs] = useState<Readonly<Record<string, boolean>>>({});
+  const [entfernt, setEntfernt] = useState<string[]>([]);
   const [fehler, setFehler] = useState('');
-  const sperre = useRef(false);
+  // Schnelle Klicks gehen der Reihe nach an den Server.
+  const reihe = useRef(Promise.resolve());
+  const letzter = useRef(0);
+  const speichert = Object.keys(unterwegs).length > 0;
   const angebot = [...new Set([...hier, ...(vorschlag ?? [])])].filter((n) => hier.includes(n) || !start.namen.includes(n));
   const gewaehlt = wahl.namen.filter((n) => !angebot.includes(n));
 
-  async function setzen(name: string, an: boolean) {
-    if (sperre.current) return;
-    sperre.current = true;
-    setSpeichert(name);
+  function setzen(name: string, an: boolean) {
+    const nr = ++letzter.current;
+    setUnterwegs((u) => ({ ...u, [name]: an }));
     setFehler('');
     setHier((h) => [...new Set([...h, name])]);
-    try {
-      setWahl(await beilagenErgaenzen(jobId, an ? [name] : [], an ? undefined : name));
-      onGeaendert();
-    } catch (e) {
-      setFehler(`${fehlerMeldung(e)} Die letzte Änderung ist nicht gespeichert.`);
-    } finally {
-      sperre.current = false;
-      setSpeichert(null);
-    }
+    reihe.current = reihe.current.then(async () => {
+      try {
+        const neu = await beilagenErgaenzen(jobId, an ? [name] : [], an ? undefined : name);
+        setWahl(neu.wahl);
+        setEntfernt((alt) => [...new Set([...alt, ...neu.entfernt])]);
+      } catch (e) {
+        setFehler(`${fehlerMeldung(e)} Die Änderung an «${name}» ist nicht gespeichert.`);
+      }
+      setUnterwegs((u) => (u[name] === an ? Object.fromEntries(Object.entries(u).filter(([n]) => n !== name)) : u));
+      if (nr === letzter.current) onGeaendert();
+    });
   }
 
   return (
@@ -105,7 +111,7 @@ function Wahl({ jobId, ablage, start, vorschlag, onGeaendert }: { jobId: number;
         <fieldset className="fg-gruppe-felder">
           <legend>Passt dazu und geht nur mit, wenn du es ankreuzt</legend>
           {angebot.map((n) => (
-            <Haken key={n} checked={speichert === n ? !wahl.namen.includes(n) : wahl.namen.includes(n)} onChange={(an) => void setzen(n, an)}>
+            <Haken key={n} checked={unterwegs[n] ?? wahl.namen.includes(n)} onChange={(an) => setzen(n, an)}>
               {n}
             </Haken>
           ))}
@@ -118,8 +124,8 @@ function Wahl({ jobId, ablage, start, vorschlag, onGeaendert }: { jobId: number;
             : 'In der Ablage liegt keine passende Datei. Leg sie in den Ordner «Beilagen» oder wähl selbst eine aus.'}
         </p>
       )}
-      <p className="nur-screenreader" role="status">
-        {speichert ? 'Wird gespeichert.' : hier.length > 0 && !fehler ? 'Beilagen gespeichert.' : ''}
+      <p className={entfernt.length > 0 ? 'fg-warnung' : 'nur-screenreader'} role="status">
+        {entfernt.length > 0 ? entferntText(entfernt) : speichert ? 'Wird gespeichert.' : hier.length > 0 && !fehler ? 'Beilagen gespeichert.' : ''}
       </p>
       {fehler && (
         <p className="fg-fehler" role="alert">

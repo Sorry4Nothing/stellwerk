@@ -67,7 +67,7 @@ describe('Prüfen und freigeben', () => {
 
     await nutzer.click(await knopf('Als geprüft speichern'));
     expect(await screen.findByRole('link', { name: /Bewerbung_Tannrain\.pdf/ })).toHaveAttribute('href', '/api/v1/jobs/1/versand/datei');
-    expect(screen.getByRole('heading', { name: 'Freigeben' })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Freigeben' })).toHaveFocus());
     expect(screen.queryByRole('button', { name: 'Als geprüft speichern' })).not.toBeInTheDocument();
 
     await nutzer.click(await knopf('Jetzt verschicken'));

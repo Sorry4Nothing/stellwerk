@@ -90,7 +90,7 @@ function Zeile({ s }: { s: AnschreibenKurz }) {
         <span className="fg-zeile-text">
           <strong>{s.titel}</strong>
           <span className="fg-leise">{[s.firma, s.ort].filter(Boolean).join(', ') || 'Firma und Ort unbekannt'}</span>
-          {s.zustand === 'fehler' && s.grund && <span className="fg-warnung">{s.grund}</span>}
+          {(s.zustand === 'fehler' || s.zustand === 'entwurf') && s.grund && <span className="fg-warnung">{s.grund}</span>}
           {offen.length > 0 && <span className="fg-warnung">{offen.join(', ')}</span>}
           {s.veraltet && s.zustand !== 'verworfen' && <span className="fg-warnung">Deine Angaben haben sich seither geändert</span>}
         </span>

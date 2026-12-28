@@ -44,7 +44,7 @@ import {
   useSeitentitel,
 } from '../../ui';
 import { AussenLink } from '../stellen/Bausteine';
-import { beilagenErgaenzen } from '../stellen/beilagenLogik';
+import { beilagenErgaenzen, entferntText } from '../stellen/beilagenLogik';
 import { sichereAdresse } from '../stellen/filter';
 import { FormularKarte } from './Formular';
 import { LEERER_ENTWURF, formularHost, formularPhase, istOffen, type Entwurf } from './formularLogik';
@@ -130,7 +130,7 @@ export default function VersandSeite({ uhr = echteUhr }: { uhr?: () => Date }) {
   );
 }
 
-type Arbeit = 'pruefen' | 'formular' | 'geprueft' | 'freigeben' | 'abbrechen' | 'klaeren' | 'dossier' | 'laden';
+type Arbeit = 'pruefen' | 'formular' | 'beilagen' | 'geprueft' | 'freigeben' | 'abbrechen' | 'klaeren' | 'dossier' | 'laden';
 const SOFORT: Zeitwahl = { art: 'sofort', datum: '', zeit: '' };
 /** Bei einem Formular ist der Empfänger dessen Adresse, die gehört nicht ins Mail-Feld. */
 const inhaltVon = (v: VersandDetail): VersandInhalt => ({ empfaenger: v.formular && !istMail(v.empfaenger) ? '' : v.empfaenger, betreff: v.betreff, text: v.text });
@@ -154,6 +154,8 @@ function Inhalt({ job, start, uhr }: { job: JobDetail; start: VersandDetail; uhr
   const [fokus, setFokus] = useState(0);
   const [entwurf, setEntwurf] = useState<Entwurf>(LEERER_ENTWURF);
   const [aendertAntworten, setAendertAntworten] = useState(false);
+  /** Zählt hoch, wenn die Beilagen von hier aus geändert sind. */
+  const [beilagenNr, setBeilagenNr] = useState(0);
 
   const formId = useId();
   const formular = useRef<HTMLFormElement>(null);
@@ -256,10 +258,31 @@ function Inhalt({ job, start, uhr }: { job: JobDetail; start: VersandDetail; uhr
 
   function formularAusfuellen(eingabe: FormularEingabe) {
     void ausfuehren('formular', async () => {
-      if (entwurf.beilagen.length > 0) await beilagenErgaenzen(job.id, entwurf.beilagen);
+      if (entwurf.beilagen.length > 0) {
+        // Vor dem Senden gemerkt: auch ohne Antwort kann der Server die Wahl schon haben.
+        setEntwurf((e) => ({ ...e, geschickt: e.beilagen }));
+        const { entfernt } = await beilagenErgaenzen(job.id, entwurf.beilagen);
+        setBeilagenNr((n) => n + 1);
+        setMeldung(entferntText(entfernt));
+      }
       uebernehmen(await formularPruefen(job.id, eingabe));
       setEntwurf(LEERER_ENTWURF);
       setAendertAntworten(false);
+    });
+  }
+
+  /** Was der Server schon hat, muss beim Abwählen sofort auch dort weg: sonst ginge es ohne Haken mit, auch per Mail. */
+  function beilagenWaehlen(beilagen: string[]) {
+    const weg = entwurf.geschickt.find((n) => !beilagen.includes(n));
+    if (weg === undefined) {
+      setEntwurf({ ...entwurf, beilagen });
+      return;
+    }
+    void ausfuehren('beilagen', async () => {
+      const { entfernt } = await beilagenErgaenzen(job.id, [], weg);
+      setEntwurf((e) => ({ ...e, beilagen, geschickt: e.geschickt.filter((n) => n !== weg) }));
+      setBeilagenNr((n) => n + 1);
+      setMeldung(`«${weg}» geht nicht mehr mit. ${entferntText(entfernt)}`.trim());
     });
   }
 
@@ -708,6 +731,7 @@ function Inhalt({ job, start, uhr }: { job: JobDetail; start: VersandDetail; uhr
                 gesperrt={beschaeftigt}
                 entwurf={entwurf}
                 onEntwurf={setEntwurf}
+                onBeilagen={beilagenWaehlen}
                 adresseOk={adresseOk}
                 onAdresseOk={setAdresseOk}
                 onPruefen={formularAusfuellen}
@@ -733,7 +757,7 @@ function Inhalt({ job, start, uhr }: { job: JobDetail; start: VersandDetail; uhr
         <div className="vs-seitenspalte">
           <section className="karte vs-stapel" aria-labelledby={`${formId}-dateien`}>
             <h2 id={`${formId}-dateien`}>Dateien</h2>
-            {v.datei && (f || geprueft || !aenderbar || (v.stand === 'von_hand' && !geaendert)) ? <Datei id={job.id} datei={v.datei} perMail={!f} /> : <Vorschau id={job.id} version={v.dossier_version} />}
+            {v.datei && (f || geprueft || !aenderbar || (v.stand === 'von_hand' && !geaendert)) ? <Datei id={job.id} datei={v.datei} perMail={!f} /> : <Vorschau key={beilagenNr} id={job.id} version={v.dossier_version} />}
           </section>
 
           <section className="karte vs-stapel" aria-labelledby={`${formId}-schritt`}>

@@ -75,12 +75,14 @@ describe('Liste', () => {
         kurz({ job_id: 2, zustand: 'fehler', grund: 'Das Modell antwortet nicht.' }),
         kurz({ job_id: 3, zustand: 'laeuft', match: null }),
         kurz({ job_id: 5, zustand: 'verworfen' }),
+        kurz({ job_id: 6, grund: 'Firmensatz fehlt' }),
       ],
     });
     auf();
     await screen.findByText('Heute 3 von höchstens 20 Dossiers selbst erzeugt.');
     expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['Wartet auf dich', 'Nicht fertig geworden', 'Wird geschrieben', 'Freigegeben, noch nicht verschickt', 'Verworfen']);
-    const erste = within(screen.getByRole('region', { name: 'Wartet auf dich' })).getByRole('link');
+    const erste = within(screen.getByRole('region', { name: 'Wartet auf dich' })).getAllByRole('link')[0];
+    expect(screen.getByText('Firmensatz fehlt')).toBeInTheDocument();
     expect(erste).toHaveAttribute('href', '/freigabe/1');
     expect(erste).toHaveTextContent('Einstieg fehlt');
     expect(erste).toHaveTextContent('Selbst erzeugt');
@@ -112,13 +114,62 @@ describe('Anschreiben: Zustände', () => {
     const s = server(OHNE_TEXT);
     zeige();
     await userEvent.dblClick(await screen.findByRole('button', { name: 'Anschreiben schreiben' }));
-    expect(await screen.findByRole('heading', { name: 'Wird geschrieben' })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Wird geschrieben' })).toHaveFocus());
     expect(screen.getByText(/Du kannst die Seite verlassen/)).toBeInTheDocument();
     expect(gesendet(s)).toMatchObject([{ pfad: '/jobs/1/anschreiben/schreiben', body: { teil: '' } }]);
     s.a = brief();
     await act(() => vi.advanceTimersByTimeAsync(3500));
     expect(await screen.findByText('Das Anschreiben ist fertig.')).toBeInTheDocument();
     expect(knopf('Freigeben')).toBeInTheDocument();
+  });
+
+  it('meldet nach einem Modellfehler mit altem PDF den Grund statt «fertig»', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const s = server({ zustand: 'laeuft' });
+    zeige();
+    await screen.findByRole('heading', { name: 'Wird geschrieben' });
+    s.a = brief({ grund: 'Das Sprachmodell ist nicht erreichbar.' });
+    await act(() => vi.advanceTimersByTimeAsync(3500));
+    expect(await screen.findByText('Das Sprachmodell ist nicht erreichbar.')).toBeInTheDocument();
+    expect(screen.getByText('Das Schreiben ist beendet. Lies den Hinweis.')).toBeInTheDocument();
+    expect(screen.queryByText('Das Anschreiben ist fertig.')).toBeNull();
+  });
+
+  it('lässt das Schreiben abbrechen', async () => {
+    const s = server({ ...OHNE_TEXT, zustand: 'laeuft' });
+    zeige();
+    await userEvent.click(await screen.findByRole('button', { name: 'Anschreiben verwerfen' }));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Anschreiben verwerfen' }));
+    expect(await screen.findByText('Das Anschreiben ist verworfen.')).toBeInTheDocument();
+    expect(gesendet(s)).toMatchObject([{ pfad: '/jobs/1/anschreiben/verwerfen' }]);
+  });
+
+  it('meldet keinen Erfolg, wenn die Texte gespeichert sind, aber kein PDF entstand', async () => {
+    const s = server({}, { vor: (r, st) => (r.methode === 'PUT' ? json(200, (st.a = brief({ zustand: 'fehler', dossier_version: 0, grund: 'Das PDF brauchte zu lange.', betreff: 'Neu' }))) : undefined) });
+    zeige();
+    await userEvent.type(await screen.findByLabelText('Betreff'), '!');
+    await userEvent.click(knopf('Speichern und PDF erstellen'));
+    expect(await screen.findByText('Das PDF brauchte zu lange.')).toBeInTheDocument();
+    expect(screen.queryByText(/PDF ist neu/)).toBeNull();
+    await userEvent.click(knopf('PDF nochmals erstellen'));
+    await waitFor(() => expect(gesendet(s)).toHaveLength(2));
+    expect(screen.queryByText(/PDF ist neu/)).toBeNull();
+  });
+
+  it('erstellt das PDF auf Wunsch neu, ohne etwas zu ändern', async () => {
+    const s = server({});
+    zeige();
+    await userEvent.click(await screen.findByRole('button', { name: 'PDF neu erstellen' }));
+    expect(await screen.findByText('Das PDF ist neu erstellt.')).toBeInTheDocument();
+    expect(gesendet(s)).toMatchObject([{ methode: 'PUT', body: {} }]);
+  });
+
+  it('erstellt nach dem Verwerfen ohne Modell das PDF aus den vorhandenen Texten', async () => {
+    const s = server({ zustand: 'verworfen', modell: false });
+    zeige();
+    await userEvent.click(await screen.findByRole('button', { name: 'PDF erstellen' }));
+    expect(await screen.findByRole('button', { name: 'Freigeben' })).toBeInTheDocument();
+    expect(gesendet(s)).toMatchObject([{ methode: 'PUT', body: {} }]);
   });
 
   it('zeigt einen Fehler mit Grund und zweitem Versuch', async () => {
@@ -212,7 +263,7 @@ describe('Anschreiben: prüfen und freigeben', () => {
     const s = server({});
     zeige();
     await userEvent.dblClick(await screen.findByRole('button', { name: 'Freigeben' }));
-    expect(await screen.findByRole('heading', { name: 'Freigegeben' })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Freigegeben' })).toHaveFocus());
     expect(gesendet(s)).toMatchObject([{ methode: 'POST', pfad: '/jobs/1/anschreiben/freigeben', body: { pruefsumme: 'summe-2' } }]);
     expect(screen.getByRole('link', { name: 'Weiter zum Verschicken' })).toHaveAttribute('href', '/bewerbungen/1/versand');
   });
@@ -303,11 +354,31 @@ describe('Anschreiben: Beilagen', () => {
     await waitFor(() => expect(gesendet(s)[1]).toMatchObject({ body: { namen: ['Ausweis.pdf'] } }));
   });
 
+  it('speichert auch einen zweiten Haken, der während des Speicherns kommt', async () => {
+    const s = mitAblage(VERLANGT);
+    zeige();
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Zeugnis.pdf' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Diplom.pdf' }));
+    expect(screen.getByRole('checkbox', { name: 'Diplom.pdf' })).toBeChecked();
+    await waitFor(() => expect(gesendet(s)[1]).toMatchObject({ body: { namen: ['Ausweis.pdf', 'Zeugnis.pdf', 'Diplom.pdf'] } }));
+    expect(await screen.findByText('Beilagen gespeichert.')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Zeugnis.pdf' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Diplom.pdf' })).toBeChecked();
+  });
+
+  it('nennt gewählte Dateien, die nicht mehr in der Ablage liegen und darum wegfallen', async () => {
+    const s = mitAblage(VERLANGT, { wahl: { namen: ['Alt.pdf'], herkunft: 'eigene' } });
+    zeige();
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Zeugnis.pdf' }));
+    expect(await screen.findByText('Nicht mehr in der Ablage und darum nicht mehr gewählt: Alt.pdf.')).toBeInTheDocument();
+    expect(gesendet(s)).toMatchObject([{ body: { namen: ['Zeugnis.pdf'] } }]);
+  });
+
   it('nimmt den Haken zurück, wenn das Speichern scheitert', async () => {
     mitAblage(VERLANGT, { put: json(422, { fehler: 'Die Datei gibt es nicht.' }) });
     zeige();
     await userEvent.click(await screen.findByRole('checkbox', { name: 'Zeugnis.pdf' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Die Datei gibt es nicht. Die letzte Änderung ist nicht gespeichert.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Die Datei gibt es nicht. Die Änderung an «Zeugnis.pdf» ist nicht gespeichert.');
     expect(screen.getByRole('checkbox', { name: 'Zeugnis.pdf' })).not.toBeChecked();
   });
 
@@ -368,6 +439,15 @@ describe('Anschreiben: Texte ändern', () => {
     zeige();
     await userEvent.type(await screen.findByLabelText('Einstieg'), ' Und noch etwas mehr');
     expect(screen.getByText('Zu lang: 10 von höchstens 8 Wörtern.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Einstieg')).toBeInvalid();
+  });
+
+  it('zeigt einen leeren Satz zur Firma als Hinweis, einen leeren Einstieg als Fehler', async () => {
+    const leer = (hinweis: string) => ({ text: '', beleg: '', von: '' as const, hinweis });
+    server({ einstieg: leer(''), firmensatz: leer('Von dir geleert') });
+    zeige();
+    expect(await screen.findByLabelText('Satz zur Firma')).toBeValid();
+    expect(screen.getByLabelText('Satz zur Firma')).toHaveAccessibleDescription(/Von dir geleert\. Dieser Satz ist freiwillig/);
     expect(screen.getByLabelText('Einstieg')).toBeInvalid();
   });
 

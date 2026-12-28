@@ -59,7 +59,7 @@ describe('Pflicht-Datei fehlt', () => {
         : a.pfad === '/jobs/1/beilagen'
           ? json(200, { ...(a.body as object), herkunft: 'eigene' })
           : undefined;
-  const felder = [feld({ id: 'zeugnis', beschriftung: 'Zeugnisse', art: 'datei' }), feld({ id: 'ort', beschriftung: 'Wohnort' })];
+  const felder = [feld({ id: 'zeugnis', beschriftung: 'Zeugnisse', art: 'datei', optionen: ['gesamt', 'anschreiben', 'lebenslauf'] }), feld({ id: 'ort', beschriftung: 'Wohnort' })];
 
   it('bietet die Ablage als leere Haken an und schickt ohne Haken keine Wahl', async () => {
     const { aufrufe } = start(fragen(...felder), ablage);
@@ -82,6 +82,42 @@ describe('Pflicht-Datei fehlt', () => {
       ['PUT', '/jobs/1/beilagen', { namen: ['Diplom.pdf', 'Zeugnis.pdf'] }],
       ['POST', '/jobs/1/formular/pruefen', { ...LEER, antworten: { ort: 'Musterdorf' } }],
     ]);
+  });
+
+  /** Merkt sich die Wahl wie der Server. */
+  const ablageMitStand = (namen: string[], pruefen?: () => Response | undefined) => {
+    const s = { namen };
+    const vor: Vor = (a) => {
+      if (a.pfad.endsWith('/formular/pruefen')) return pruefen?.();
+      if (a.pfad !== '/jobs/1/beilagen') return ablage(a);
+      if (a.methode === 'PUT') s.namen = (a.body as { namen: string[] }).namen;
+      return json(200, { namen: s.namen, herkunft: 'eigene' });
+    };
+    return { s, vor };
+  };
+
+  it('verlangt eine Datei oder eine Beilage', async () => {
+    const { aufrufe } = start(fragen(felder[0]!), ablageMitStand([]).vor);
+    await screen.findByRole('checkbox', { name: /Zeugnis\.pdf/ });
+    await userEvent.click(await knopf('Antworten übernehmen'));
+    expect(screen.getByText('Wähl eine Datei.')).toBeInTheDocument();
+    expect(schreibend(aufrufe)).toEqual([]);
+    await userEvent.click(screen.getByRole('checkbox', { name: /Zeugnis\.pdf/ }));
+    expect(screen.queryByText('Wähl eine Datei.')).not.toBeInTheDocument();
+  });
+
+  it('nimmt eine gespeicherte Beilage beim Abwählen auch auf dem Server weg', async () => {
+    const { s, vor } = ablageMitStand(['Diplom.pdf'], () => json(409, { fehler: 'Es läuft schon ein Formular.' }));
+    start(fragen(felder[0]!), vor);
+    await userEvent.click(await screen.findByRole('checkbox', { name: /Zeugnis\.pdf/ }));
+    await userEvent.click(await knopf('Antworten übernehmen'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Es läuft schon ein Formular.');
+    expect(s.namen).toEqual(['Diplom.pdf', 'Zeugnis.pdf']);
+    expect(screen.getByRole('checkbox', { name: /Zeugnis\.pdf/ })).toBeChecked();
+    await userEvent.click(screen.getByRole('checkbox', { name: /Zeugnis\.pdf/ }));
+    expect(await screen.findByText('«Zeugnis.pdf» geht nicht mehr mit.')).toBeInTheDocument();
+    expect(s.namen).toEqual(['Diplom.pdf']);
+    expect(screen.getByRole('checkbox', { name: /Zeugnis\.pdf/ })).not.toBeChecked();
   });
 });
 
