@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	browserLimit   = 160 * time.Second // der Dienst hat 90 s je Auftrag, dazu Start und Aufräumen
+	browserLimit   = 340 * time.Second // der Dienst wartet bis 120 s, hat 90 s je Auftrag und braucht bis 100 s zum Aufräumen
 	maxBrowserAntw = 64 << 20          // ein Bild je Schritt
 	maxAnhaenge    = 28 << 20          // der Dienst nimmt 40 MiB, Base64 braucht einen Drittel mehr
 	maxAnhang      = 15 << 20

@@ -117,7 +117,12 @@ func (a *API) dossierDatei(w http.ResponseWriter, r *http.Request) {
 	}
 	name += "." + endung
 	w.Header().Set("Content-Type", typ)
-	w.Header().Set("Content-Disposition", `attachment; filename="`+filepath.Base(name)+`"`)
+	art := "attachment"
+	if endung == "pdf" && r.URL.Query().Get("ansicht") == "1" { // im Rahmen auf der Seite «Zur Freigabe», nur dort
+		art = "inline"
+		w.Header().Set("Content-Security-Policy", "frame-ancestors 'self'")
+	}
+	w.Header().Set("Content-Disposition", art+`; filename="`+filepath.Base(name)+`"`)
 	http.ServeContent(w, r, name, a.Jetzt(), f)
 }
 
@@ -126,7 +131,7 @@ var dossierFormate = map[string]string{
 	"docx": "docx", "pdf": "pdf", // Kurzform für anschreiben-docx und gesamt-pdf
 	"anschreiben-docx": "docx", "anschreiben-pdf": "pdf",
 	"lebenslauf-docx": "docx", "lebenslauf-pdf": "pdf",
-	"gesamt-pdf": "pdf", "bewerbung-pdf": "pdf",
+	"gesamt-pdf": "pdf", "bewerbung-pdf": "pdf", "einspaltig-pdf": "pdf",
 }
 
 func (a *API) dossierFehler(w http.ResponseWriter, r *http.Request, err error) {

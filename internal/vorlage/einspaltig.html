@@ -1,0 +1,17 @@
+{{- /* Gleicher Inhalt, eine Spalte, für Upload-Portale: jede Lesesoftware liest ihn in der richtigen Reihenfolge. */ -}}
+{{define "st"}}<h3>{{.Titel}}{{if .Firma}}, {{.Firma}}{{end}}{{if .Zeit}}, <span>{{.Zeit}}</span>{{end}}</h3><p>{{.Text}}{{if .Technik}} {{.Technik}}.{{end}}</p>{{end -}}
+{{define "kurz"}}<p><b>{{.Titel}}:</b> {{.Text}}{{if .Technik}} {{.Technik}}.{{end}}</p>{{end -}}
+{{define "zeilen"}}{{range .Zeilen}}<p>{{index . 0}}: {{index . 1}}</p>{{end}}{{end -}}
+<!doctype html>
+<html lang="de-CH"><head><meta charset="utf-8"><title>Lebenslauf {{.Person.Name}}</title><style>
+@font-face{font-family:Barlow;font-weight:400;src:url(schriften/barlow-latin-400-normal.woff2)}@font-face{font-family:Barlow;font-weight:600;src:url(schriften/barlow-latin-600-normal.woff2)}
+@page{size:A4;margin:15mm 20mm}*{margin:0;padding:0;box-sizing:border-box}body{font:10.4pt/1.38 Barlow,sans-serif;overflow-wrap:anywhere;color:#1d2327}h1{font-size:22pt;color:#1b3150}h2{font-size:13.5pt;color:#1b3150;margin:5mm 0 1.4mm;break-after:avoid}h3 span{font-weight:400}h3{font-size:10.8pt;font-weight:600;margin-top:2.2mm;break-after:avoid}b{font-weight:600}p{orphans:2;widows:2}</style></head><body>
+<h1>{{.Person.Name}}</h1><p>{{.Person.Beruf}}</p><p>{{.Person.Schwerpunkt}}</p><p>{{.Person.Strasse}}, {{.Person.Ort}}</p><p>{{.Person.Telefon}}, {{.Person.Mail}}</p><p>{{.Person.Web}}</p><p>Geboren am {{.Person.Geboren}}</p>
+{{with .Lebenslauf}}<h2>Berufserfahrung</h2>{{range .Beruf}}{{template "st" .}}{{end}}
+<h2>Ausbildung</h2><h3>{{.Abschluss}}</h3>{{range .Ausbildung}}{{template "st" .}}{{end}}
+<h2>Kenntnisse</h2>{{range .Rand1}}{{if ne .Titel "Sprachen"}}{{template "zeilen" .}}{{end}}{{end}}{{range .Rand2}}{{if ne .Titel "Sprachen"}}{{template "zeilen" .}}{{end}}{{end}}
+<h2>Projekte</h2>{{range .Projekte}}{{template "kurz" .}}{{end}}{{range .WeitereProjekte}}{{template "kurz" .}}{{end}}
+<h2>Homelab</h2><p>{{.HomelabText}}</p>{{range .Homelab}}{{template "kurz" .}}{{end}}
+<h2>Sprachen</h2>{{range .Rand1}}{{if eq .Titel "Sprachen"}}{{template "zeilen" .}}{{end}}{{end}}
+<h2>Freizeit und Ehrenamt</h2>{{range .Freizeit}}{{template "st" .}}{{end}}{{end}}
+</body></html>

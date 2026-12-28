@@ -7,12 +7,15 @@ import json
 import logging
 import os
 import re
+import select
 import sys
 import tempfile
 import threading
 import time
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from druck import Druck
 from formular import Auftrag, Lauf, selbsttest
 from netzfilter import Netz, host_normal
 from regeln import DATEI_ARTEN
@@ -21,7 +24,12 @@ log = logging.getLogger("browser")
 
 PORT = 8090
 ZEITLIMIT = 90
+ZEITLIMIT_PDF = 30
+WARTEN = 120         # ein ganzer Auftrag davor. browserLimit in internal/versand/browser.go rechnet damit.
+WARTEN_PDF = 120
+TAKT = 0.5
 MAX_ANFRAGE = 40 << 20
+MAX_ANFRAGE_PDF = 8 << 20
 MAX_DATEI = 15 << 20
 MAX_DATEIEN = 12
 MAX_WERT = 20000
@@ -88,6 +96,34 @@ def auftrag_lesen(roh):
         einwilligungen=_texte(daten, "einwilligungen", bool))
 
 
+def html_lesen(roh):
+    try:
+        daten = json.loads(roh)
+    except (ValueError, RecursionError):
+        raise Ungueltig("Kein gültiges JSON") from None
+    html = daten.get("html") if isinstance(daten, dict) else None
+    if not isinstance(html, str) or not html.strip():
+        raise Ungueltig("«html» fehlt oder ist ungültig")
+    return html
+
+
+@contextmanager
+def temp_ordner():
+    """Der Browser nimmt seinen Temp-Ordner nur aus der Umgebung. Danach gilt wieder die alte, sonst zeigt sie auf
+    einen gelöschten Ordner. Nur mit dem Schloss `belegt` aufrufen: die Umgebung gilt für den ganzen Prozess."""
+    vorher = {name: os.environ.get(name) for name in ("TMPDIR", "TEMP", "TMP")}
+    with tempfile.TemporaryDirectory(prefix="auftrag-", ignore_cleanup_errors=True) as ordner:
+        os.environ.update(dict.fromkeys(vorher, ordner))
+        try:
+            yield
+        finally:
+            for name, wert in vorher.items():
+                if wert is None:
+                    del os.environ[name]
+                else:
+                    os.environ[name] = wert
+
+
 class Dienst(ThreadingHTTPServer):
     daemon_threads = True
 
@@ -97,8 +133,12 @@ class Dienst(ThreadingHTTPServer):
         self.token = token.encode()
         self.netz = netz
         self.zeitlimit = zeitlimit
+        self.zeitlimit_pdf = ZEITLIMIT_PDF
+        self.warten = WARTEN
+        self.warten_pdf = WARTEN_PDF
         self.sandbox = sandbox
         self.belegt = threading.Lock()
+        self.endet = False          # gleich startet der Dienst neu
         super().__init__(adresse, Anfrage)
 
     def handle_error(self, request, client_address):
@@ -155,12 +195,17 @@ class Anfrage(BaseHTTPRequestHandler):
             return self.fehler(413, "Anfrage zu gross")
         if not self.angemeldet(laenge):
             return
-        if self.path not in ("/pruefen", "/absenden"):
+        if self.path not in ("/pruefen", "/absenden", "/pdf"):
             self.verwerfen(laenge)
             return self.fehler(404, "Nicht gefunden")
+        if self.path == "/pdf" and laenge > MAX_ANFRAGE_PDF:
+            self.verwerfen(laenge)
+            return self.fehler(413, "Anfrage zu gross")
         roh = self.rfile.read(laenge)
         if len(roh) != laenge:
             return self.fehler(400, "Anfrage unvollständig")
+        if self.path == "/pdf":
+            return self.pdf(roh)
         try:
             daten, auftrag = auftrag_lesen(roh)
             freigabe = daten.get("fingerabdruck")
@@ -168,23 +213,65 @@ class Anfrage(BaseHTTPRequestHandler):
                 raise Ungueltig("«fingerabdruck» fehlt oder ist ungültig")
         except Ungueltig as e:
             return self.fehler(400, str(e))
-        if not self.server.belegt.acquire(blocking=False):
-            return self.fehler(409, "Es läuft schon ein Auftrag")
         lauf = Lauf(auftrag, self.server.netz, self.server.zeitlimit, self.server.sandbox)
+
+        async def formular():
+            ergebnis = await (lauf.pruefen() if self.path == "/pruefen" else lauf.absenden(freigabe))
+            log.info("%s: %s, %d Felder", self.path[1:], ergebnis["zustand"], len(lauf.felder))
+            return 200, ergebnis
+
+        self.im_browser(lauf, self.server.warten, formular)
+
+    def pdf(self, roh):
+        try:
+            html = html_lesen(roh)
+        except Ungueltig as e:
+            return self.fehler(400, str(e))
+        druck = Druck(html, self.server.zeitlimit_pdf, self.server.sandbox)
+        self.im_browser(druck, self.server.warten_pdf, druck.drucken)
+
+    def verbunden(self):
+        """Nach der Anfrage schickt der Aufrufer nichts mehr: ist doch etwas zu lesen, hat er aufgelegt."""
+        return not select.select([self.connection], [], [], 0)[0]
+
+    def belegen(self, warten):
+        """Wartet, bis der Browser frei ist. False: es gibt nichts zu tun, der Aufrufer ist weg oder hat 409 bekommen."""
+        ende = time.monotonic() + warten
+        while self.verbunden():
+            rest = ende - time.monotonic()
+            if rest <= 0 or self.server.endet:
+                self.fehler(409, "Es läuft schon ein Auftrag")
+                return False
+            # In kurzen Stücken, damit aufgegebene Aufträge gleich aus der Schlange gehen.
+            if self.server.belegt.acquire(timeout=min(rest, TAKT)):
+                if self.verbunden():
+                    return True
+                self.server.belegt.release()
+                return False
+        return False
+
+    def im_browser(self, arbeit, warten, ablauf):
+        """Führt einen Auftrag allein im Browser aus und antwortet. `ablauf` liefert (HTTP-Status, Antwort)."""
+        if not self.belegen(warten):
+            return
         beginn = time.monotonic()
         try:
-            # Eigener Ordner für Profil und Zwischendateien des Browsers: ist danach weg, auch nach einem Absturz.
-            with tempfile.TemporaryDirectory(prefix="auftrag-", ignore_cleanup_errors=True) as ordner:
-                os.environ.update(TMPDIR=ordner, TEMP=ordner, TMP=ordner)
-                ergebnis = asyncio.run(lauf.pruefen() if self.path == "/pruefen" else lauf.absenden(freigabe))
+            try:
+                # Eigener Ordner für Profil und Zwischendateien des Browsers: ist danach weg, auch nach einem Absturz.
+                with temp_ordner():
+                    status, antwort = asyncio.run(ablauf())
+            finally:
+                # Sonst bleibt das Schloss zu: der Neustart unten darf keine Bewerbung treffen, die eben beginnt.
+                if arbeit.sauber:
+                    self.server.belegt.release()
+                else:
+                    self.server.endet = True
+            log.info("%s: Status %d, %.1f s", self.path[1:], status, time.monotonic() - beginn)
+            self.antworten(status, antwort)
         finally:
-            self.server.belegt.release()
-        log.info("%s: %s, %d Felder, %.1f s", self.path[1:], ergebnis["zustand"], len(lauf.felder), time.monotonic() - beginn)
-        try:
-            self.antworten(200, ergebnis)
-        finally:
-            if not lauf.sauber:
+            if not arbeit.sauber:
                 log.error("Browser lässt sich nicht beenden, Dienst startet neu")
+                time.sleep(2 * TAKT)    # wer wartet, bekommt noch 409 statt eines Abbruchs, der als «unklar» gilt
                 os._exit(1)
 
 

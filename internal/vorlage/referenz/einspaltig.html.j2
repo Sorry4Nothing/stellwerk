@@ -1,0 +1,16 @@
+{#- Gleicher Inhalt, eine Spalte, für Upload-Portale: jede Lesesoftware liest ihn in der richtigen Reihenfolge. -#}
+{%- macro st(e) -%}<h3>{{ e.titel }}{% if e.firma %}, {{ e.firma }}{% endif %}{% if e.zeit %}, <span>{{ e.zeit }}</span>{% endif %}</h3><p>{{ e.text }}{% if e.technik %} {{ e.technik }}.{% endif %}</p>{%- endmacro -%}
+{%- macro kurz(e) -%}<p><b>{{ e.titel }}:</b> {{ e.text }}{% if e.technik %} {{ e.technik }}.{% endif %}</p>{%- endmacro -%}
+<!doctype html>
+<html lang="de-CH"><head><meta charset="utf-8"><title>Lebenslauf {{ person.name }}</title><style>
+@font-face{font-family:Barlow;font-weight:400;src:url(schriften/barlow-latin-400-normal.woff2)}@font-face{font-family:Barlow;font-weight:600;src:url(schriften/barlow-latin-600-normal.woff2)}
+@page{size:A4;margin:15mm 20mm}*{margin:0;padding:0;box-sizing:border-box}body{font:10.4pt/1.38 Barlow,sans-serif;overflow-wrap:anywhere;color:#1d2327}h1{font-size:22pt;color:#1b3150}h2{font-size:13.5pt;color:#1b3150;margin:5mm 0 1.4mm;break-after:avoid}h3 span{font-weight:400}h3{font-size:10.8pt;font-weight:600;margin-top:2.2mm;break-after:avoid}b{font-weight:600}p{orphans:2;widows:2}</style></head><body>
+<h1>{{ person.name }}</h1><p>{{ person.beruf }}</p><p>{{ person.schwerpunkt }}</p><p>{{ person.strasse }}, {{ person.ort }}</p><p>{{ person.telefon }}, {{ person.mail }}</p><p>{{ person.web }}</p><p>Geboren am {{ person.geboren }}</p>
+<h2>Berufserfahrung</h2>{% for e in lebenslauf.beruf %}{{ st(e) }}{% endfor %}
+<h2>Ausbildung</h2><h3>{{ lebenslauf.abschluss }}</h3>{% for e in lebenslauf.ausbildung %}{{ st(e) }}{% endfor %}
+<h2>Kenntnisse</h2>{% for g in lebenslauf.rand_1 + lebenslauf.rand_2 %}{% if g.titel != 'Sprachen' %}{% for k, v in g.zeilen %}<p>{{ k }}: {{ v }}</p>{% endfor %}{% endif %}{% endfor %}
+<h2>Projekte</h2>{% for e in lebenslauf.projekte + lebenslauf.weitere_projekte %}{{ kurz(e) }}{% endfor %}
+<h2>Homelab</h2><p>{{ lebenslauf.homelab_text }}</p>{% for e in lebenslauf.homelab %}{{ kurz(e) }}{% endfor %}
+<h2>Sprachen</h2>{% for g in lebenslauf.rand_1 if g.titel == 'Sprachen' %}{% for k, v in g.zeilen %}<p>{{ k }}: {{ v }}</p>{% endfor %}{% endfor %}
+<h2>Freizeit und Ehrenamt</h2>{% for e in lebenslauf.freizeit %}{{ st(e) }}{% endfor %}
+</body></html>

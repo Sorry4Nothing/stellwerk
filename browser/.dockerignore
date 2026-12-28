@@ -1,6 +1,7 @@
 *
 !requirements.txt
 !dienst.py
+!druck.py
 !formular.py
 !netzfilter.py
 !regeln.py

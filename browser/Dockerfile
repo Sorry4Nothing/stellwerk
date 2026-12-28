@@ -12,7 +12,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 \
  && playwright install --with-deps --only-shell chromium \
  && rm -rf /var/lib/apt/lists/*
 RUN useradd --system --uid 10002 --home-dir /nonexistent --shell /usr/sbin/nologin browser
-COPY dienst.py formular.py netzfilter.py regeln.py felder.js ./
+COPY dienst.py druck.py formular.py netzfilter.py regeln.py felder.js ./
 
 ENV HOME=/tmp
 USER browser

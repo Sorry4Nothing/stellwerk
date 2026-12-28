@@ -1,0 +1,61 @@
+/* Vorlage für Anschreiben (1 Seite) und Lebenslauf (2 Seiten), A4. Nur Barlow, keine externen Adressen. */
+@font-face{font-family:Barlow;font-weight:400;src:url(schriften/barlow-latin-400-normal.woff2)}
+@font-face{font-family:Barlow;font-weight:500;src:url(schriften/barlow-latin-500-normal.woff2)}
+@font-face{font-family:Barlow;font-weight:600;src:url(schriften/barlow-latin-600-normal.woff2)}
+@font-face{font-family:Barlow;font-weight:700;src:url(schriften/barlow-latin-700-normal.woff2)}
+:root{--blau:#1b3150;--blau-text:#2a62a6;--hell:#e6ebf2;--auf-blau:#d9e2ee;--grau:#4d5868;--text:#1d2327;--text-2:#343a40}
+@page{size:A4;margin:0}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Barlow,sans-serif;font-size:10.7pt;line-height:1.42;overflow-wrap:anywhere;color:var(--text);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.seite{width:210mm;height:297mm;position:relative;overflow:hidden;background:#fff;break-after:page}
+.seite:last-child{break-after:auto}
+b,h3{font-weight:600}
+a{color:inherit;text-decoration:underline;text-decoration-thickness:.2mm;text-underline-offset:.6mm}
+.technik{color:var(--blau-text);font-size:9.6pt;font-weight:500}
+.zeit{color:var(--grau);font-size:9.6pt;padding-top:.2mm;font-variant-numeric:tabular-nums}
+.text{color:var(--text-2)}
+.foto{display:block;border-radius:50%}
+
+/* Randspalte */
+.rand{position:absolute;inset:0 auto 0 0;width:65mm;background:var(--blau);color:#fff;padding:15mm 6mm 10mm 12mm}
+.rand .foto{width:45mm;margin-bottom:8mm}
+.rand h2{font-size:13pt;font-weight:600;line-height:1.2;margin:7.5mm 0 1.6mm}
+.rand .foto + h2{margin-top:0}
+.rand .k{margin-bottom:1.9mm;color:var(--auf-blau)}
+.rand .k b{display:block;color:#fff}
+.rand .name{font-size:15pt;font-weight:700;line-height:1.2}
+
+/* Hauptteil */
+.haupt{position:absolute;left:65mm;right:0;top:0;padding:12mm 12mm 0 11mm}
+h1{font-size:34pt;font-weight:700;letter-spacing:-.02em;line-height:1.05;color:var(--blau)}
+.rolle{font-size:14pt;font-weight:500;margin-top:.8mm}
+.schwerpunkt{color:var(--text-2);margin-bottom:4mm}
+.haupt h2,.band h2{font-size:15pt;font-weight:700;line-height:1.2;color:var(--blau);margin:6.5mm 0 2.6mm}
+.haupt h2.erst{margin-top:0}
+.zeile{display:grid;grid-template-columns:29.5mm 1fr;margin-bottom:2.8mm}
+.zeile > b{font-size:11pt}
+.abschluss{font-size:11.6pt;font-weight:600;margin-bottom:2.4mm}
+.einleitung{margin-bottom:3mm}
+.s1 .haupt h2{margin:6mm 0 2.4mm}
+.s1 .zeile{margin-bottom:2.7mm;line-height:1.38}
+.s2 .haupt h2{margin-top:7mm}
+.s2 .haupt h2.erst{margin-top:0}
+.s2 .zeile{line-height:1.36}
+.band{position:absolute;left:65mm;right:0;bottom:0;background:var(--hell);padding:5.5mm 12mm 7mm 11mm}
+.band h2{margin-top:0}
+.band .zeile{margin-bottom:2.2mm}
+.band .zeit{font-weight:600;color:var(--blau)}
+
+/* Anschreiben */
+.kopf{display:flex;gap:9mm;align-items:center;background:var(--blau);color:#fff;padding:11mm 24mm;margin-bottom:12mm}
+.kopf .foto{width:33mm}
+.kopf h1{color:#fff;font-size:30pt}
+.kopf .rolle{margin-bottom:2mm}
+.kopf .kontakt{color:var(--auf-blau)}
+.brief{padding:0 24mm;font-size:10.8pt}
+.brief p{max-width:158mm;margin-bottom:3.4mm}
+.brief .empfaenger p{margin:0}
+.brief .datum{margin:8mm 0 9mm}
+.brief h2{font-size:13pt;font-weight:600;line-height:1.2;color:var(--blau);margin-bottom:5mm}
+.brief .gruss{margin-top:6mm}
+.brief .name{margin-top:13mm}

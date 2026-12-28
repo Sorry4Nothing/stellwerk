@@ -3,7 +3,9 @@ import base64
 import http.client
 import json
 import logging
+import os
 import socket
+import struct
 import tempfile
 import threading
 import time
@@ -11,6 +13,7 @@ import time
 import pytest
 import trustme
 
+import dienst as dienst_modul
 import formular
 from dienst import Dienst
 from netzfilter import Netz
@@ -131,17 +134,103 @@ def test_absenden_braucht_fingerabdruck(d):
     assert d.roh("POST", "/absenden", d.eingabe("/klein"))[0] == 400
 
 
-def test_zweiter_auftrag_gleichzeitig(d, server):
+def test_zweiter_auftrag_wartet(d, server):
     klein(server)
-    ergebnis = []
-    t = threading.Thread(target=lambda: ergebnis.append(d.pruefen("/klein")))
-    t.start()
-    while not d.dienst.belegt.locked():
-        time.sleep(0.01)
-    assert d.roh("POST", "/pruefen", d.eingabe("/klein"))[0] == 409
-    assert d.roh("GET", "/health", token=None)[0] == 200
+    freigabe = d.pruefen("/klein")["fingerabdruck"]
+    with d.dienst.belegt:
+        d.dienst.warten = 0.1
+        for pfad in ("/pruefen", "/absenden"):
+            assert d.roh("POST", pfad, d.eingabe("/klein", fingerabdruck=freigabe))[0] == 409
+        assert d.roh("GET", "/health", token=None)[0] == 200
+        d.dienst.warten = 60
+        ergebnis = []
+        t = threading.Thread(target=lambda: ergebnis.append(d.absenden("/klein", freigabe)))
+        t.start()
+        time.sleep(1)
+        assert ergebnis == [] and server.gesendet == []
     t.join()
-    assert ergebnis[0]["zustand"] == "bereit"
+    assert ergebnis[0]["zustand"] == "verschickt" and len(server.gesendet) == 1
+
+
+@pytest.mark.parametrize("abgebrochen", [False, True], ids=["geschlossen", "zurückgesetzt"])
+def test_aufgegebener_auftrag_startet_nie(d, server, monkeypatch, abgebrochen):
+    """Wer beim Warten auflegt, bekommt weder eine Bewerbung noch ein PDF, und niemand steht mehr in der Schlange."""
+    klein(server)
+    freigabe = d.pruefen("/klein")["fingerabdruck"]
+    vorher = list(server.anfragen)
+    gestartet, wartend = [], []
+    echt = dienst_modul.Anfrage.belegen
+
+    def belegen(self, warten):
+        wartend.append(self.path)
+        gestartet.append(echt(self, warten))
+        return gestartet[-1]
+
+    monkeypatch.setattr(dienst_modul.Anfrage, "belegen", belegen)
+    with d.dienst.belegt:
+        for pfad, daten in [("/absenden", d.eingabe("/klein", fingerabdruck=freigabe)), ("/pdf", {"html": "x"}), ("/pdf", {"html": "x"})]:
+            v = http.client.HTTPConnection("127.0.0.1", d.dienst.server_address[1])
+            v.request("POST", pfad, json.dumps(daten), {"Authorization": f"Bearer {TOKEN}"})
+            while not wartend:
+                time.sleep(0.01)
+            wartend.clear()
+            if abgebrochen:
+                v.sock.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("hh" if os.name == "nt" else "ii", 1, 0))
+            v.close()
+        ende = time.monotonic() + 10
+        while len(gestartet) < 3 and time.monotonic() < ende:
+            time.sleep(0.05)
+        assert gestartet == [False] * 3, "gehen schon aus der Schlange, solange der Browser belegt ist"
+    assert server.anfragen == vorher and server.gesendet == []
+
+
+def test_auflegen_kurz_vor_dem_start(d, server, monkeypatch):
+    """Das Schloss wird frei, während der Aufrufer auflegt: geprüft wird nach dem Warten nochmals."""
+    klein(server)
+    antworten = [True, False]
+    monkeypatch.setattr(dienst_modul.Anfrage, "verbunden", lambda self: antworten.pop(0))
+    with pytest.raises(http.client.RemoteDisconnected):
+        d.roh("POST", "/absenden", d.eingabe("/klein", fingerabdruck="0" * 64))
+    assert antworten == [] and server.anfragen == [] and not d.dienst.belegt.locked()
+
+
+def test_neustart_trifft_keinen_wartenden(d, server, monkeypatch):
+    """Lässt sich der Browser nicht beenden, beginnt nichts Neues, und wer wartet, bekommt 409 statt «unklar»."""
+    klein(server)
+    im_lauf, weiter, beendet = threading.Event(), threading.Event(), []
+
+    async def haengt(self):
+        im_lauf.set()
+        weiter.wait(30)
+        self.sauber = False
+        return {"zustand": "bereit"}
+
+    monkeypatch.setattr(formular.Lauf, "pruefen", haengt)
+    monkeypatch.setattr(dienst_modul.os, "_exit", beendet.append)
+    ergebnis = []
+    erster = threading.Thread(target=lambda: ergebnis.append(d.roh("POST", "/pruefen", d.eingabe("/klein"))[0]))
+    erster.start()
+    im_lauf.wait(30)
+    zweiter = threading.Thread(target=lambda: ergebnis.append(
+        d.roh("POST", "/absenden", d.eingabe("/klein", fingerabdruck="0" * 64))[0]))
+    zweiter.start()
+    time.sleep(0.3)
+    weiter.set()
+    erster.join()
+    zweiter.join()
+    assert sorted(ergebnis) == [200, 409] and server.anfragen == []
+    ende = time.monotonic() + 10
+    while not beendet and time.monotonic() < ende:
+        time.sleep(0.05)
+    assert beendet == [1]
+
+
+def test_umgebung_bleibt_wie_sie_war(d, server, monkeypatch):
+    """Sonst zeigt TMP nach dem Auftrag auf einen gelöschten Ordner, und jedes spätere Programm scheitert daran."""
+    monkeypatch.delenv("TMPDIR", raising=False)
+    vorher = dict(os.environ)
+    d.pruefen(klein(server))
+    assert dict(os.environ) == vorher
 
 
 # --- Ausfüllen und Absenden ---
@@ -228,6 +317,44 @@ def test_feld_erscheint_nach_antwort(d, server):
 def test_nicht_bedienbares_feld(d, server):
     a = d.pruefen(klein(server, MEHR="<div role=combobox tabindex=0>Bitte wählen</div>"))
     assert a["zustand"] == "von_hand" and "bedient" in a["grund"]
+
+
+def _datei(art, name):
+    return {"art": art, "name": name, "typ": "application/pdf", "inhalt": base64.b64encode(PDF).decode()}
+
+
+@pytest.mark.parametrize("beschriftung,mit_beilage", [
+    ("Zeugnisse", "Zeugnis.pdf"), ("Diplome", "Zeugnis.pdf"), ("Abschlüsse", "Zeugnis.pdf"),
+    ("Unterlagen (Zeugnisse, Diplome)", "Bewerbung.pdf"), ("Lebenslauf und Zeugnisse", "Bewerbung.pdf"),
+    ("Certificats de travail et diplômes", "Zeugnis.pdf"), ("Referenzen", "Zeugnis.pdf"),
+])
+@pytest.mark.parametrize("einziges", [True, False])
+def test_pflichtfeld_fuer_beilagen_fragt(d, server, beschriftung, mit_beilage, einziges):
+    """Ohne gewählte Beilage bleibt das Feld offen, nie steht dort still der Lebenslauf oder die Bewerbung."""
+    feld_html = f'<label>{beschriftung} * <input name="datei2" type="file" required></label>'
+    if einziges:
+        klein(server, **{'<label>Dossier * <input name="dossier" type="file" required></label>': feld_html})
+    else:
+        klein(server, MEHR=feld_html)
+    dateien = [_datei("gesamt", "Bewerbung.pdf"), _datei("lebenslauf", "Lebenslauf.pdf"), _datei("anschreiben", "Anschreiben.pdf")]
+    a = d.pruefen("/klein", dateien=dateien)
+    f = feld(a, beschriftung)
+    assert a["zustand"] == "fragen" and beschriftung in a["grund"]
+    assert (f["quelle"], f["wert"], f["pflicht"], f["art"]) == ("offen", "", True, "datei")
+    b = d.absenden("/klein", a["fingerabdruck"], dateien=dateien)
+    assert b["zustand"] == "abgebrochen" and not b["abgesendet"] and server.gesendet == []
+
+    dateien.append(_datei("beilage", "Zeugnis.pdf"))
+    a = d.pruefen("/klein", dateien=dateien)
+    assert a["zustand"] == "bereit", a["grund"]
+    assert (feld(a, beschriftung)["quelle"], feld(a, beschriftung)["wert"]) == ("datei", mit_beilage)
+
+
+def test_nutzer_waehlt_datei_statt_beilage(d, server):
+    klein(server, MEHR='<label>Zeugnisse * <input name="z" type="file" required></label>')
+    fid = feld(d.pruefen("/klein"), "Zeugnisse")["id"]
+    a = d.pruefen("/klein", antworten={fid: "gesamt"})
+    assert a["zustand"] == "bereit" and feld(a, "Zeugnisse")["quelle"] == "antwort"
 
 
 def test_mehrstufig(d, server):

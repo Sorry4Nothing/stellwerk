@@ -2,9 +2,11 @@ package entwurf
 
 import (
 	"context"
+	"errors"
 
 	"github.com/Sorry4Nothing/stellwerk/internal/angaben"
 	"github.com/Sorry4Nothing/stellwerk/internal/model"
+	"github.com/Sorry4Nothing/stellwerk/internal/vorlage"
 )
 
 // AngabenLesen liefert die neueste Fassung.
@@ -16,13 +18,45 @@ func (d *Dienst) AngabenFoto(version int) ([]byte, error) {
 	return a.Foto, err
 }
 
-// AngabenSpeichern legt eine neue Fassung an und markiert nicht verschickte Dossiers als veraltet.
+// AngabenSpeichern legt eine neue Fassung an, markiert nicht verschickte Dossiers als veraltet und prüft die Seiten.
 // Texte in bestehenden Anschreiben ändert es nie.
 func (d *Dienst) AngabenSpeichern(ctx context.Context, basis int, neu angaben.Angaben) (angaben.Angaben, model.SeitenPruefung, error) {
-	seiten := model.SeitenPruefung{ZuLang: []string{}, Grund: "Die Seitenlänge ist noch nicht geprüft."}
 	a, err := d.Angaben.Speichern(basis, neu)
 	if err != nil {
-		return a, seiten, err
+		return a, model.SeitenPruefung{}, err
 	}
-	return a, seiten, d.Store.AnschreibenVeralten(ctx, a.Version)
+	if err := d.Store.AnschreibenVeralten(ctx, a.Version); err != nil {
+		return a, model.SeitenPruefung{}, err
+	}
+	return a, d.seiten(ctx, a), nil
+}
+
+// seiten druckt den Lebenslauf und sagt, welche Seite zu lang ist. Gespeichert ist da schon alles.
+func (d *Dienst) seiten(ctx context.Context, a angaben.Angaben) model.SeitenPruefung {
+	out := model.SeitenPruefung{ZuLang: []string{}}
+	switch {
+	case d.Drucker == nil:
+		out.Grund = "Der Browser-Dienst ist nicht eingerichtet, die Seitenlänge ist nicht geprüft."
+		return out
+	case a.Lebenslauf == nil || len(a.Foto) == 0:
+		out.Grund = "Die Seitenlänge lässt sich erst mit Lebenslauf und Foto prüfen."
+		return out
+	}
+	ctx, ende := context.WithTimeout(ctx, druckLimit)
+	defer ende()
+	_, err := d.Drucker.Erzeugen(ctx, *a.Lebenslauf, nil, a.Foto)
+	var lang *vorlage.ZuLang
+	var weg *vorlage.NichtErreichbar
+	switch {
+	case err == nil:
+		out.Geprueft = true
+	case errors.As(err, &lang):
+		out.Geprueft, out.ZuLang = true, lang.Saetze
+	case errors.As(err, &weg):
+		out.Grund = weg.Grund
+	default:
+		out.Grund = "Die Seitenlänge liess sich nicht prüfen."
+		d.Log.Warn("Angaben: Seiten prüfen", "fehler", err)
+	}
+	return out
 }

@@ -1,0 +1,25 @@
+{%- macro liste(gruppen) -%}{% for g in gruppen %}<h2>{{ g.titel }}</h2>{% for k, v in g.zeilen %}<div class="k"><b>{{ k }}</b>{{ v }}</div>{% endfor %}{% endfor %}{%- endmacro -%}
+{%- macro paar(e) -%}<div class="zeile"><b>{{ e.titel }}</b><div><div class="text">{{ e.text }}</div>{% if e.technik %}<div class="technik">{{ e.technik }}</div>{% endif %}</div></div>{%- endmacro -%}
+{%- macro station(e) -%}<div class="zeile"><div class="zeit">{{ e.zeit }}</div><div><b>{{ e.titel }}</b>{% if e.firma %}, {{ e.firma }}{% endif %}<div class="text">{{ e.text }}</div>{% if e.technik %}<div class="technik">{{ e.technik }}</div>{% endif %}</div></div>{%- endmacro -%}
+<!doctype html>
+<html lang="de-CH">
+<head><meta charset="utf-8"><title>Bewerbung {{ person.name }}</title><link rel="stylesheet" href="bewerbung.css"></head>
+<body>
+{% if brief %}<section class="seite s0">
+<div class="kopf"><img class="foto" src="{{ foto }}" alt=""><div><h1>{{ person.name }}</h1><div class="rolle">{{ person.beruf }}</div><div class="kontakt">{{ person.strasse }}, {{ person.ort }}<br>{{ person.telefon }}, {{ person.mail }}<br><a href="https://{{ person.web }}">{{ person.web }}</a></div></div></div>
+<div class="brief"><div class="empfaenger">{% for z in brief.empfaenger %}<p>{{ z }}</p>{% endfor %}</div><p class="datum">{{ brief.ort_datum }}</p><h2>{{ brief.betreff }}</h2><p>{{ brief.anrede }}</p>{% for a in brief.absaetze %}<p>{{ a }}</p>{% endfor %}<p class="gruss">{{ brief.gruss }}</p><p class="name">{{ person.name }}</p></div>
+</section>{% endif %}
+{% if lebenslauf %}<section class="seite s1">
+<div class="rand"><img class="foto" src="{{ foto }}" alt=""><h2>Kontakt</h2><div class="k">{{ person.strasse }}<br>{{ person.ort }}<br>{{ person.telefon }}<br>{{ person.mail }}<br><a href="https://{{ person.web }}">{{ person.web }}</a></div><div class="k">Geboren am {{ person.geboren }}</div>{{ liste(lebenslauf.rand_1) }}</div>
+<div class="haupt"><h1>{{ person.name }}</h1><div class="rolle">{{ person.beruf }}</div><div class="schwerpunkt">Lebenslauf, {{ person.schwerpunkt }}</div>
+<h2>Projekte</h2>{% for e in lebenslauf.projekte %}{{ paar(e) }}{% endfor %}
+<h2>Berufserfahrung</h2>{% for e in lebenslauf.beruf %}{{ station(e) }}{% endfor %}
+<h2>Ausbildung</h2><div class="abschluss">{{ lebenslauf.abschluss }}</div>{% for e in lebenslauf.ausbildung %}{{ station(e) }}{% endfor %}</div>
+</section>
+<section class="seite s2">
+<div class="rand"><div class="name">{{ person.name }}</div><div class="k">Lebenslauf, Seite 2</div>{{ liste(lebenslauf.rand_2) }}</div>
+<div class="haupt"><h2 class="erst">Mein Homelab</h2><div class="einleitung">{{ lebenslauf.homelab_text }}</div>{% for e in lebenslauf.homelab %}{{ paar(e) }}{% endfor %}
+<h2>Weitere Projekte</h2>{% for e in lebenslauf.weitere_projekte %}{{ paar(e) }}{% endfor %}</div>
+<div class="band"><h2>Freizeit und Ehrenamt</h2>{% for e in lebenslauf.freizeit %}{{ station(e) }}{% endfor %}</div>
+</section>{% endif %}
+</body></html>
