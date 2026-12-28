@@ -21,7 +21,7 @@ import (
 )
 
 const (
-	pdfLimit   = 190 * time.Second // der Dienst wartet bis 120 s, druckt bis 30 s und räumt bis 20 s auf
+	pdfLimit   = 220 * time.Second // der Dienst wartet bis 120 s, druckt bis 30 s und räumt bis 60 s auf
 	maxAnfrage = 8 << 20           // Grenze des Diensts
 	maxAntwort = 32 << 20
 )
