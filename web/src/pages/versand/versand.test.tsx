@@ -106,7 +106,7 @@ describe('Prüfen und freigeben', () => {
   it('verlangt für eine Adresse, die nicht aus dem Inserat ist, eine Bestätigung', async () => {
     const nutzer = userEvent.setup();
     const { aufrufe } = start(versand({ empfaenger: 'info@tannrain.example', weg: { art: 'mail', adresse: 'info@tannrain.example', fundstelle: 'https://tannrain.example/kontakt', aus_inserat: false } }));
-    expect(await screen.findByText('Allgemeine Adresse, nicht aus dem Inserat')).toBeInTheDocument();
+    expect(await screen.findByText('Diese Adresse stammt nicht aus dem Original-Inserat')).toBeInTheDocument();
     await nutzer.click(await knopf('Als geprüft speichern'));
     expect(screen.getByText('Bestätige die Adresse oder trag eine andere ein.')).toBeInTheDocument();
     const haken = screen.getByRole('checkbox', { name: /Ich habe die Adresse geprüft/ });

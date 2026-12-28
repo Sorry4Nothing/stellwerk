@@ -479,3 +479,17 @@ func TestZeitpunktSommerzeit(t *testing.T) {
 		}
 	}
 }
+
+func TestAdresseAusDemTextBeimOeffnen(t *testing.T) {
+	u := aufbau(t, model.VersandTest)
+	ctx := context.Background()
+	j, _, err := u.Store.StelleSpeichern(ctx, model.NeueStelle{Titel: "Supporter", Firma: "Neu AG", Ort: "Musterstadt", Text: "Bewerbung an jobs@neu-ag.example."})
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.job = j.ID
+	u.dossier(j.ID)
+	if d := u.detail(); d.Empfaenger != "jobs@neu-ag.example" || d.Weg.AusInserat || d.Weg.Fundstelle == model.FundstelleInserat || d.WegBestaetigt {
+		t.Errorf("Detail = %+v", d)
+	}
+}

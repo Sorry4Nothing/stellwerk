@@ -581,7 +581,7 @@ function Herkunft({ v, passt }: { v: VersandDetail; passt: boolean }) {
           Von dir eingetragen. Vorschlag: <span className="vs-adresse">{adresse}</span>
         </p>
       )}
-      {!aus_inserat && <p className="vs-warnung">{passt ? 'Allgemeine Adresse, nicht aus dem Inserat' : 'Der Vorschlag ist nicht aus dem Inserat'}</p>}
+      {!aus_inserat && <p className="vs-warnung">{passt ? 'Diese Adresse stammt nicht aus dem Original-Inserat' : 'Der Vorschlag ist nicht aus dem Inserat'}</p>}
       <p>Fundstelle: {ort}</p>
     </>
   );

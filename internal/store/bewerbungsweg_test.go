@@ -134,7 +134,7 @@ func TestWegeAusTextNachtragen(t *testing.T) {
 	if w, _ := s.BewerbungswegLesen(ctx, portal); w != want {
 		t.Errorf("Portal: %+v", w)
 	}
-	want.AusInserat = false
+	want.AusInserat, want.Fundstelle = false, "Gespeicherter Text, nicht das Original"
 	if w, _ := s.BewerbungswegLesen(ctx, aussen); w != want {
 		t.Errorf("von aussen: %+v", w)
 	}
