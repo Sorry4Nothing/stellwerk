@@ -33,3 +33,4 @@ secrets.*
 # Betrieb
 data/
 config.yaml
+compose.override.yaml

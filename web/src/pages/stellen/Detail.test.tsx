@@ -24,6 +24,8 @@ function server(start: JobDetail, extra?: (a: Aufruf, stand: { job: JobDetail })
     const e = extra?.(a, stand);
     if (e) return e;
     if (a.pfad === '/sources') return json(200, QUELLEN);
+    if (a.pfad === '/ablage') return json(200, KEINE_ABLAGE);
+    if (a.pfad.endsWith('/beilagen')) return json(501, { fehler: 'Ablage ist nicht eingerichtet' });
     if (a.pfad === `/jobs/${stand.job.id}` && a.methode === 'GET') return json(200, stand.job);
     if (a.pfad === `/jobs/${stand.job.id}` && a.methode === 'PATCH') {
       const { status_notiz, ...rest } = a.body as Record<string, unknown>;
@@ -40,6 +42,8 @@ function server(start: JobDetail, extra?: (a: Aufruf, stand: { job: JobDetail })
   });
   return { aufrufe, stand };
 }
+
+const KEINE_ABLAGE = { eingerichtet: false, erreichbar: false, geprueft: null, offen: 0, fehler: '', beilagen: [] };
 
 const patches = (a: Aufruf[]) => a.filter((x) => x.methode === 'PATCH');
 

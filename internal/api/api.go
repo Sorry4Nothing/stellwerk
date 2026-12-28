@@ -37,6 +37,8 @@ type DossierDienst interface {
 	Erzeugen(ctx context.Context, jobID int64, version int) (model.Dossier, error)
 	// Datei liefert den Pfad der Datei einer Version. format ist "docx" oder "pdf".
 	Datei(ctx context.Context, jobID int64, version int, format string) (string, error)
+	// Bewerbung baut die PDF aus Anschreiben, Lebenslauf und den gewählten Beilagen.
+	Bewerbung(ctx context.Context, jobID int64, version int) (model.BewerbungPDF, error)
 }
 
 // Deps sind die Teile, die die API braucht. Fehlende optionale Teile (nil)
@@ -58,6 +60,7 @@ type Deps struct {
 	Einstellungen   *einstellungen.Dienst // nil = nur die Datenbank, ohne Vorgaben aus config.yaml
 	Geo             *geo.Geocoder         // Adresse und Orte -> Koordinaten; nil = «501 nicht eingerichtet»
 	APIPortAktiv    bool                  // läuft der API-Port für den MCP-Server? Nur zur Anzeige
+	Ablage          AblageDienst          // eingebundener Ordner für Kopien und Beilagen; nil = nicht eingerichtet
 	Bewertung       BewertungDienst       // lokales Modell für die Bewertung; nil = nicht eingerichtet
 }
 
@@ -66,6 +69,8 @@ type API struct {
 	Deps
 	limit   *anmeldeLimit
 	zugriff zugriffMerker
+
+	dashboard bool // dieser Handler gehört zum Dashboard-Port
 }
 
 // Handler baut den Handler für alles unter /api/v1/ mit Token-Pflicht.
@@ -91,6 +96,7 @@ func HandlerOhneAnmeldung(d Deps) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
+	a.dashboard = true
 	return sicherheitsKopfzeilen(a.routen()), nil
 }
 
@@ -148,10 +154,32 @@ func (a *API) routen() http.Handler {
 	mux.HandleFunc("PATCH /api/v1/settings", a.einstellungenAendern)
 	mux.HandleFunc("GET /api/v1/map", a.karte)
 	mux.HandleFunc("GET /api/v1/bewertung", a.bewertungLesen)
+	mux.HandleFunc("GET /api/v1/ablage", a.ablageLesen)
+	mux.HandleFunc("GET /api/v1/jobs/{id}/beilagen", a.beilagenLesen)
+	mux.HandleFunc("PUT /api/v1/jobs/{id}/beilagen", a.nurDashboard(a.beilagenSetzen))
+	mux.HandleFunc("POST /api/v1/jobs/{id}/bewerbung", a.nurDashboard(a.bewerbungBauen))
 	// Alles andere unter /api/ ist ein sauberes 404 im selben JSON-Format.
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { fehler(w, http.StatusNotFound, "Route unbekannt") })
 
 	return mux
+}
+
+const nurImDashboard = "Das geht nur im Dashboard"
+
+// herkunft lehnt Anfragen ab, die eine fremde Webseite im Browser auslöst (CSRF): das Dashboard
+// hat keine Anmeldung, darum zählt hier, woher die Anfrage kommt.
+var herkunft = http.NewCrossOriginProtection()
+
+// nurDashboard schützt Routen, die nur ein Mensch im Dashboard auslösen darf. Auf dem API-Port
+// des MCP-Servers antworten sie immer mit 403, auch mit gültigem Token.
+func (a *API) nurDashboard(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !a.dashboard || herkunft.Check(r) != nil {
+			fehler(w, http.StatusForbidden, nurImDashboard)
+			return
+		}
+		next(w, r)
+	}
 }
 
 // anmelden verlangt bei jeder Route ein gültiges Bearer-Token (deny by default, SR-12).

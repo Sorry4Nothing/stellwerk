@@ -216,3 +216,11 @@
 .stellen-vorfilter-gruppe { display: grid; gap: var(--abstand-2); width: 100%; max-width: 32rem; }
 .stellen-vorfilter-gruppe .stellen-klein { margin: 0; }
 .stellen-vorfilter-zahl { font-variant-numeric: tabular-nums; color: var(--gedaempft); }
+
+/* Beilagen und Bewerbung als eine PDF, in der Dossier-Karte */
+.stellen-beilagen { display: grid; gap: var(--abstand-3); padding-top: var(--abstand-3); border-top: 1px solid var(--leiste-rand); }
+.stellen-beilagen h3 { font-size: var(--schrift-s); font-weight: 650; }
+.stellen-beilagen p { margin: 0; }
+.beilagen-liste { list-style: none; margin: 0; padding: 0; }
+.beilagen-liste .haken { overflow-wrap: anywhere; }
+.beilagen-liste small { color: var(--gedaempft); font-weight: 400; white-space: nowrap; }

@@ -43,3 +43,6 @@
 .einst-claude p { margin: 0; }
 .einst-claude-ok { color: var(--gruen); font-weight: 650; }
 .einst-claude-aus { color: var(--akzent-text); font-weight: 650; }
+
+.einst-beilagen { display: grid; gap: var(--abstand-2); justify-items: start; }
+.einst-beilagen p { margin: 0; }

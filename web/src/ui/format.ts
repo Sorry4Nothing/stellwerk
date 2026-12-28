@@ -39,5 +39,9 @@ export function parseDatumCH(text: string): Date | null {
 /** Prozent mit geschütztem Leerschlag: «91 %». */
 export const prozent = (n: number) => `${n}\u00a0%`;
 
+/** Dateigrösse: «340 KB», «2.4 MB». */
+export const dateigroesse = (bytes: number) =>
+  bytes < 1_000_000 ? `${Math.max(1, Math.round(bytes / 1000))}\u00a0KB` : `${(bytes / 1_000_000).toFixed(1)}\u00a0MB`;
+
 /** Ganze Zahl mit Tausendertrennung: «2’109». Fehlt sie, steht 0. */
 export const zahl = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) ? n : 0).toLocaleString('de-CH');

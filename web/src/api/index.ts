@@ -1,7 +1,10 @@
 // Eine Funktion je operationId aus openapi.yaml.
 import { anfrage, anfrageDatei, anfrageSeite, liste } from './client';
 import type {
+  Ablage,
+  BeilagenWahl,
   Bewerbung,
+  BewerbungPdf,
   BewertungStand,
   VorfilterStand,
   Dossier,
@@ -58,6 +61,18 @@ export const dossierErzeugen = (id: number, version?: number) =>
   anfrage<Dossier>(`/jobs/${id}/dossier`, { methode: 'POST', body: version ? { version } : {} });
 export const dossierDatei = (id: number, version: number, format: 'docx' | 'pdf', o: Signal = {}) =>
   anfrageDatei(`/jobs/${id}/dossier/${version}/${format}`, o.signal);
+export const ablageLesen = async (o: Signal = {}) => {
+  const a = await anfrage<Ablage>('/ablage', o);
+  return { ...a, beilagen: liste(a.beilagen) };
+};
+export const beilagenLesen = (id: number, o: Signal = {}) => anfrage<BeilagenWahl>(`/jobs/${id}/beilagen`, o);
+/** `null` = zurück zum Standard aus den Einstellungen. */
+export const beilagenSetzen = (id: number, namen: string[] | null) =>
+  anfrage<BeilagenWahl>(`/jobs/${id}/beilagen`, { methode: 'PUT', body: { namen } });
+export const bewerbungBauen = (id: number, version: number) =>
+  anfrage<BewerbungPdf>(`/jobs/${id}/bewerbung`, { methode: 'POST', body: { version } });
+/** Link zum Herunterladen der zusammengefügten Bewerbung (GET, gleiche Herkunft). */
+export const bewerbungUrl = (id: number, version: number) => `/api/v1/jobs/${id}/dossier/${version}/bewerbung-pdf`;
 export const bewerbungen = async (o: Signal = {}) =>
   liste(await anfrage<Bewerbung[] | null>('/applications', o));
 export const quellenListe = async (o: Signal = {}) => liste(await anfrage<Quelle[] | null>('/sources', o));

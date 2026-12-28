@@ -60,6 +60,18 @@ describe('Einstellungen', () => {
     expect(screen.getByText('Ausgeschaltet')).toBeInTheDocument();
   });
 
+  it('legt die Standard-Beilagen fest', async () => {
+    const user = userEvent.setup();
+    start({ ablage: { eingerichtet: true, erreichbar: true, geprueft: null, offen: 0, fehler: '', beilagen: [{ name: 'Diplom.pdf', typ: 'pdf', groesse: 5000 }] } });
+    await user.click(await screen.findByRole('checkbox', { name: /Diplom\.pdf/ }));
+    await waitFor(() => expect(patches(server)).toEqual([{ beilagen_standard: ['Diplom.pdf'] }]));
+  });
+
+  it('meldet eine Ablage, die nicht erreichbar ist', async () => {
+    start({ ablage: { eingerichtet: true, erreichbar: false, geprueft: null, offen: 0, fehler: '', beilagen: [] } });
+    expect(await screen.findByText('Ablage nicht erreichbar')).toBeInTheDocument();
+  });
+
   it('fügt ein Stichwort hinzu und entfernt eines', async () => {
     const user = userEvent.setup();
     start();

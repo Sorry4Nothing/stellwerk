@@ -85,7 +85,7 @@ Das Programm sichert die Datenbank selbst: täglich um 03:30 (Zeitzone `STELLWER
 ls -l data/backup
 ```
 
-Diese Sicherungen liegen auf demselben Server. Kopiere `data/backup/` regelmässig auf ein anderes Gerät, mit deinem üblichen Werkzeug.
+Diese Sicherungen liegen auf demselben Server. Mit der [Ablage](#ablage-und-beilagen-optional) kopiert Stellwerk sie zusätzlich auf ein NAS. Ohne Ablage kopierst du `data/backup/` regelmässig selbst auf ein anderes Gerät.
 
 Zurückspielen (Beispiel, die Datei des gewünschten Tages einsetzen):
 
@@ -123,6 +123,35 @@ Adzuna braucht einen Schlüssel aus der Umgebung. Trage ihn nur in `.env` ein, n
 **Adzuna:** Den Schlüssel gibt es kostenlos bei `developer.adzuna.com`. Stellwerk nutzt die API nur für die eigene Stellensuche (laut Bedingungen «Personal job search» erlaubt) und zeigt die Treffer nicht öffentlich. Wer die Treffer öffentlich oder hinter einer Anmeldung zeigt, braucht eine kommerzielle Lizenz und muss jede Anzeige mit «Adzuna» beschriften, verlinkt auf die Adzuna-Seite. Gespeichert wird nur, was die API liefert (ein Ausschnitt der Beschreibung), als Link dient die Adresse von Adzuna. Die Grenzen deines Kontos stehen bei Adzuna und können sich ändern. Stellwerk bleibt darunter: 3 Sekunden Abstand, höchstens 15 Anfragen pro Lauf (je Suchbegriff und Ort bis zu 3 Seiten). Bei 401, 403 und 429 hält die Quelle an und wird nicht erneut versucht.
 
 Nach dem Eintragen: `docker compose up -d`. Die Quelle erscheint unter «Quellen». Entfernst du den Schlüssel wieder, bleibt die Quelle stehen und zeigt «Kein Schlüssel eingerichtet».
+
+## Ablage und Beilagen (optional)
+
+Mit einem eingebundenen Ordner, zum Beispiel auf einem NAS, macht Stellwerk drei Dinge:
+
+- Jedes erzeugte Dossier wird nach `Dossiers/<JJJJ-MM> <Firma> <Titel>/v<Version>/` kopiert. Eine vorhandene Fassung überschreibt es nie; erzeugst du dieselbe Version neu, kommt die neue als `v1-2` daneben.
+- Die tägliche Sicherung der Datenbank kommt zusätzlich nach `Sicherung/`, die letzten 14 bleiben. Die Datenbank selbst bleibt auf dem Server.
+- Aus `Beilagen/` (PDF, JPG, PNG, je höchstens 25 MB, keine Unterordner) wählst du im Dashboard die Beilagen je Bewerbung. Den Standard für IT-Stellen legst du in den Einstellungen fest.
+
+Einrichten, `<ordner>` ist der eingebundene Ordner auf dem Server:
+
+```bash
+mkdir -p <ordner>/Beilagen <ordner>/Dossiers <ordner>/Sicherung
+sudo chown 10001 <ordner>/Dossiers <ordner>/Sicherung
+cat > compose.override.yaml <<'EOF'
+services:
+  stellwerk:
+    volumes:
+      - <ordner>:/ablage
+EOF
+grep -q '^STELLWERK_ABLAGE=' .env && sed -i "s|^STELLWERK_ABLAGE=.*|STELLWERK_ABLAGE=/ablage|" .env || echo "STELLWERK_ABLAGE=/ablage" >> .env
+docker compose up -d
+```
+
+- Der Ordner `Beilagen` muss da sein. Fehlt er, gilt die Ablage als nicht erreichbar: so landen keine Kopien unbemerkt auf der Platte des Servers, wenn das NAS nicht eingebunden ist.
+- Der Benutzer 10001 braucht Schreibrecht auf `Dossiers` und `Sicherung` und Leserecht auf `Beilagen`. Lässt das NAS kein `chown` zu, setz die Rechte dort.
+- Bind das NAS vor dem Start von Docker ein. Kommt es erst später dazu, hilft `docker compose restart stellwerk`.
+- Ist die Ablage nicht erreichbar, läuft Stellwerk weiter, meldet es im Dashboard und holt die Kopien nach (Prüfung alle 5 Minuten).
+- In der Ablage liegen persönliche Daten, auch in den Sicherungen. Gib den Ordner nur dir frei.
 
 ## Lokales Modell (optional)
 

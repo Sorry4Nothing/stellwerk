@@ -23,4 +23,6 @@ type Einstellungen struct {
 	PensumMin    int         `json:"pensum_min"`   // 0 (egal), 60, 80 oder 100
 	StartDatum   string      `json:"start_datum"`  // JJJJ-MM-TT oder leer
 	Suche        SucheZeiten `json:"suche"`
+	// BeilagenStandard sind die Beilagen für IT-Stellen, solange bei der Bewerbung nichts gewählt ist.
+	BeilagenStandard []string `json:"beilagen_standard"`
 }

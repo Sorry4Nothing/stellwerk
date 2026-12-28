@@ -30,6 +30,7 @@ const (
 	KeyStartDatum   = "start_datum"
 	KeySucheAktiv   = "suche_aktiv"
 	KeySucheZeiten  = "suche_zeiten"
+	KeyBeilagen     = "beilagen_standard"
 	KeyClaude       = "claude_zuletzt" // letzter Zugriff über den API-Port, nur zur Anzeige
 )
 
@@ -92,6 +93,7 @@ func (d *Dienst) lesen(ctx context.Context) (model.Einstellungen, Gespeichert, e
 	lies(roh, KeyStartDatum, &e.StartDatum)
 	lies(roh, KeySucheAktiv, &e.Suche.Aktiv)
 	lies(roh, KeySucheZeiten, &e.Suche.Zeiten)
+	lies(roh, KeyBeilagen, &e.BeilagenStandard)
 	return e, roh, nil
 }
 

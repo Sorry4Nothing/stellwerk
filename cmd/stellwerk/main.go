@@ -14,6 +14,7 @@ import (
 	"time"
 	_ "time/tzdata" // Zeitzonen-Daten einbetten, damit Europe/Zurich auch im schlanken Container gefunden wird
 
+	"github.com/Sorry4Nothing/stellwerk/internal/ablage"
 	"github.com/Sorry4Nothing/stellwerk/internal/api"
 	"github.com/Sorry4Nothing/stellwerk/internal/backup"
 	"github.com/Sorry4Nothing/stellwerk/internal/bewertung"
@@ -34,6 +35,9 @@ import (
 	"github.com/Sorry4Nothing/stellwerk/internal/vorfilter"
 	"github.com/Sorry4Nothing/stellwerk/internal/web"
 )
+
+// sicherungenBehalten: so viele tägliche Sicherungen bleiben, lokal und in der Ablage.
+const sicherungenBehalten = 14
 
 func main() {
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
@@ -187,7 +191,12 @@ func run(log *slog.Logger) error {
 		}
 		return z, aktiv
 	}, zone)
-	go backup.Taeglich(ctx, d, cfg.BackupOrdner, 14, zone, log)
+	go backup.Taeglich(ctx, d, cfg.BackupOrdner, sicherungenBehalten, zone, log)
+
+	// Ablage (STELLWERK_ABLAGE): Kopien von Dossiers und Sicherungen, dazu die Beilagen. Ohne Ordner tut sie nichts.
+	ablageDienst := ablage.Neu(ablage.Angaben{Store: st, Ordner: cfg.Ablage, DatenOrdner: cfg.DatenOrdner,
+		BackupOrdner: cfg.BackupOrdner, Behalten: sicherungenBehalten, Zone: zone, Einstellungen: einst, Log: log})
+	go ablageDienst.Laufend(ctx)
 
 	deps := api.Deps{
 		Store:          st,
@@ -196,7 +205,8 @@ func run(log *slog.Logger) error {
 		Vorfilter:      pruefen,
 		NeuPruefen:     neuPruefen,
 		Laeufe:         lauf,
-		Dossier:        dossier.Neu(st, cfg.DatenOrdner),
+		Dossier:        dossier.Neu(st, cfg.DatenOrdner).WithBeilagen(ablageDienst.Holen).WithNachErzeugen(ablageDienst.Vormerken),
+		Ablage:         ablageDienst,
 		Einstellungen:  einst,
 		Geo:            &geo.Geocoder{Cache: st, Basis: cfg.GeoURL, Log: log, Kontext: ctx},
 		APIPortAktiv:   cfg.APIAdresse != "",

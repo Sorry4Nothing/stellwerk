@@ -1,14 +1,17 @@
 // Einstellungen: alles auf einer Seite, jederzeit offen, speichert automatisch. Rechts die Karte, die sofort reagiert.
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
+import { ablageLesen, useApi } from '../../api';
 import { Button, FehlerZustand, Segment, Skeleton, TextFeld, Toggle, UhrzeitFeld, datumZeitCH, istUhrzeit, parseDatumCH, useSeitentitel } from '../../ui';
 import { KartenFlaeche } from '../karte/KartenFlaeche';
 import { SpeicherAnzeige, SpeicherFehler } from '../karte/SpeicherAnzeige';
 import { Stichwoerter } from '../karte/Stichwoerter';
 import { UmkreisRegler } from '../karte/UmkreisRegler';
+import { BeilagenHaken } from '../stellen/BeilagenHaken';
 import { imUmkreis } from '../karte/logik';
 import { useEinstellungen } from '../karte/useEinstellungen';
 import { useKarte } from '../karte/useKarte';
 import '../karte/karte.css';
+import '../stellen/stellen.css';
 import './einstellungen.css';
 
 const PENSUM = [
@@ -97,6 +100,10 @@ export default function EinstellungenSeite() {
 
         <Zeile titel="Tägliche Suche" gruppe>
           <TaeglicheSuche suche={e.suche} onChange={(s) => einst.aendern({ suche: s }, 250)} />
+        </Zeile>
+
+        <Zeile titel="Beilagen" gruppe hinweis="Standard für IT-Stellen">
+          <Beilagen gewaehlt={e.beilagen_standard ?? []} onChange={(b) => einst.aendern({ beilagen_standard: b }, 250)} />
         </Zeile>
 
         <Zeile titel="Claude" gruppe>
@@ -271,6 +278,31 @@ function TaeglicheSuche({ suche, onChange }: { suche: { aktiv: boolean; zeiten: 
 
 /** «06:00», «06:00 und 10:00», «06:00, 10:00 und 14:00» */
 const aufzaehlen = (l: string[]) => (l.length < 2 ? l.join('') : `${l.slice(0, -1).join(', ')} und ${l[l.length - 1]}`);
+
+/** Die Ablage steht nicht in den Einstellungen, sondern in STELLWERK_ABLAGE: hier nur ihr Zustand und die Standard-Beilagen. */
+function Beilagen({ gewaehlt, onChange }: { gewaehlt: string[]; onChange: (namen: string[]) => void }) {
+  const ablage = useApi((signal) => ablageLesen({ signal }), [], { intervallMs: 60_000 });
+  if (ablage.zustand === 'laden') return <Skeleton anzahl={1} />;
+  if (ablage.zustand === 'fehler') return <FehlerZustand titel="Ablage nicht geladen" fehler={ablage.fehler} onNochmals={ablage.neuLaden} />;
+  const a = ablage.daten;
+  if (!a.eingerichtet) return <p className="feld-hinweis">Es ist keine Ablage eingerichtet. Mit STELLWERK_ABLAGE bindest du einen Ordner ein, zum Beispiel auf dem NAS.</p>;
+  return (
+    <div className="einst-beilagen">
+      {a.erreichbar ? (
+        <BeilagenHaken beilagen={a.beilagen} gewaehlt={gewaehlt} onChange={onChange} />
+      ) : (
+        <>
+          <p className="einst-claude-aus" role="status">
+            Ablage nicht erreichbar
+          </p>
+          <p className="feld-hinweis">Stellwerk läuft weiter und holt die Kopien nach. Prüf, ob der Ordner eingebunden ist und den Ordner «Beilagen» enthält.</p>
+          <Button onClick={ablage.neuLaden}>Ablage nochmals prüfen</Button>
+        </>
+      )}
+      {a.erreichbar && a.fehler && <p className="feld-fehler">{a.fehler}</p>}
+    </div>
+  );
+}
 
 function ClaudeStatus({ claude, onPruefen }: { claude: { port_aktiv: boolean; zuletzt: string | null }; onPruefen: () => Promise<void> }) {
   const [prueft, setPrueft] = useState(false);
