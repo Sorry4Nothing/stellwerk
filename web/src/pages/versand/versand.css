@@ -30,3 +30,30 @@
 .vs-auswahl li { display: grid; padding: var(--abstand-2) 0; border-top: 1px solid var(--leiste-rand); }
 .vs-auswahl-text { display: grid; min-width: 0; }
 .vs-auswahl small { color: var(--gedaempft); font-weight: 400; }
+
+/* Online-Formular */
+.vs-stapel-eng { display: grid; gap: var(--abstand-1); }
+.vs-fragen { gap: var(--abstand-5); }
+.vs-fragen > .vs-stapel { gap: var(--abstand-2); }
+.vs-schritt { gap: var(--abstand-5); }
+.vs-schritt > legend { padding: 0; margin-bottom: var(--abstand-3); font-weight: 650; }
+.vs-frage { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--abstand-1); overflow-wrap: anywhere; }
+.vs-frage .haken { justify-self: start; }
+.vs-frage .segment label { overflow-wrap: anywhere; }
+/* Fremde Optionen können lang sein: umbrechen statt über den Rand laufen */
+.vs-frage .auswahl-liste { min-width: 0; }
+.vs-frage .auswahl-option { padding-block: var(--abstand-2); }
+.vs-vorgabe { display: flex; flex-wrap: wrap; align-items: center; gap: var(--abstand-3); }
+
+.vs-angaben { display: grid; margin: 0; }
+.vs-angaben > div { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--abstand-4); padding: var(--abstand-2) 0; border-top: 1px solid var(--leiste-rand); }
+.vs-angaben dt { color: var(--gedaempft); font-size: var(--schrift-s); overflow-wrap: anywhere; }
+.vs-angaben dd { display: grid; align-content: start; margin: 0; overflow-wrap: anywhere; }
+.vs-angaben small { color: var(--gedaempft); }
+
+.vs-bilder { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: var(--abstand-4); margin: 0; padding: 0; }
+.vs-bilder a { display: grid; gap: var(--abstand-1); font-size: var(--schrift-s); }
+.vs-bilder img { width: 100%; height: 14rem; object-fit: cover; object-position: top; border: 1px solid var(--rahmen); border-radius: var(--radius-s); }
+
+.vs-ausweg > summary { min-height: var(--ziel); display: list-item; align-content: center; font-weight: 650; cursor: pointer; }
+.vs-ausweg[open] > summary { margin-bottom: var(--abstand-2); }

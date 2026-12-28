@@ -115,16 +115,18 @@ interface SegmentProps<T extends string> {
   legende: string;
   /** Legende nur für Bildschirmleser. */
   legendeVersteckt?: boolean;
+  hinweis?: string;
+  fehler?: string;
   wert: T;
   optionen: readonly { wert: T; label: string }[];
   onChange: (wert: T) => void;
 }
 
 /** Wenige Werte zur Auswahl (z. B. Portal, E-Mail, Post). Echte Radiobuttons: Pfeiltasten gehen. */
-export function Segment<T extends string>({ legende, legendeVersteckt, wert, optionen, onChange }: SegmentProps<T>) {
+export function Segment<T extends string>({ legende, legendeVersteckt, hinweis, fehler, wert, optionen, onChange }: SegmentProps<T>) {
   const name = useId();
   return (
-    <fieldset className="segment">
+    <fieldset className="segment" aria-describedby={[hinweis && `${name}-hinweis`, fehler && `${name}-fehler`].filter(Boolean).join(' ') || undefined}>
       <legend className={legendeVersteckt ? 'nur-screenreader' : undefined}>{legende}</legend>
       <div className="segment-optionen">
         {optionen.map((o) => (
@@ -134,6 +136,16 @@ export function Segment<T extends string>({ legende, legendeVersteckt, wert, opt
           </label>
         ))}
       </div>
+      {hinweis && (
+        <p className="feld-hinweis" id={`${name}-hinweis`}>
+          {hinweis}
+        </p>
+      )}
+      {fehler && (
+        <p className="feld-fehler" id={`${name}-fehler`}>
+          {fehler}
+        </p>
+      )}
     </fieldset>
   );
 }

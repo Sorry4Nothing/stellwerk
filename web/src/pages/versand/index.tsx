@@ -6,6 +6,8 @@ import { Link, useParams } from 'react-router';
 import {
   beilagenLesen,
   dossierErzeugen,
+  formularGeprueft,
+  formularPruefen,
   jobLesen,
   useApi,
   useTakt,
@@ -15,6 +17,7 @@ import {
   versandKlaeren,
   versandLesen,
   versandPruefen,
+  type FormularEingabe,
   type JobDetail,
   type VersandDetail,
   type VersandInhalt,
@@ -42,6 +45,8 @@ import {
 } from '../../ui';
 import { AussenLink } from '../stellen/Bausteine';
 import { sichereAdresse } from '../stellen/filter';
+import { FormularKarte } from './Formular';
+import { LEERER_ENTWURF, formularHost, formularPhase, istOffen, type Entwurf } from './formularLogik';
 import { gleicheAdresse, istAenderbar, istGeprueft, istGleich, istMail, istUngewiss, zeitLesen, type ZeitErgebnis, type Zeitwahl } from './logik';
 import { ModusHinweis } from './Modus';
 import { ZeitFelder } from './ZeitFelder';
@@ -49,6 +54,36 @@ import './versand.css';
 
 /** Unterwegs oder geplant ändert sich der Stand ohne Zutun. */
 const NACHLADEN_MS: Partial<Record<VersandDetail['stand'], number>> = { laeuft: 3000, geplant: 15_000 };
+const nachladenMs = (v: VersandDetail) => (v.formular?.zustand === 'laeuft' ? 3000 : NACHLADEN_MS[v.stand]);
+
+/** Wörter der Freigabe. Im Testbetrieb geht die Mail an die eigene Adresse, ein Formular wird nur ausgefüllt. */
+const TEXTE = {
+  echt: { jetzt: 'Jetzt verschicken', planen: 'Versand planen', geplant: 'Versand geplant', frage: 'Bewerbung jetzt verschicken?', ja: 'Bewerbung verschicken', frei: 'Freigegeben.' },
+  testmail: {
+    jetzt: 'Testmail jetzt verschicken',
+    planen: 'Testmail planen',
+    geplant: 'Testmail geplant',
+    frage: 'Testmail jetzt verschicken?',
+    ja: 'Testmail verschicken',
+    frei: 'Testmail freigegeben. Sie geht nur an deine eigene Adresse.',
+  },
+  testlauf: {
+    jetzt: 'Testlauf jetzt starten',
+    planen: 'Testlauf planen',
+    geplant: 'Testlauf geplant',
+    frage: 'Testlauf jetzt starten?',
+    ja: 'Testlauf starten',
+    frei: 'Testlauf freigegeben. Das Formular wird nicht abgesendet.',
+  },
+};
+
+/** Meldung, sobald das Ausfüllen im Hintergrund fertig ist. */
+const AUSGEFUELLT: Partial<Record<string, string>> = {
+  fragen: 'Das Formular ist ausgefüllt, soweit es geht. Es fehlen Antworten von dir.',
+  bereit: 'Das Formular ist ausgefüllt und nicht abgesendet.',
+  von_hand: 'Stellwerk kann dieses Formular nicht ausfüllen.',
+  fehler: 'Das Ausfüllen ist gescheitert.',
+};
 
 const echteUhr = () => new Date();
 
@@ -94,9 +129,10 @@ export default function VersandSeite({ uhr = echteUhr }: { uhr?: () => Date }) {
   );
 }
 
-type Arbeit = 'pruefen' | 'freigeben' | 'abbrechen' | 'klaeren' | 'dossier' | 'laden';
+type Arbeit = 'pruefen' | 'formular' | 'geprueft' | 'freigeben' | 'abbrechen' | 'klaeren' | 'dossier' | 'laden';
 const SOFORT: Zeitwahl = { art: 'sofort', datum: '', zeit: '' };
-const inhaltVon = (v: VersandDetail): VersandInhalt => ({ empfaenger: v.empfaenger, betreff: v.betreff, text: v.text });
+/** Bei einem Formular ist der Empfänger dessen Adresse, die gehört nicht ins Mail-Feld. */
+const inhaltVon = (v: VersandDetail): VersandInhalt => ({ empfaenger: v.formular && !istMail(v.empfaenger) ? '' : v.empfaenger, betreff: v.betreff, text: v.text });
 
 function Inhalt({ job, start, uhr }: { job: JobDetail; start: VersandDetail; uhr: () => Date }) {
   const firma = job.firma || job.titel;
@@ -115,6 +151,8 @@ function Inhalt({ job, start, uhr }: { job: JobDetail; start: VersandDetail; uhr
   const [aendertZeit, setAendertZeit] = useState(false);
   const [fragt, setFragt] = useState(false);
   const [fokus, setFokus] = useState(0);
+  const [entwurf, setEntwurf] = useState<Entwurf>(LEERER_ENTWURF);
+  const [aendertAntworten, setAendertAntworten] = useState(false);
 
   const formId = useId();
   const formular = useRef<HTMLFormElement>(null);
@@ -122,10 +160,16 @@ function Inhalt({ job, start, uhr }: { job: JobDetail; start: VersandDetail; uhr
   const sperre = useRef(false); // sofort wirksam, nicht erst beim nächsten Zeichnen: ein Doppelklick löst nichts doppelt aus
   const fassung = useRef(0);
 
-  const geaendert = !istGleich(mail, v);
-  const geprueft = istGeprueft(v) && !geaendert;
-  const kannVerschicken = v.modus !== 'aus' && v.eingerichtet;
+  const f = v.formular;
+  const phase = f && formularPhase(v, f);
+  const antwortet = phase === 'fragen' || (phase === 'bereit' && aendertAntworten);
+  const geaendert = !istGleich(mail, inhaltVon(v));
+  const geprueft = istGeprueft(v) && (f ? phase === 'bereit' && !aendertAntworten : !geaendert);
+  // Ein Formular braucht den Browser-Dienst, keine Zugangsdaten für den Mail-Server.
+  const kannVerschicken = f ? f.pruefbar : v.modus !== 'aus' && v.eingerichtet;
   const test = v.modus === 'test';
+  const texte = !test ? TEXTE.echt : f ? TEXTE.testlauf : TEXTE.testmail;
+  const ziel = formularHost(v.empfaenger) ?? (f ? formularHost(v.weg.adresse) : null) ?? v.empfaenger;
   const schonBeworben = job.status !== 'gefunden' && job.status !== 'dossier_bereit';
   const aenderbar = istAenderbar(v.stand) && !schonBeworben;
 
@@ -138,16 +182,18 @@ function Inhalt({ job, start, uhr }: { job: JobDetail; start: VersandDetail; uhr
   function uebernehmen(neu: VersandDetail, verwerfen = !geaendert) {
     fassung.current++;
     setV(neu);
+    if (v.formular?.zustand === 'laeuft' && neu.formular) setMeldung(AUSGEFUELLT[neu.formular.zustand] ?? '');
+    if (neu.weg.adresse !== v.weg.adresse) setAdresseOk(false); // der Haken galt der alten Adresse
     if (verwerfen) setMail(inhaltVon(neu));
     setUngewiss(false);
     setVeraltet(false);
   }
 
-  useTakt(NACHLADEN_MS[v.stand], () => {
+  useTakt(nachladenMs(v), () => {
     if (sperre.current) return;
-    const f = fassung.current;
+    const vorher = fassung.current;
     versandLesen(job.id).then(
-      (neu) => f === fassung.current && uebernehmen(neu),
+      (neu) => vorher === fassung.current && uebernehmen(neu),
       () => setVeraltet(true),
     );
   });
@@ -207,6 +253,32 @@ function Inhalt({ job, start, uhr }: { job: JobDetail; start: VersandDetail; uhr
     });
   }
 
+  function formularAusfuellen(eingabe: FormularEingabe) {
+    void ausfuehren('formular', async () => {
+      uebernehmen(await formularPruefen(job.id, eingabe));
+      setEntwurf(LEERER_ENTWURF);
+      setAendertAntworten(false);
+    });
+  }
+
+  const formularBestaetigen = (pruefsumme: string) =>
+    void ausfuehren('geprueft', async () => {
+      uebernehmen(await formularGeprueft(job.id, pruefsumme));
+      setMeldung('Als geprüft gespeichert.');
+    });
+
+  function antwortenVerwerfen() {
+    setEntwurf(LEERER_ENTWURF);
+    setAendertAntworten(false);
+    setFokus((n) => n + 1);
+  }
+
+  function antwortenAendern() {
+    setAendertAntworten(true);
+    setMeldung('');
+    setFokus((n) => n + 1);
+  }
+
   // --- Schritt 2: freigeben ---
 
   async function freigeben(pruefsumme: string, zeit: VersandZeit) {
@@ -218,7 +290,7 @@ function Inhalt({ job, start, uhr }: { job: JobDetail; start: VersandDetail; uhr
     }
     setAendertZeit(false);
     setWahl(SOFORT);
-    setMeldung(zeit.datum ? (test ? 'Testmail geplant.' : 'Versand geplant.') : test ? 'Testmail freigegeben. Sie geht nur an deine eigene Adresse.' : 'Freigegeben.');
+    setMeldung(zeit.datum ? `${texte.geplant}.` : texte.frei);
   }
 
   function freigabeStarten(e: FormEvent) {
@@ -277,14 +349,24 @@ function Inhalt({ job, start, uhr }: { job: JobDetail; start: VersandDetail; uhr
     }
     switch (v.stand) {
       case 'laeuft':
-        return { titel: 'Wird verschickt', inhalt: <p className="vs-leise">Das dauert meist nur ein paar Sekunden. Du kannst die Seite verlassen.</p> };
+        return {
+          titel: f && test ? 'Testlauf läuft' : 'Wird verschickt',
+          inhalt: (
+            <p className="vs-leise">
+              {f
+                ? `Stellwerk füllt das Formular neu aus, vergleicht es mit deiner Freigabe und sendet ${test ? 'nichts' : 'es'} ab. Das dauert bis etwa 2 Minuten.`
+                : 'Das dauert meist nur ein paar Sekunden.'}{' '}
+              Du kannst die Seite verlassen.
+            </p>
+          ),
+        };
       case 'verschickt':
         return {
           titel: 'Verschickt',
           inhalt: (
             <>
               <p>
-                Am {schweizerZeitText(v.verschickt_am)} an <span className="vs-adresse">{v.empfaenger}</span>.
+                Am {schweizerZeitText(v.verschickt_am)} {f ? 'über das Formular auf' : 'an'} <span className="vs-adresse">{ziel}</span>.
               </p>
               <ButtonLink to="/bewerbungen">Zu den Bewerbungen</ButtonLink>
             </>
@@ -292,10 +374,16 @@ function Inhalt({ job, start, uhr }: { job: JobDetail; start: VersandDetail; uhr
         };
       case 'unklar':
         return {
-          titel: 'Ist die Mail rausgegangen?',
+          titel: f ? 'Ist die Bewerbung angekommen?' : 'Ist die Mail rausgegangen?',
           inhalt: (
             <>
-              <p>Schau zuerst in deinem Mail-Konto im Ordner «Gesendet» nach. Stellwerk verschickt sie nicht von selbst nochmals.</p>
+              {f ? (
+                <p>
+                  {f.belege.length > 0 ? 'Sieh dir die Belege an und frag im Zweifel bei der Firma nach.' : 'Einen Beleg gibt es nicht. Frag bei der Firma nach.'} Stellwerk sendet das Formular nicht von selbst nochmals ab.
+                </p>
+              ) : (
+                <p>Schau zuerst in deinem Mail-Konto im Ordner «Gesendet» nach. Stellwerk verschickt sie nicht von selbst nochmals.</p>
+              )}
               <div className="vs-knoepfe">
                 <Button onClick={() => klaeren(true)} disabled={beschaeftigt}>
                   Ist verschickt
@@ -309,7 +397,7 @@ function Inhalt({ job, start, uhr }: { job: JobDetail; start: VersandDetail; uhr
         };
       case 'geplant':
         return {
-          titel: test ? 'Testmail geplant' : 'Versand geplant',
+          titel: texte.geplant,
           inhalt: aendertZeit ? (
             <form className="vs-stapel" onSubmit={umplanen} noValidate>
               <ZeitFelder wahl={wahl} onChange={setWahl} fehler={zeitFehler} nurSpaeter gesperrt={beschaeftigt} />
@@ -325,7 +413,7 @@ function Inhalt({ job, start, uhr }: { job: JobDetail; start: VersandDetail; uhr
           ) : (
             <>
               <p>
-                {schweizerZeitText(v.zeitpunkt)}, Schweizer Zeit{test ? '' : <>, an <span className="vs-adresse">{v.empfaenger}</span></>}.
+                {schweizerZeitText(v.zeitpunkt)}, Schweizer Zeit{test ? '' : <>, {f ? 'über das Formular auf' : 'an'} <span className="vs-adresse">{ziel}</span></>}.
               </p>
               <div className="vs-knoepfe">
                 <Button onClick={zeitAendern} disabled={beschaeftigt}>
@@ -347,6 +435,15 @@ function Inhalt({ job, start, uhr }: { job: JobDetail; start: VersandDetail; uhr
         inhalt: <p>Diese Stelle steht auf «{STATUS_NAMEN[job.status]}». Willst du die Bewerbung doch verschicken, setz sie zuerst auf «{STATUS_NAMEN.dossier_bereit}» zurück.</p>,
       };
     }
+    if (phase === 'laeuft') {
+      return { titel: 'Formular wird ausgefüllt', inhalt: <p className="vs-leise">Das dauert bis etwa 2 Minuten. Abgesendet wird nichts. Du kannst die Seite verlassen.</p> };
+    }
+    if (f && phase === 'von_hand' && !f.pruefbar) {
+      return {
+        titel: 'Von Hand nötig',
+        inhalt: <p className="vs-leise">{v.modus === 'aus' ? 'Der Versand ist ausgeschaltet. Darum füllt Stellwerk das Formular nicht aus.' : 'Der Browser-Dienst, der Formulare ausfüllt, ist auf dem Server nicht eingerichtet.'}</p>,
+      };
+    }
     if (v.dossier_version === 0) {
       return {
         titel: 'Zuerst das Dossier erzeugen',
@@ -360,6 +457,7 @@ function Inhalt({ job, start, uhr }: { job: JobDetail; start: VersandDetail; uhr
         ),
       };
     }
+    if (f && !geprueft) return formularSchritt(f);
     if (!geprueft) {
       return {
         titel: geaendert && v.pruefsumme ? 'Geändert, nochmals prüfen' : 'Prüfen',
@@ -398,8 +496,13 @@ function Inhalt({ job, start, uhr }: { job: JobDetail; start: VersandDetail; uhr
             gesperrt={beschaeftigt}
           />
           <Button type="submit" variante="primaer" disabled={beschaeftigt}>
-            {arbeit === 'freigeben' ? 'Wird freigegeben' : wahl.art === 'sofort' ? (test ? 'Testmail jetzt verschicken' : 'Jetzt verschicken') : test ? 'Testmail planen' : 'Versand planen'}
+            {arbeit === 'freigeben' ? 'Wird freigegeben' : wahl.art === 'sofort' ? texte.jetzt : texte.planen}
           </Button>
+          {f && (
+            <Button onClick={antwortenAendern} disabled={beschaeftigt}>
+              Antworten ändern
+            </Button>
+          )}
         </form>
       ) : (
         <p className="vs-leise">Die Bewerbung ist geprüft. Freigeben kannst du sie, sobald der Versand auf dem Server eingeschaltet und eingerichtet ist.</p>
@@ -407,7 +510,141 @@ function Inhalt({ job, start, uhr }: { job: JobDetail; start: VersandDetail; uhr
     };
   }
 
+  function formularSchritt(formular: NonNullable<VersandDetail['formular']>): { titel: string; inhalt: ReactNode } {
+    const absenden = (text: string) => (
+      <Button type="submit" form={`${formId}-formular`} variante="primaer" disabled={beschaeftigt}>
+        {arbeit === 'formular' ? 'Wird gestartet' : text}
+      </Button>
+    );
+    if (antwortet) {
+      const offen = formular.felder.filter(istOffen).length;
+      return {
+        titel: aendertAntworten ? 'Antworten ändern' : 'Deine Antworten fehlen',
+        inhalt: (
+          <>
+            <p className="vs-leise">
+              {offen > 0 && `${offen === 1 ? 'Eine Angabe ist' : `${offen} Angaben sind`} offen. `}Danach füllt Stellwerk das Formular nochmals aus und hält vor dem Absenden an.
+            </p>
+            <div className="vs-knoepfe">
+              {absenden('Antworten übernehmen')}
+              {aendertAntworten && (
+                <Button onClick={antwortenVerwerfen} disabled={beschaeftigt}>
+                  Nicht ändern
+                </Button>
+              )}
+            </div>
+          </>
+        ),
+      };
+    }
+    if (phase === 'bereit') {
+      return {
+        titel: 'Prüfen',
+        inhalt: (
+          <>
+            <p className="vs-leise">Lies die Angaben und sieh dir die Bilder an. Freigeben kannst du danach genau diesen Stand.</p>
+            <div className="vs-knoepfe">
+              <Button variante="primaer" onClick={() => formularBestaetigen(formular.pruefsumme)} disabled={beschaeftigt}>
+                {arbeit === 'geprueft' ? 'Wird gespeichert' : 'Als geprüft speichern'}
+              </Button>
+              <Button onClick={antwortenAendern} disabled={beschaeftigt}>
+                Antworten ändern
+              </Button>
+            </div>
+          </>
+        ),
+      };
+    }
+    if (phase === 'von_hand') {
+      return {
+        titel: 'Von Hand nötig',
+        inhalt: (
+          <>
+            <p className="vs-leise">Hat sich auf der Seite der Firma etwas geändert, kannst du es nochmals versuchen.</p>
+            {absenden('Nochmals versuchen')}
+          </>
+        ),
+      };
+    }
+    return {
+      titel: formular.zustand === 'fehler' ? 'Ausfüllen gescheitert' : 'Formular ausfüllen',
+      inhalt: absenden('Formular ausfüllen'),
+    };
+  }
+
   const s = schritt();
+  const vonHand = v.stand === 'von_hand' ? !f || phase === 'von_hand' : aenderbar && phase === 'von_hand';
+  const formularAdresse = f && sichereAdresse(v.weg.adresse);
+
+  const mailInhalt = aenderbar && !ungewiss ? (
+    <form id={formId} ref={formular} className="vs-stapel" onSubmit={pruefen} noValidate>
+      <TextFeld
+        label="Empfänger"
+        name="empfaenger"
+        type="email"
+        autoComplete="off"
+        maxLength={254}
+        value={mail.empfaenger}
+        readOnly={beschaeftigt}
+        fehler={zeige(feldFehler.empfaenger)}
+        aria-describedby={`${formId}-herkunft`}
+        onChange={(e) => {
+          setMail({ ...mail, empfaenger: e.target.value });
+          setAdresseOk(false);
+        }}
+      />
+      <div id={`${formId}-herkunft`} className="vs-herkunft">
+        <Herkunft v={v} passt={vomInserat} />
+      </div>
+      {brauchtHaken && (
+        <div>
+          <Haken name="adresse_ok" checked={adresseOk} onChange={setAdresseOk} disabled={beschaeftigt} aria-describedby={versucht && !adresseOk ? `${formId}-haken` : undefined}>
+            Ich habe die Adresse geprüft, Bewerbungen dürfen dorthin
+          </Haken>
+          {versucht && !adresseOk && (
+            <p id={`${formId}-haken`} className="feld-fehler">
+              Bestätige die Adresse oder trag eine andere ein.
+            </p>
+          )}
+        </div>
+      )}
+      <TextFeld
+        label="Betreff"
+        name="betreff"
+        type="text"
+        autoComplete="off"
+        maxLength={200}
+        value={mail.betreff}
+        readOnly={beschaeftigt}
+        fehler={zeige(feldFehler.betreff)}
+        onChange={(e) => setMail({ ...mail, betreff: e.target.value })}
+      />
+      <TextBereich
+        label="Text"
+        name="text"
+        rows={12}
+        maxLength={20000}
+        value={mail.text}
+        readOnly={beschaeftigt}
+        fehler={zeige(feldFehler.text)}
+        onChange={(e) => setMail({ ...mail, text: e.target.value })}
+      />
+      {f && (
+        <Button type="submit" disabled={beschaeftigt}>
+          {arbeit === 'pruefen' ? 'PDF wird erstellt' : 'Mail als geprüft speichern'}
+        </Button>
+      )}
+    </form>
+  ) : (
+    <dl className="vs-mail">
+      <dt>Empfänger</dt>
+      <dd className="vs-adresse">{v.empfaenger}</dd>
+      <dt>Betreff</dt>
+      <dd>{v.betreff}</dd>
+      <dt>Text</dt>
+      <dd className="vs-text">{v.text}</dd>
+    </dl>
+  );
 
   return (
     <>
@@ -422,7 +659,7 @@ function Inhalt({ job, start, uhr }: { job: JobDetail; start: VersandDetail; uhr
         <ButtonLink to="/bewerbungen">Zu den Bewerbungen</ButtonLink>
       </div>
 
-      <ModusHinweis modus={v.modus} eingerichtet={v.eingerichtet} />
+      <ModusHinweis modus={v.modus} eingerichtet={v.eingerichtet} weg={f ? 'formular' : 'mail'} />
 
       <div className="vs-seite">
         <div className="vs-haupt">
@@ -431,12 +668,17 @@ function Inhalt({ job, start, uhr }: { job: JobDetail; start: VersandDetail; uhr
               <VersandAnzeige versand={v} />
             </div>
             {v.grund && <p>{v.grund}</p>}
-            {v.test_am && <p className="vs-leise">Letzte Testmail an deine eigene Adresse: {schweizerZeitText(v.test_am)}.</p>}
+            {v.test_am && <p className="vs-leise">{f ? 'Letzter Testlauf' : 'Letzte Testmail an deine eigene Adresse'}: {schweizerZeitText(v.test_am)}.</p>}
             {veraltet && <p className="vs-leise">Der Server antwortet gerade nicht. Dieser Stand kann veraltet sein.</p>}
-            {v.stand === 'von_hand' && (
+            {vonHand && (
               <>
                 <p>Bewirb dich selbst auf der Seite der Firma und markiere die Stelle danach als beworben.</p>
                 <div className="vs-knoepfe">
+                  {formularAdresse && (
+                    <AussenLink href={formularAdresse} className="btn">
+                      Formular öffnen
+                    </AussenLink>
+                  )}
                   {inserat && (
                     <AussenLink href={inserat} className="btn">
                       Inserat öffnen
@@ -453,79 +695,43 @@ function Inhalt({ job, start, uhr }: { job: JobDetail; start: VersandDetail; uhr
             )}
           </section>
 
-          <section className="karte vs-stapel" aria-labelledby={`${formId}-mail`}>
-            <h2 id={`${formId}-mail`}>{v.stand === 'von_hand' ? 'Doch per Mail bewerben' : 'Mail'}</h2>
-            {aenderbar && !ungewiss ? (
-              <form id={formId} ref={formular} className="vs-stapel" onSubmit={pruefen} noValidate>
-                <TextFeld
-                  label="Empfänger"
-                  name="empfaenger"
-                  type="email"
-                  autoComplete="off"
-                  maxLength={254}
-                  value={mail.empfaenger}
-                  readOnly={beschaeftigt}
-                  fehler={zeige(feldFehler.empfaenger)}
-                  aria-describedby={`${formId}-herkunft`}
-                  onChange={(e) => {
-                    setMail({ ...mail, empfaenger: e.target.value });
-                    setAdresseOk(false);
-                  }}
-                />
-                <div id={`${formId}-herkunft`} className="vs-herkunft">
-                  <Herkunft v={v} passt={vomInserat} />
-                </div>
-                {brauchtHaken && (
-                  <div>
-                    <Haken name="adresse_ok" checked={adresseOk} onChange={setAdresseOk} disabled={beschaeftigt} aria-describedby={versucht && !adresseOk ? `${formId}-haken` : undefined}>
-                      Ich habe die Adresse geprüft, Bewerbungen dürfen dorthin
-                    </Haken>
-                    {versucht && !adresseOk && (
-                      <p id={`${formId}-haken`} className="feld-fehler">
-                        Bestätige die Adresse oder trag eine andere ein.
-                      </p>
-                    )}
+          {f ? (
+            <>
+              <FormularKarte
+                v={v}
+                f={f}
+                jobId={job.id}
+                formId={`${formId}-formular`}
+                ansicht={!aenderbar || ungewiss || phase === 'laeuft' || (phase === 'von_hand' && !f.pruefbar) || v.dossier_version === 0 ? 'ansehen' : antwortet ? 'fragen' : phase === 'bereit' ? 'ansehen' : 'start'}
+                gesperrt={beschaeftigt}
+                entwurf={entwurf}
+                onEntwurf={setEntwurf}
+                adresseOk={adresseOk}
+                onAdresseOk={setAdresseOk}
+                onPruefen={formularAusfuellen}
+              />
+              {aenderbar && !ungewiss && phase !== 'laeuft' && v.dossier_version > 0 && (
+                <details className="karte vs-ausweg">
+                  <summary>Doch per Mail bewerben</summary>
+                  <div className="vs-stapel">
+                    <p className="vs-leise">Speicherst du die Mail als geprüft, gilt für diese Stelle die Mail und nicht mehr das Formular.</p>
+                    {mailInhalt}
                   </div>
-                )}
-                <TextFeld
-                  label="Betreff"
-                  name="betreff"
-                  type="text"
-                  autoComplete="off"
-                  maxLength={200}
-                  value={mail.betreff}
-                  readOnly={beschaeftigt}
-                  fehler={zeige(feldFehler.betreff)}
-                  onChange={(e) => setMail({ ...mail, betreff: e.target.value })}
-                />
-                <TextBereich
-                  label="Text"
-                  name="text"
-                  rows={12}
-                  maxLength={20000}
-                  value={mail.text}
-                  readOnly={beschaeftigt}
-                  fehler={zeige(feldFehler.text)}
-                  onChange={(e) => setMail({ ...mail, text: e.target.value })}
-                />
-              </form>
-            ) : (
-              <dl className="vs-mail">
-                <dt>Empfänger</dt>
-                <dd className="vs-adresse">{v.empfaenger}</dd>
-                <dt>Betreff</dt>
-                <dd>{v.betreff}</dd>
-                <dt>Text</dt>
-                <dd className="vs-text">{v.text}</dd>
-              </dl>
-            )}
-          </section>
+                </details>
+              )}
+            </>
+          ) : (
+            <section className="karte vs-stapel" aria-labelledby={`${formId}-mail`}>
+              <h2 id={`${formId}-mail`}>{v.stand === 'von_hand' ? 'Doch per Mail bewerben' : 'Mail'}</h2>
+              {mailInhalt}
+            </section>
+          )}
         </div>
 
         <div className="vs-seitenspalte">
           <section className="karte vs-stapel" aria-labelledby={`${formId}-dateien`}>
             <h2 id={`${formId}-dateien`}>Dateien</h2>
-            {v.datei && (geprueft || !aenderbar || (v.stand === 'von_hand' && !geaendert)) ? <Datei id={job.id} datei={v.datei} /> : <Vorschau id={job.id} version={v.dossier_version} />}
+            {v.datei && (f || geprueft || !aenderbar || (v.stand === 'von_hand' && !geaendert)) ? <Datei id={job.id} datei={v.datei} perMail={!f} /> : <Vorschau id={job.id} version={v.dossier_version} />}
           </section>
 
           <section className="karte vs-stapel" aria-labelledby={`${formId}-schritt`}>
@@ -545,8 +751,20 @@ function Inhalt({ job, start, uhr }: { job: JobDetail; start: VersandDetail; uhr
         </div>
       </div>
 
-      <Dialog offen={fragt} onSchliessen={() => !sperre.current && setFragt(false)} titel={test ? 'Testmail jetzt verschicken?' : 'Bewerbung jetzt verschicken?'}>
-        {test ? (
+      <Dialog offen={fragt} onSchliessen={() => !sperre.current && setFragt(false)} titel={texte.frage}>
+        {f ? (
+          <p>
+            {test ? (
+              <>
+                Stellwerk füllt das Formular von {firma} (<span className="vs-adresse">{ziel}</span>) nochmals aus, vergleicht es mit deiner Freigabe und sendet nichts ab.
+              </>
+            ) : (
+              <>
+                Die Bewerbung geht an {firma}, über das Formular auf <span className="vs-adresse">{ziel}</span>. Zurückholen kannst du sie danach nicht.
+              </>
+            )}
+          </p>
+        ) : test ? (
           <p>
             Die Mail geht nur an deine eigene Adresse. {firma} (<span className="vs-adresse">{v.empfaenger}</span>) bekommt nichts.
           </p>
@@ -560,7 +778,7 @@ function Inhalt({ job, start, uhr }: { job: JobDetail; start: VersandDetail; uhr
             Abbrechen
           </Button>
           <Button variante="primaer" disabled={beschaeftigt} onClick={() => void ausfuehren('freigeben', () => freigeben(v.pruefsumme, { datum: null, zeit: null }))}>
-            {beschaeftigt ? 'Wird freigegeben' : test ? 'Testmail verschicken' : 'Bewerbung verschicken'}
+            {beschaeftigt ? 'Wird freigegeben' : texte.ja}
           </Button>
         </DialogAktionen>
       </Dialog>
@@ -587,7 +805,7 @@ function Herkunft({ v, passt }: { v: VersandDetail; passt: boolean }) {
   );
 }
 
-function Datei({ id, datei }: { id: number; datei: NonNullable<VersandDetail['datei']> }) {
+function Datei({ id, datei, perMail }: { id: number; datei: NonNullable<VersandDetail['datei']>; perMail: boolean }) {
   const beilagen = datei.beilagen ?? [];
   return (
     <>
@@ -595,7 +813,7 @@ function Datei({ id, datei }: { id: number; datei: NonNullable<VersandDetail['da
         <AussenLink href={versandDateiUrl(id)}>{datei.name}</AussenLink> <span className="vs-leise">({dateigroesse(datei.groesse)})</span>
       </p>
       <Teile beilagen={beilagen} />
-      {datei.gross && <p className="vs-warnung">Die Datei ist gross. Viele Postfächer lehnen Mails ab 10 MB ab. Wähl weniger oder kleinere Beilagen.</p>}
+      {datei.gross && perMail && <p className="vs-warnung">Die Datei ist gross. Viele Postfächer lehnen Mails ab 10 MB ab. Wähl weniger oder kleinere Beilagen.</p>}
     </>
   );
 }

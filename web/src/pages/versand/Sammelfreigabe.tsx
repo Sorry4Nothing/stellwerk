@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { versandFreigeben, type Bewerbung, type FreigabeErgebnis, type VersandUebersicht } from '../../api';
 import { Button, Dialog, DialogAktionen, Haken, fehlerMeldung } from '../../ui';
+import { formularHost } from './formularLogik';
 import { istUngewiss, zeitLesen, type ZeitErgebnis, type Zeitwahl } from './logik';
 import { ModusHinweis } from './Modus';
 import { ZeitFelder } from './ZeitFelder';
@@ -62,7 +63,10 @@ export function Sammelfreigabe({ liste, uebersicht, onSchliessen, onFreigegeben,
   }
 
   const zu = () => !sperre.current && onSchliessen();
-  const wort = (n: number) => (test ? `${n} ${n === 1 ? 'Testmail' : 'Testmails'}` : `${n} ${n === 1 ? 'Bewerbung' : 'Bewerbungen'}`);
+  // Ein Formular bekommt im Testbetrieb einen Testlauf, keine Testmail.
+  const testlauf = test && zeilen.some((z) => gewaehlt.has(z.id) && formularHost(z.empfaenger));
+  const [einzahl, mehrzahl] = testlauf ? ['Test', 'Tests'] : test ? ['Testmail', 'Testmails'] : ['Bewerbung', 'Bewerbungen'];
+  const wort = `${anzahl} ${anzahl === 1 ? einzahl : mehrzahl}`;
 
   if (fertig) {
     const ergebnisse = fertig === 'ungewiss' ? [] : fertig.ergebnisse;
@@ -122,7 +126,7 @@ export function Sammelfreigabe({ liste, uebersicht, onSchliessen, onFreigegeben,
                 >
                   <span className="vs-auswahl-text">
                     <span>{z.firma}</span>
-                    <small className="vs-adresse">{z.empfaenger || 'Kein bestätigter Empfänger'}</small>
+                    <Empfaenger adresse={z.empfaenger} />
                     {z.titel !== z.firma && <small>{z.titel}</small>}
                   </span>
                 </Haken>
@@ -150,10 +154,19 @@ export function Sammelfreigabe({ liste, uebersicht, onSchliessen, onFreigegeben,
             Abbrechen
           </Button>
           <Button type="submit" variante="primaer" disabled={laeuft}>
-            {laeuft ? 'Wird freigegeben' : `${wort(anzahl)} ${wahl.art === 'sofort' ? 'jetzt verschicken' : 'planen'}`}
+            {laeuft ? 'Wird freigegeben' : `${wort} ${wahl.art === 'spaeter' ? 'planen' : testlauf ? 'jetzt starten' : 'jetzt verschicken'}`}
           </Button>
         </DialogAktionen>
       </form>
     </Dialog>
+  );
+}
+
+function Empfaenger({ adresse }: { adresse: string }) {
+  const host = formularHost(adresse);
+  return (
+    <small className="vs-adresse" title={host ? adresse : undefined}>
+      {host ? `Online-Formular auf ${host}` : adresse || 'Kein bestätigter Empfänger'}
+    </small>
   );
 }
