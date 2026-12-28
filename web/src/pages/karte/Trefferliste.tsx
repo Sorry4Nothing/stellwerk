@@ -1,8 +1,9 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { KarteTreffer } from '../../api';
 import { DAUER, useErscheinen, type Eintrag as Zeile } from '../../bewegung';
 import { Button, ButtonLink, Segment, Vorbehalt, zahl } from '../../ui';
-import { matchWort, type Sortierung } from './logik';
+import { herkunftText } from '../stellen/herkunft';
+import { bewertungText, matchWort, type Sortierung } from './logik';
 
 const SORTIERUNGEN = [
   { wert: 'match', label: 'Match' },
@@ -20,34 +21,39 @@ interface Props {
   sortierung: Sortierung;
   onSortierung: (s: Sortierung) => void;
   gewaehlt: number | null;
-  onWaehlen: (id: number | null) => void;
+  /** Klick auf eine Zeile, `maus`: mit der Maus statt der Tastatur. */
+  onWaehlen: (id: number, maus: boolean) => void;
   onPasstNicht: (t: KarteTreffer) => void;
   /** Stellen, die der Strahl der Suche gerade gezeigt hat: ihre Zeile gleitet von links herein. */
   ueberstrichen?: ReadonlySet<number>;
+  /** Umschliesst die Listen, siehe `useListenScroll`. */
+  rahmen?: RefObject<HTMLDivElement | null>;
 }
 
 /** Die Stellen als aufklappbare Liste. Sie ist zugleich die Textalternative zur Karte. */
-export function Trefferliste({ treffer, ohneOrt, sortierung, onSortierung, ...rest }: Props) {
+export function Trefferliste({ treffer, ohneOrt, sortierung, onSortierung, rahmen, ...rest }: Props) {
   return (
     <>
       <div className="karte-sortierung">
         <Segment legende="Sortieren nach" wert={sortierung} optionen={SORTIERUNGEN} onChange={onSortierung} />
       </div>
-      {/* Neue Sortierung: wieder die ersten 100, ohne dass alle Zeilen ein- und ausblenden. */}
-      <Zeilen key={sortierung} treffer={treffer} {...rest} />
-      {ohneOrt.length > 0 && (
-        <section aria-labelledby="ohne-ort">
-          <h2 id="ohne-ort" className="liste-gruppe">
-            Ort nicht auf der Karte ({zahl(ohneOrt.length)})
-          </h2>
-          <Zeilen treffer={ohneOrt} {...rest} />
-        </section>
-      )}
+      <div className="liste-rahmen" ref={rahmen}>
+        {/* Neue Sortierung: wieder die ersten 100, ohne dass alle Zeilen ein- und ausblenden. */}
+        <Zeilen key={sortierung} treffer={treffer} {...rest} />
+        {ohneOrt.length > 0 && (
+          <section aria-labelledby="ohne-ort">
+            <h2 id="ohne-ort" className="liste-gruppe">
+              Ort nicht auf der Karte ({zahl(ohneOrt.length)})
+            </h2>
+            <Zeilen treffer={ohneOrt} {...rest} />
+          </section>
+        )}
+      </div>
     </>
   );
 }
 
-function Zeilen({ treffer, gewaehlt, ...rest }: Omit<Props, 'ohneOrt' | 'sortierung' | 'onSortierung'>) {
+function Zeilen({ treffer, gewaehlt, ...rest }: Omit<Props, 'ohneOrt' | 'sortierung' | 'onSortierung' | 'rahmen'>) {
   const [grenze, setGrenze] = useState(SCHRITT);
   const liste = useRef<HTMLUListElement>(null);
   const fokusAb = useRef<number | null>(null);
@@ -96,6 +102,7 @@ function Zeilen({ treffer, gewaehlt, ...rest }: Omit<Props, 'ohneOrt' | 'sortier
 
 function Eintrag({ z, offen, onWaehlen, onPasstNicht, ueberstrichen }: { z: Zeile<KarteTreffer>; offen: boolean } & Pick<Props, 'onWaehlen' | 'onPasstNicht' | 'ueberstrichen'>) {
   const t = z.t;
+  const herkunft = [t.ist_vermittler && 'Personalvermittler', herkunftText(t.quellen)].filter(Boolean).join(', ');
   const detailId = `liste-detail-${t.id}`;
   const klasse = [
     'liste-eintrag',
@@ -107,7 +114,7 @@ function Eintrag({ z, offen, onWaehlen, onPasstNicht, ueberstrichen }: { z: Zeil
     .join(' ');
   return (
     <li id={`liste-${t.id}`} className={klasse} aria-hidden={z.geht ? true : undefined} inert={z.geht ? true : undefined}>
-      <button type="button" className="liste-kopf" aria-expanded={offen} aria-controls={offen ? detailId : undefined} onClick={() => onWaehlen(offen ? null : t.id)}>
+      <button type="button" className="liste-kopf" aria-expanded={offen} aria-controls={offen ? detailId : undefined} onClick={(e) => onWaehlen(t.id, e.detail > 0)}>
         <span className={t.match === null ? 'liste-zahl liste-zahl-leer' : 'liste-zahl'} aria-hidden="true">
           {t.match ?? 'neu'}
         </span>
@@ -117,6 +124,7 @@ function Eintrag({ z, offen, onWaehlen, onPasstNicht, ueberstrichen }: { z: Zeil
           <span className="liste-ort">
             {[t.ort, t.distanz_km === null ? '' : `${Math.round(t.distanz_km)} km`].filter(Boolean).join(', ') || 'Ort unbekannt'}
           </span>
+          {herkunft && <span className="liste-ort">{herkunft}</span>}
           {t.vorfilter === 'vorbehalt' && <Vorbehalt grund={t.vorfilter_grund} />}
           <span className="nur-screenreader">{matchWort(t.match)}.</span>
         </span>
@@ -125,7 +133,7 @@ function Eintrag({ z, offen, onWaehlen, onPasstNicht, ueberstrichen }: { z: Zeil
         <div id={detailId} className="liste-detail">
           <div className="liste-detail-innen">
             {t.match === null ? (
-              <p>Claude hat diese Stelle noch nicht bewertet.</p>
+              <p>{bewertungText(t)}</p>
             ) : (
               <dl>
                 {t.passt && (

@@ -131,6 +131,7 @@ describe('Stelle: Detail', () => {
     server(detail({ abgelaufen: true, ist_vermittler: true, vorfilter: 'aus', vorfilter_grund: 'Titel enthält «Senior»', zuletzt_gesehen: '2026-12-21T08:00:00Z' }));
     zeige(routen, '/stellen/1');
     expect(await screen.findByText('Das Inserat ist seit dem 21.12.2026 nicht mehr online. Der Text bleibt hier gespeichert.')).toBeInTheDocument();
+    expect(screen.getByText('Personalvermittler')).toBeInTheDocument();
     expect(screen.getByText('Das Inserat kommt von einem Vermittler, nicht direkt von der Firma.')).toBeInTheDocument();
     expect(screen.getByText(/Der Vorfilter hat diese Stelle aussortiert: Titel enthält «Senior»/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Wieder als offen markieren' })).toBeInTheDocument();

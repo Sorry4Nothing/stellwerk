@@ -64,6 +64,7 @@
 .stellen-zeile-angaben { color: var(--gedaempft); font-size: var(--schrift-s); overflow-wrap: anywhere; }
 .stellen-zeile-marken { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--abstand-2); max-width: 16rem; }
 .stellen-zeile-datum { color: var(--gedaempft); font-size: var(--schrift-xs); white-space: nowrap; }
+.stellen-zeile-herkunft { white-space: normal; text-align: right; overflow-wrap: anywhere; }
 
 /* Die Antwort zum neuen Filter ist unterwegs: die alten Zeilen treten zurück. */
 .stellen-liste-alt { opacity: 0.55; }

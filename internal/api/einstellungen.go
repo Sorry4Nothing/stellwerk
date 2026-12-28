@@ -359,6 +359,10 @@ type karteTreffer struct {
 	Stichwort       bool         `json:"stichwort"`  // passt zu den Stichwörtern (false: nur wegen ihnen ausgeblendet)
 	Vorfilter       string       `json:"vorfilter"`  // Urteil des Vorfilters nach den heutigen Regeln: ok, vorbehalt oder aus (aus nur wegen der Stichwörter)
 	VorfilterGrund  string       `json:"vorfilter_grund"`
+
+	IstVermittler bool             `json:"ist_vermittler"`
+	TextSuche     string           `json:"text_suche"` // wie bei Job: "" mit Text, sonst "laeuft" oder "nicht_gefunden"
+	Quellen       []model.Herkunft `json:"quellen,omitempty"`
 }
 
 type karteAntwort struct {
@@ -394,6 +398,10 @@ func (a *API) karte(w http.ResponseWriter, r *http.Request) {
 		a.intern(w, r, err)
 		return
 	}
+	if err := a.Store.HerkunftSetzen(ctx, jobs); err != nil {
+		a.intern(w, r, err)
+		return
+	}
 	ohneStichwoerter := regeln
 	ohneStichwoerter.Stichworte, ohneStichwoerter.KoTitel = nil, nil
 
@@ -412,7 +420,7 @@ func (a *API) karte(w http.ResponseWriter, r *http.Request) {
 		t := karteTreffer{
 			ID: j.ID, Titel: j.Titel, Firma: j.Firma, Ort: j.Ort, Match: j.Match, Passt: j.Passt, Fehlt: j.Fehlt,
 			Status: j.Status, ErstmalsGesehen: j.ErstmalsGesehen, Stichwort: erg == model.VorfilterOK || (erg == model.VorfilterVorbehalt && vorfilter.Art(grund) == vorfilter.ArtPensum),
-			Vorfilter: erg, VorfilterGrund: grund,
+			Vorfilter: erg, VorfilterGrund: grund, IstVermittler: j.IstVermittler, TextSuche: j.TextSuche, Quellen: j.Quellen,
 		}
 		if text := ortText(j.Ort); text != "" && a.Geo != nil {
 			o, schon := orte[text]

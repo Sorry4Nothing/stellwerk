@@ -288,6 +288,12 @@ export function verteilen(g: Geometrie, zuhause: Punkt, umkreisKm: number, treff
   return { markierungen, beschriftungen: gesetzt.slice(1) };
 }
 
+/** Satz bei einer Stelle ohne Match, mit dem Grund, wenn er bekannt ist. Bewertet wird nur, was im Status «gefunden» steht. */
+export function bewertungText(t: Pick<KarteTreffer, 'text_suche' | 'status'>): string {
+  const grund = t.text_suche ? 'Inserat-Text fehlt' : t.text_suche === '' && t.status === 'gefunden' ? 'wartet auf Bewertung' : '';
+  return grund ? `Noch nicht bewertet: ${grund}` : 'Noch nicht bewertet';
+}
+
 /** «Match 91 Prozent» oder «Match noch nicht bewertet», für Screenreader. */
 export const matchWort = (m: number | null) => (m === null ? 'Match noch nicht bewertet' : `Match ${m} Prozent`);
 

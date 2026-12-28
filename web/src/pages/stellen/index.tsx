@@ -38,6 +38,7 @@ import {
   type VermittlerFilter,
   type VorbehaltFilter,
 } from './filter';
+import { herkunftText } from './herkunft';
 import { InitiativListe } from './InitiativListe';
 import { SEITE, gemerktFuer, merken, useStellenListe, useZahlen } from './useStellen';
 import { VorfilterBlock } from './VorfilterBlock';
@@ -448,6 +449,7 @@ function ohneMatchGrund(j: Job): string {
 
 function Zeile({ job: j, onOeffnen }: { job: Job; onOeffnen: ListeProps['onOeffnen'] }) {
   const { search } = useLocation();
+  const herkunft = herkunftText(j.quellen);
   const angaben = [j.firma, j.ort, pensumText(j)].filter(Boolean).join(', ');
   return (
     <Link
@@ -469,10 +471,11 @@ function Zeile({ job: j, onOeffnen }: { job: Job; onOeffnen: ListeProps['onOeffn
         {j.status !== 'gefunden' && <StatusChip status={j.status} />}
         {/* Ohne Match steht der Hinweis schon links. */}
         {(j.match !== null || j.vorfilter === 'aus') && textHinweis(j) && <span className="chip">{textHinweis(j)}</span>}
-        {j.ist_vermittler && <span className="chip">Vermittler</span>}
+        {j.ist_vermittler && <span className="chip">Personalvermittler</span>}
         {j.vorfilter === 'aus' && <span className="chip">Aussortiert</span>}
         {j.abgelaufen && <span className="chip">Abgelaufen</span>}
         <span className="stellen-zeile-datum">Gefunden am {datumCH(j.erstmals_gesehen)}</span>
+        {herkunft && <span className="stellen-zeile-datum stellen-zeile-herkunft">{herkunft}</span>}
       </span>
     </Link>
   );

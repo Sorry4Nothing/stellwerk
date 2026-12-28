@@ -58,6 +58,8 @@
 .karte-sortierung .segment label { justify-content: center; padding: 0 var(--abstand-2); border-radius: var(--radius-s); }
 
 /* Liste */
+/* Leerer Platz über und unter der Liste, damit eine Zeile stehen bleiben kann (setzt useListenScroll) */
+.liste-rahmen { display: flex; flex: none; flex-direction: column; gap: var(--abstand-3); padding-block: var(--luft-oben, 0) var(--luft-unten, 0); }
 .liste { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--abstand-1); }
 .liste-gruppe { font-size: var(--schrift-s); color: var(--gedaempft); margin: var(--abstand-3) 0 var(--abstand-2); }
 .liste-eintrag { border-radius: var(--radius-m); }
@@ -80,7 +82,7 @@
 .liste-eintrag-offen .liste-zahl:not(.liste-zahl-leer) { color: var(--akzent-text); }
 .liste-text { display: grid; gap: 1px; min-width: 0; }
 .liste-titel { font-weight: 650; overflow-wrap: anywhere; }
-.liste-firma, .liste-ort { font-size: var(--schrift-s); color: var(--gedaempft); }
+.liste-firma, .liste-ort { font-size: var(--schrift-s); color: var(--gedaempft); overflow-wrap: anywhere; }
 .liste-detail { display: grid; grid-template-rows: 1fr; animation: liste-auf var(--dauer-aufklappen) var(--kurve) backwards; }
 /* Der Rand von 4 px lässt den Fokusring der Knöpfe sichtbar, obwohl das Aufklappen den Inhalt beschneidet. */
 .liste-detail-innen {

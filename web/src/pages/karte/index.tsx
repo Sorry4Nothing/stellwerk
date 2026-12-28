@@ -9,9 +9,10 @@ import { SpeicherAnzeige, SpeicherFehler } from './SpeicherAnzeige';
 import { Stichwoerter } from './Stichwoerter';
 import { Trefferliste } from './Trefferliste';
 import { UmkreisRegler } from './UmkreisRegler';
-import { imUmkreis, naechsteAusserhalb, passtZurSuche, sortieren, type Sortierung } from './logik';
+import { imUmkreis, matchWort, naechsteAusserhalb, passtZurSuche, sortieren, type Sortierung } from './logik';
 import { useEinstellungen } from './useEinstellungen';
 import { useKarte } from './useKarte';
+import { useListenScroll, type Herkunft } from './useListenScroll';
 import { useSuchlauf } from './useSuchlauf';
 import './karte.css';
 
@@ -32,6 +33,8 @@ export default function KartenSeite() {
   const { bekannte, neu, zeigen: neueZeigen } = useNeueStellen(karte.daten?.treffer);
   const einst = useEinstellungen(karte.neuLaden);
   const [gewaehlt, setGewaehlt] = useState<number | null>(null);
+  const [ansage, setAnsage] = useState(''); // Screenreader: die auf der Karte gewählte Stelle
+  const { panel, rahmen, merken } = useListenScroll(gewaehlt);
   const [sortierung, setSortierung] = useState<Sortierung>('match');
 
   // Während der Suche warten neue Stellen auf den Strahl: er zeigt sie, sobald er sie überstreicht.
@@ -95,10 +98,23 @@ export default function KartenSeite() {
   const passend = imKreis.filter(passtZurSuche);
   const sichtbar = sortieren(passend, sortierung);
   const ohneOrt = alle.filter((t) => t.distanz_km === null && passtZurSuche(t));
+  // Umkreis, Stichwörter oder der Server nehmen die gewählte Stelle weg: dann ist nichts mehr gewählt.
+  if (gewaehlt !== null && karte.zustand === 'fertig' && ![...passend, ...ohneOrt].some((t) => t.id === gewaehlt)) {
+    setGewaehlt(null);
+    setAnsage('');
+  }
   const nurStichwoerter = imKreis.length - passend.length;
   const wartend = laeuft ? neu.filter((t) => passtZurSuche(t) && imUmkreis(t, e.umkreis_km) && !ueberstrichen.has(t.id)) : [];
   const neuAnzahl = laeuft || ueberstrichen.size > 0 ? 0 : neu.filter((t) => passtZurSuche(t) && imUmkreis(t, e.umkreis_km)).length;
   const orteOffen = karte.daten?.ortungen_offen ?? 0;
+
+  /** Wählt eine Stelle oder hebt die Wahl auf. */
+  function waehlen(id: number, herkunft: Herkunft) {
+    merken(id, herkunft);
+    const t = gewaehlt === id || herkunft !== 'karte' ? undefined : passend.find((x) => x.id === id);
+    setAnsage(t ? `Gewählt: ${t.titel}, ${t.firma || 'Firma unbekannt'}, ${matchWort(t.match)}` : '');
+    setGewaehlt((alt) => (alt === id ? null : id));
+  }
 
   async function suchen() {
     try {
@@ -118,6 +134,7 @@ export default function KartenSeite() {
       return;
     }
     setGewaehlt(null);
+    setAnsage('');
     karte.neuLaden();
     toast.zeige({
       text: `${t.firma || t.titel} ausgeblendet`,
@@ -164,7 +181,10 @@ export default function KartenSeite() {
   const laedt = karte.zustand === 'laden';
   return (
     <div className="karte-seite">
-      <div className="karte-panel">
+      <p className="nur-screenreader" role="status">
+        {ansage}
+      </p>
+      <div className="karte-panel" ref={panel}>
         {laedt ? (
           <>
             <h1 className="karte-kopf">Stellen werden geladen</h1>
@@ -195,7 +215,8 @@ export default function KartenSeite() {
                 sortierung={sortierung}
                 onSortierung={setSortierung}
                 gewaehlt={gewaehlt}
-                onWaehlen={setGewaehlt}
+                onWaehlen={(id, maus) => waehlen(id, maus ? 'maus' : 'tasten')}
+                rahmen={rahmen}
                 onPasstNicht={(t) => void passtNicht(t)}
                 ueberstrichen={ueberstrichen}
               />
@@ -217,7 +238,7 @@ export default function KartenSeite() {
           umkreisKm={e.umkreis_km}
           treffer={passend}
           gewaehlt={gewaehlt}
-          onWaehlen={(id) => setGewaehlt((alt) => (alt === id ? null : id))}
+          onWaehlen={(id) => waehlen(id, 'karte')}
           onUmkreis={(km) => einst.aendern({ umkreis_km: km })}
           ueberstrichen={ueberstrichen}
           suche={{

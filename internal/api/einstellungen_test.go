@@ -265,6 +265,10 @@ type karteAntw struct {
 
 		Vorfilter      string `json:"vorfilter"`
 		VorfilterGrund string `json:"vorfilter_grund"`
+
+		IstVermittler bool             `json:"ist_vermittler"`
+		TextSuche     string           `json:"text_suche"`
+		Quellen       []model.Herkunft `json:"quellen"`
 	} `json:"treffer"`
 }
 
@@ -348,6 +352,31 @@ func TestKarteZeigtVorbehaltMitGrund(t *testing.T) {
 	}
 	if t2 := k.Treffer[nach[ok]]; t2.Vorfilter != model.VorfilterOK || t2.VorfilterGrund != "" || !t2.Stichwort {
 		t.Errorf("mit Stichwort: %+v", t2)
+	}
+}
+
+func TestKarteUndListeNennenVermittlerQuelleUndFehlendenText(t *testing.T) {
+	u, _, _ := umgebungMitOrten(t)
+	u.anfrage("PATCH", "/api/v1/settings", `{"adresse":"Beispielweg 1, Beispieldorf"}`)
+	q, err := u.store.QuelleAnlegen(context.Background(), "Beispielportal", model.ArtPortal, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := u.store.StelleSpeichern(context.Background(), model.NeueStelle{
+		Titel: "ICT Support", Firma: "Beispiel Personal AG", IstVermittler: true, Ort: "Musterstadt", URL: "https://portal.example/1", QuelleID: q.ID,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	soll := model.Herkunft{Name: "Beispielportal", Art: model.ArtPortal}
+	k := lies[karteAntw](t, u.anfrage("GET", "/api/v1/map", ""))
+	if len(k.Treffer) != 1 {
+		t.Fatalf("%+v", k.Treffer)
+	}
+	if tr := k.Treffer[0]; !tr.IstVermittler || tr.TextSuche != model.TextSucheLaeuft || len(tr.Quellen) != 1 || tr.Quellen[0] != soll {
+		t.Errorf("Karte: %+v", tr)
+	}
+	if l := lies[[]model.Job](t, u.anfrage("GET", "/api/v1/jobs", "")); len(l) != 1 || len(l[0].Quellen) != 1 || l[0].Quellen[0] != soll {
+		t.Errorf("Liste: %+v", l)
 	}
 }
 
