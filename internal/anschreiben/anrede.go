@@ -138,6 +138,7 @@ func Anrede(inserat, form string) string {
 // anredeGruende sagt, ob ein Text zur Form passt.
 func anredeGruende(text, form string) []string {
 	du, sie, offen := anredeZaehlen(text)
+	offen -= len(sieEinzahl.FindAllString(text, -1))
 	ihr := ihrVerb.MatchString(text)
 	if form == model.AnredeDu {
 		if sie > 0 || (offen > 0 && du == 0 && !ihr) {
@@ -150,6 +151,10 @@ func anredeGruende(text, form string) []string {
 	}
 	return nil
 }
+
+// sieEinzahl erkennt «Sie» am Satzanfang als Pronomen am Verb in der Einzahl: «Sie legt Wert auf …» meint die Werkstatt.
+// shortcut: die Mehrzahl («Die Kunden … Sie planen …») sieht aus wie die Anrede und bleibt beanstandet.
+var sieEinzahl = regexp.MustCompile(`(?:^|[.!?:]\s+)Sie (?:\p{L}+t|kann|will|soll|muss|darf|mag|war|wird)(?:[^\p{L}]|$)`)
 
 // ihrVerb erkennt «ihr» als Anrede am Verb daneben: «ihr plant», «habt ihr». «ihr Team» ist besitzanzeigend.
 var ihrVerb = regexp.MustCompile(`(?i)(?:^|[^\p{L}])(?:ihr\s+(?:` + verbenIhr + `)|(?:seid|habt|könnt|wollt)\s+ihr)(?:[^\p{L}]|$)`)

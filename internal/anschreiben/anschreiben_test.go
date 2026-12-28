@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -490,5 +491,129 @@ func TestFrageBleibtKurz(t *testing.T) {
 	v.Brief.Beispiele[0].Text = strings.Repeat("Lang ", 6000)
 	if _, _, err := Schreiben(context.Background(), a, v, ""); err == nil || errors.Is(err, ErrModell) {
 		t.Errorf("zu langes Gerüst: %v", err)
+	}
+}
+
+// Ein Fachbegriff, der nur im Inserat steht, darf nicht als Können des Nutzers erscheinen.
+func TestBegriffNurImInserat(t *testing.T) {
+	v := vorgabe(t, inseratDu+" Wir betreiben Kubernetes und .NET mit einer GraphQL-API.")
+	v.Job.Titel = "Senior DevOps Engineer (m/w/d)"
+	pruefen := func(v Vorgabe, text string) string {
+		return strings.Join(PruefenTeil(v, TeilEinstieg, model.BriefTeil{Text: text, Von: model.TeilHand}), "; ")
+	}
+	erfunden := []string{
+		"Ich habe mit Freude Kubernetes-Cluster betrieben.",
+		"Ich kann Kubernetes und möchte weiter lernen.",
+		"Ich setze seit Langem Kubernetes ein.",
+		"Kubernetes ist mir vertraut.",
+		"Ich schreibe täglich Kubernetes-Operatoren.",
+		"Kubernetes gehört zu meinem Alltag.",
+		"Ich setze .NET ein.",
+		"Ich möchte bei euch lernen und setze Kubernetes ein.",
+		"Mich reizt eure Werkstatt, Kubernetes ist mir vertraut.",
+		"Mich reizt Kubernetes, das ich gern einsetze.",
+		"Ich setze Kubernetes ein, was mich reizt.",
+		"Dass ich Kubernetes einsetze, reizt mich.",
+		"Ich habe Interesse an Holz und Erfahrung mit Kubernetes.",
+		"Ich habe Interesse und Kubernetes-Erfahrung.",
+		"Ich habe Kubernetes-Bücher gelesen.",
+		"Ich freue mich, Kubernetes weiter zu betreiben.",
+		"Ich setze Werkzeuge ein, z. B. Kubernetes.",
+		"Ich setze als DevOps Engineer gern Kubernetes ein.",
+	}
+	for _, text := range erfunden {
+		if g := pruefen(v, text); !strings.Contains(g, "Steht nur im Inserat") {
+			t.Errorf("%q: %s", text, g)
+		}
+	}
+	for _, text := range []string{
+		"Ich möchte Kubernetes bei euch kennenlernen.",
+		"Kubernetes möchte ich bei euch kennenlernen.",
+		"Mich reizt, dass ihr mit Kubernetes und einer API mit GraphQL arbeitet.",
+		"Dass ihr Kubernetes nutzt, reizt mich besonders.",
+		"Ich möchte lernen, wie ihr Kubernetes betreibt.",
+		"Ich freue mich darauf, Kubernetes und GraphQL zu lernen.",
+		"Ich bin gespannt auf Kubernetes.",
+		"Dass ich dabei Kubernetes kennenlerne, macht die Stelle noch spannender.",
+		"Mich reizt eine Stelle, bei der ich Kubernetes kennenlernen kann.",
+		"Im Inserat habe ich gelesen, dass ihr Kubernetes nutzt.",
+		"Ihr betreibt Kubernetes. Das gefällt mir.",
+		"Ich finde spannend, dass ihr Kubernetes einsetzt.",
+		"Dass ihr Kubernetes nutzt, macht die Stelle für mich noch spannender.",
+		"Gerne würde ich Kubernetes besser verstehen.",
+		"Gerne möchte ich als DevOps Engineer zu euch kommen.",
+	} {
+		if g := pruefen(v, text); g != "" {
+			t.Errorf("%q fällt durch: %s", text, g)
+		}
+	}
+	// Was in den Angaben steht, ist nicht erfunden.
+	v.Lebenslauf.Lebenslauf.Projekte[0].Technik = "Kubernetes"
+	if g := pruefen(v, "Kubernetes ist mir wichtig."); g != "" {
+		t.Error(g)
+	}
+	// Ein Muster ist kein Nachweis.
+	v = vorgabe(t, inseratDu)
+	v.Brief.Einstieg.Muster = []string{"Mich reizt, dass ihr Kubernetes nutzt."}
+	if g := pruefen(v, "Kubernetes ist mir vertraut."); g == "" {
+		t.Error("Begriff aus dem Muster gilt als Können")
+	}
+}
+
+func TestHarmloseSaetze(t *testing.T) {
+	for _, f := range []struct{ form, firma, text, grund string }{ // grund leer: der Satz ist in Ordnung
+		{"sie", "", "Ich bin auf Ihre Stelle aufmerksam geworden.", ""},
+		{"sie", "", "Mich reizt eine Stelle, bei der ich mitdenken kann.", ""},
+		{"sie", "", "Ich habe mich gefragt, wie Sie Aufträge planen.", ""},
+		{"sie", "", "Ich habe das Inserat und die Webseite gelesen.", ""},
+		{"sie", "", "Ich kann mitdenken und Möbel bauen.", "Behauptet"},
+		{"sie", "", "Ich kann fräsen und möchte weiter lernen.", "Behauptet"},
+		{"sie", "", "Ich bin Schreinerin und habe Freude an Holz.", "Behauptet"},
+		{"sie", "", "Ich habe mit Freude Möbel gebaut.", "Behauptet"},
+
+		{"sie", "", "Die richtige Wahl des Holzes reizt mich.", ""},
+		{"sie", "", "Ich bin die richtige Wahl.", "Verkaufen"},
+		{"sie", "", "Damit treffen Sie die richtige Wahl für Ihre Werkstatt.", "Verkaufen"},
+
+		{"sie", "", "Mich reizt Software für kranke Menschen.", ""},
+		{"sie", "", "Mich reizt die Arbeit mit kranken Kindern.", ""},
+		{"sie", "", "Ich war lange krank.", "Krankheit"},
+		{"sie", "", "Nach meiner Krankheit hilft mir Software für kranke Menschen.", "Krankheit"},
+
+		{"du", "", "Die Werkstatt plant gemeinsam. Sie legt Wert auf Handarbeit.", ""},
+		{"du", "", "Die Werkstatt plant gemeinsam. Sie legen Wert auf Handarbeit.", "«Sie» passt nicht"},
+		{"du", "", "Mich reizt, dass Sie planen. Sie legt Wert auf Handarbeit.", "«Sie» passt nicht"},
+
+		{"sie", "beispielportal.ch", "Mich reizt, wie beispielportal.ch Aufträge plant.", ""},
+		{"sie", "beispielportal.ch", "Mich reizt beispielportal.ch.", ""},
+		{"sie", "beispielportal.ch", "Mich reizt anderes-portal.ch.", "Web- oder Mailadresse"},
+		{"sie", "Innovative Beispiel AG", "Mich reizt, wie die Innovative Beispiel AG plant.", ""},
+		{"sie", "Innovative Beispiel AG", "Mich reizt die Planung bei Innovative Beispiel.", ""},
+		{"sie", "Innovative Beispiel AG", "Mich reizt die innovative Planung.", "Gesperrtes Wort"},
+		{"sie", "Innovative AG", "Innovative Planung reizt mich.", "Gesperrtes Wort"},
+	} {
+		v := vorgabe(t, inseratSie)
+		v.Teile.Form = f.form
+		if f.firma != "" {
+			v.Job.Firma = f.firma
+		}
+		grund := f.grund
+		g := strings.Join(PruefenTeil(v, TeilEinstieg, model.BriefTeil{Text: f.text, Von: model.TeilHand}), "; ")
+		if grund == "" && g != "" || !strings.Contains(g, grund) {
+			t.Errorf("%q: %q, erwartet %q", f.text, g, grund)
+		}
+	}
+}
+
+// Nur was der Schreiber als nicht erreichbar meldet, gilt so. Alles andere vom Modell ist nur ErrModell.
+func TestFehlerart(t *testing.T) {
+	for _, f := range []struct {
+		err error
+		weg bool
+	}{{errors.New("Zeitlimit"), false}, {fmt.Errorf("%w: HTTP 503", ErrNichtErreichbar), true}} {
+		_, _, err := Schreiben(context.Background(), &attrappe{antworten: []any{f.err}}, vorgabe(t, inseratDu), "")
+		if !errors.Is(err, ErrModell) || errors.Is(err, ErrNichtErreichbar) != f.weg {
+			t.Errorf("%v: %v", f.err, err)
+		}
 	}
 }

@@ -23,13 +23,18 @@ const (
 )
 
 var (
-	// ErrModell: das Modell hat nicht geantwortet. Die bestehenden Texte bleiben.
-	ErrModell = errors.New("Sprachmodell nicht erreichbar")
+	// ErrModell: vom Modell kam keine brauchbare Antwort, aus welchem Grund auch immer. Die bestehenden Texte bleiben.
+	ErrModell = errors.New("Fehler beim Sprachmodell")
+	// ErrNichtErreichbar: der Modell-Server antwortet nicht oder das Modell lässt sich nicht laden. Es kommt immer
+	// zusammen mit ErrModell. Zeitlimit und abgeschnittene Antwort gehören nicht dazu.
+	ErrNichtErreichbar = errors.New("Sprachmodell nicht erreichbar")
 	// ErrInseratFehlt: ohne Originaltext wird nichts geschrieben.
 	ErrInseratFehlt = errors.New(model.HinweisTextFehlt)
 )
 
-// Schreiber fragt das lokale Modell (umgesetzt in internal/bewertung).
+// Schreiber fragt das lokale Modell (umgesetzt in internal/bewertung). Ist der Server nicht erreichbar oder das Modell
+// nicht ladbar, enthält err ErrNichtErreichbar. Die Umsetzung meldet das selbst: importierte dieses Paket
+// internal/bewertung, gäbe es dort in den Tests einen Import-Zyklus.
 type Schreiber interface {
 	Schreiben(ctx context.Context, schema, system, nutzer string) (antwort, modell string, err error)
 }

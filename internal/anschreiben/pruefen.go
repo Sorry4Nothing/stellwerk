@@ -11,6 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/Sorry4Nothing/stellwerk/internal/angaben"
 	"github.com/Sorry4Nothing/stellwerk/internal/model"
 )
 
@@ -43,17 +44,21 @@ var (
 var (
 	heikelAnfang = []string{"krankheit", "krankgeschrieb", "krankschreib", "erkrank", "kündig", "gekündigt", "ungekündigt", "entlass", "arbeitslos", "erwerbslos", "stellenlos", "arbeitsunfähig", "burnout", "depressi"}
 	heikelWort   = menge("krank kranke kranken kranker rav arbeitsamt")
+	// Kranke Menschen als Kundschaft sind ein Thema der Firma, nicht des Nutzers.
+	krankeAndere = wortgrenze(`für kranken?|kranke[nr]? (?:menschen|kindern?|personen|leuten?|tieren?)`)
 
 	klammern    = regexp.MustCompile(`[()\[\]{}<>‹›]`)
 	platzhalter = regexp.MustCompile(`(?i)\b(?:xx+|xyz|todo|tbd|lorem|platzhalter|firmenname|stellentitel)\b|__|\.\.\.|…`)
 	webadresse  = regexp.MustCompile(`(?i:https?:|www\.)|@|\b[a-z0-9-]+\.(?:ch|com|org|de|li|swiss)\b`)
-	verkaeufer  = regexp.MustCompile(`(?i)zeige?n? (?:ich )?(?:euch|ihnen|dir)|überzeuge?n? (?:ich )?(?:euch|ihnen|sie|dich)|(?:lasst|lassen sie) (?:euch|sich)[^.!?]* überzeugen|überzeugen sie sich|profitier(?:t ihr|en sie|t von mi|en von mi)|mehrwert|(?:ideale|perfekte|richtige)[rn]? (?:besetzung|kandidat|wahl|person|verstärkung)|(?:der|die) richtige für`)
+	verkaeufer  = regexp.MustCompile(`(?i)zeige?n? (?:ich )?(?:euch|ihnen|dir)|überzeuge?n? (?:ich )?(?:euch|ihnen|sie|dich)|(?:lasst|lassen sie) (?:euch|sich)[^.!?]* überzeugen|überzeugen sie sich|profitier(?:t ihr|en sie|t von mi|en von mi)|mehrwert|(?:ideale|perfekte|richtige)[rn]? (?:besetzung|kandidat|person|verstärkung)|(?:bin|wäre) [^.!?]*(?:ideale|perfekte|richtige) wahl|(?:ideale|perfekte|richtige) wahl für (?:euch|eure|sie|ihre?|dich|deine?)|(?:der|die) richtige für`)
 
 	// Aussagen über das eigene Können. Sie stehen nur im festen Text, nie in einem geschriebenen Teil.
+	// Erlaubte Wörter zählen nur direkt am Verb oder am Ende des Teilsatzes, wo das zweite Verb steht.
 	kannMuster  = wortgrenze(`ich (?:\p{L}+ )?kann|kann ich`)
-	kannErlaubt = wortgrenze(`(?:dazu|kennen)?lernen|dazuzulernen|mitarbeiten|mitgestalten|mitwirken|mitentwickeln|vorstellen`)
+	kannErlaubt = regexp.MustCompile(` (?:(?:` + lernen + `|vorstellen) (?:kann )?|mitdenken kann )$`)
 	habeMuster  = wortgrenze(`ich (?:\p{L}+ )?habe|habe ich|ich bin|bin ich`)
-	habeErlaubt = wortgrenze(`gelesen|gesehen|gefunden|freude|lust|interesse|gespannt|neugierig|überzeugt|interessiert|begeistert|offen`)
+	habeErlaubt = wortgrenze(`(?:habe|bin) (?:ich )?` + fuellwort + `(?:freude|lust|interesse|gespannt|neugierig|überzeugt|interessiert|begeistert|offen)`)
+	gelesen     = regexp.MustCompile(` (?:gelesen|gesehen|gefunden|gefragt|gestossen|aufmerksam geworden|gespannt|neugierig|überzeugt|interessiert|begeistert|offen) (?:(?:habe|bin) )?$`)
 	koennen     = wortgrenze(`(?:ich (?:\p{L}+ )?(?:` + verbenIch + `)|(?:` + verbenIch + `) ich` +
 		`|mein(?:e|en|em|er|es)? (?:\p{L}+ )?(?:\p{L}*erfahrung(?:en)?|\p{L}*kenntnisse?n?|\p{L}*fähigkeit(?:en)?|stärken?|kompetenz(?:en)?|expertise|\p{L}*wissen|können|know how)` +
 		`|mein(?:e|en|em|er|es)? (?:letzt|bisherig|früher|aktuell|jetzig|heutig)\p{L}*` +
@@ -61,7 +66,26 @@ var (
 		`|(?:fällt|fallen|liegt|liegen) mir|vertraut mit|jahrelang\p{L}*|seit (?:\p{L}+ |\d+ )?jahren)`)
 )
 
-const verbenIch = `beherrsche|kenne|weiss|verfüge|besitze|bringe|war|hatte|konnte|arbeite|arbeitete|entwickle|entwickelte|baue|baute|programmiere|leite|leitete|betreue|betreute|plane|plante|führe|führte|nutze|verwende|betreibe|administriere|unterrichte|sammelte`
+const (
+	verbenIch = `beherrsche|kenne|weiss|verfüge|besitze|bringe|war|hatte|konnte|arbeite|arbeitete|entwickle|entwickelte|baue|baute|programmiere|leite|leitete|betreue|betreute|plane|plante|führe|führte|nutze|verwende|betreibe|administriere|unterrichte|sammelte`
+	lernen    = `\p{L}*lernen|dazuzulernen|einarbeiten|mitarbeiten|mitgestalten|mitwirken|mitentwickeln|mithelfen|weiterentwickeln|verstehen`
+	fuellwort = `(?:(?:sehr|gross\p{L}*|viel|besonders|vor|allem|auch|schon|daran|darauf|dafür|darum|gerne?|mich) )*`
+	// So geht ein Satz weiter, wenn «ich» nicht nochmals dasteht: «… und setze Kubernetes ein».
+	fortsetzung = verbenIch + `|habe|bin|kann|möchte|will|würde|setze|schreibe|pflege|installiere|automatisiere|erfahrung|kenntnisse`
+)
+
+// Fachbegriffe, die nur im Inserat stehen: Spricht der Satz vom Nutzer, muss jeder Teilsatz über ihn Interesse
+// oder einen Lernwunsch ausdrücken.
+var (
+	vonMir    = regexp.MustCompile(` (?:ich|mir|mich|mein(?:e|en|em|er|es)?|weiter zu) |^ (?:` + fortsetzung + `) `)
+	interesse = regexp.MustCompile(` (?:mich ` + fuellwort + `(?:reizt|reizen|interessiert|interessieren)|(?:reizt|reizen|interessiert|interessieren) mich` +
+		`|mir ` + fuellwort + `(?:gefällt|gefallen)|(?:gefällt|gefallen) mir|(?:freue|interessiere|bewerbe) (?:ich )?mich` +
+		`|(?:habe|bin) (?:ich )?` + fuellwort + `(?:lust|interesse|gespannt|neugierig|interessiert)) ` +
+		`| (?:möchte|will|würde|kann|darf) .*(?:` + lernen + `|arbeiten) $| (?:` + lernen + `|arbeiten) (?:möchte|will|würde|kann|darf) $` +
+		`| (?:ich finde|finde ich|für mich) (?:.* )?(?:spannend|spannender|interessant) ` +
+		`| (?:kennenlerne|dazulerne|neues lerne) $| lerne .*kennen $`)
+	schonDa = wortgrenze(`\p{L}*erfahrung(?:en)?|\p{L}*kenntnisse?n?|vertraut|täglich|weiterhin|alltag`)
+)
 
 // wortgrenze rahmt ein Muster für Text aus phrase(): dort trennt genau ein Leerzeichen die Wörter.
 func wortgrenze(m string) *regexp.Regexp { return regexp.MustCompile(` (?:` + m + `) `) }
@@ -120,6 +144,8 @@ func PruefenTeil(v Vorgabe, teil string, t model.BriefTeil) []string {
 	if strings.ContainsFunc(text, steuerzeichen) {
 		melden("Zeilenumbruch oder Steuerzeichen im Text")
 	}
+	// Ab hier zählt der Firmenname nicht mit: «beispielportal.ch» oder «Innovative Beispiel AG» darf dastehen.
+	text = ohneFirma(text, v.Job.Firma)
 	if webadresse.MatchString(text) {
 		melden("Web- oder Mailadresse im Text")
 	}
@@ -135,7 +161,7 @@ func PruefenTeil(v Vorgabe, teil string, t model.BriefTeil) []string {
 			}
 		}
 	}
-	for _, w := range strings.Fields(strings.ReplaceAll(p, "burn out", "burnout")) {
+	for _, w := range strings.Fields(krankeAndere.ReplaceAllString(strings.ReplaceAll(p, "burn out", "burnout"), " ")) {
 		if heikelWort[w] || slices.ContainsFunc(heikelAnfang, func(a string) bool { return strings.HasPrefix(w, a) }) {
 			melden("Krankheit, Kündigung und Arbeitslosigkeit gehören nicht in den Brief")
 			break
@@ -148,8 +174,12 @@ func PruefenTeil(v Vorgabe, teil string, t model.BriefTeil) []string {
 	if behauptet(text) {
 		melden("Behauptet eine Fähigkeit oder Erfahrung, das steht nur im festen Text")
 	}
-	if fremd := fremdeBegriffe(v, text); len(fremd) > 0 {
+	fremd, nurInserat := fremdeBegriffe(v, text)
+	if len(fremd) > 0 {
 		melden("Steht weder in den Angaben noch im Inserat: %s", strings.Join(fremd, ", "))
+	}
+	if len(nurInserat) > 0 {
+		melden("Steht nur im Inserat, geht nur als Interesse oder Lernwunsch: %s", strings.Join(nurInserat, ", "))
 	}
 	if t.Von != model.TeilHand {
 		g = append(g, belegGruende(v.Job.Text, t.Beleg)...)
@@ -162,16 +192,45 @@ func steuerzeichen(r rune) bool {
 	return unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp) || r == utf8.RuneError
 }
 
-var teilsatz = regexp.MustCompile(`[.!?;:,]`)
+var rechtsformEnde = regexp.MustCompile(`\s+(?:AG|SA|GmbH|KLG|Sàrl)$`)
+
+// ohneFirma nimmt den Firmennamen heraus, bei mehreren Wörtern auch ohne Rechtsform («Innovative Beispiel»).
+// shortcut: gebeugte Namen («der Innovativen Beispiel AG») bleiben stehen. Heisst die Firma genau wie eine
+// Technik, fällt auch die Technik aus der Prüfung; dann zählt der Blick des Nutzers bei der Freigabe.
+func ohneFirma(text, firma string) string {
+	firma = einzeilig(firma)
+	namen := []string{firma}
+	if kurz := rechtsformEnde.ReplaceAllString(firma, ""); strings.Contains(kurz, " ") {
+		namen = append(namen, kurz)
+	}
+	for _, n := range namen {
+		if n != "" {
+			text = regexp.MustCompile(`(^|[^\p{L}\d])`+regexp.QuoteMeta(n)+`($|[^\p{L}\d])`).ReplaceAllString(text, "$1 $2")
+		}
+	}
+	return text
+}
+
+var (
+	satzende = regexp.MustCompile(`[.!?;]+(?:\s|$)`)
+	kurzwort = regexp.MustCompile(`(?i)\b(z|b|u|a|d|h|inkl|bzw|ca|usw|evtl)\.`) // ihr Punkt beendet keinen Satz
+	teilsatz = regexp.MustCompile(`[.!?;:,–]`)
+	undIch   = regexp.MustCompile(`(?i)\s(?:und|oder|aber|doch|denn)\s+((?:ich|mich|mir|` + fortsetzung + `)\s)`)
+)
+
+// aussagen trennt an Satzzeichen und dort, wo nach «und» eine neue Aussage über den Nutzer beginnt.
+func aussagen(text string) []string {
+	return teilsatz.Split(undIch.ReplaceAllString(text, ", $1"), -1)
+}
 
 // behauptet erkennt Aussagen über das eigene Können an festen Mustern, Teilsatz für Teilsatz.
 // shortcut: Muster statt Sprachverständnis; der Rest fällt dem Nutzer bei der Freigabe auf.
 func behauptet(text string) bool {
-	for _, satz := range teilsatz.Split(text, -1) {
+	for _, satz := range aussagen(text) {
 		p := phrase(satz)
 		if koennen.MatchString(p) ||
 			kannMuster.MatchString(p) && !kannErlaubt.MatchString(p) ||
-			habeMuster.MatchString(p) && !habeErlaubt.MatchString(p) {
+			habeMuster.MatchString(p) && !habeErlaubt.MatchString(p) && !gelesen.MatchString(p) {
 			return true
 		}
 	}
@@ -204,23 +263,71 @@ func fachlich(w string) bool {
 	return strings.ContainsFunc(w[n:], unicode.IsUpper)
 }
 
-func fremdeBegriffe(v Vorgabe, text string) []string {
-	var verdaechtig []string
+// fremdeBegriffe nennt Fachbegriffe, die nirgends stehen, und solche, die nur im Inserat stehen und im Text trotzdem
+// als Können des Nutzers erscheinen könnten.
+// shortcut: geprüft wird Satz für Satz. «Kubernetes läuft täglich.» ohne «ich» geht durch, und Begriffe,
+// die fachlich nicht erkennt, bleiben unbemerkt.
+func fremdeBegriffe(v Vorgabe, text string) (fremd, nurInserat []string) {
+	// Muster und Auftrag beschreiben andere Firmen, sie belegen kein Können.
+	eigen := v.Brief
+	eigen.Einstieg, eigen.Werdegang.Firmensatz = angaben.Auftrag{}, angaben.Auftrag{}
+	angabe := wortmenge(append(texte(reflect.ValueOf(v.Lebenslauf)), texte(reflect.ValueOf(eigen))...))
+	bekannt := wortmenge(append(texte(reflect.ValueOf(v.Brief)), v.Job.Text, v.Job.Titel, v.Job.Firma, v.Job.Ort))
+	titel := wortmenge([]string{v.Job.Titel})
+
+	for _, satz := range satzende.Split(kurzwort.ReplaceAllString(text, "$1"), -1) {
+		var hier []string
+		for _, w := range fachbegriffe(satz, titel) {
+			switch {
+			case angabe[grundform(w)]:
+			case bekannt[grundform(w)]:
+				hier = append(hier, w)
+			case !slices.Contains(fremd, w):
+				fremd = append(fremd, w)
+			}
+		}
+		if len(hier) > 0 && !nurInteresse(satz, titel) {
+			nurInserat = append(nurInserat, hier...)
+		}
+	}
+	slices.Sort(nurInserat)
+	return fremd, slices.Compact(nurInserat)
+}
+
+// nurInteresse: Jeder Teilsatz über den Nutzer drückt Interesse aus, oder er sagt ohne Fachbegriff,
+// was der Nutzer gelesen hat («Im Inserat habe ich gelesen, dass …»).
+func nurInteresse(satz string, titel map[string]bool) bool {
+	for _, t := range aussagen(satz) {
+		p := phrase(t)
+		if vonMir.MatchString(p) && (schonDa.MatchString(p) || !interesse.MatchString(p)) &&
+			!(gelesen.MatchString(p) && len(fachbegriffe(t, titel)) == 0) {
+			return false
+		}
+	}
+	return true
+}
+
+// fachbegriffe sucht die Fachbegriffe. Der Stellentitel nach «als» ist keiner: «als DevOps Engineer».
+func fachbegriffe(text string, titel map[string]bool) (out []string) {
+	imTitel := false
 	for _, w := range begriff.FindAllString(text, -1) {
-		if fachlich(w) && !slices.Contains(verdaechtig, w) {
-			verdaechtig = append(verdaechtig, w)
+		if imTitel = strings.EqualFold(w, "als") || imTitel && titel[grundform(w)]; !imTitel && fachlich(w) {
+			out = append(out, w)
 		}
 	}
-	if len(verdaechtig) == 0 {
-		return nil
-	}
-	bekannt := map[string]bool{}
-	for _, s := range append(texte(reflect.ValueOf(v.Lebenslauf)), append(texte(reflect.ValueOf(v.Brief)), v.Job.Text, v.Job.Titel, v.Job.Firma, v.Job.Ort)...) {
+	return out
+}
+
+func grundform(w string) string { return strings.TrimSuffix(strings.ToLower(w), "s") } // «API» und «APIs»
+
+func wortmenge(texte []string) map[string]bool {
+	m := map[string]bool{}
+	for _, s := range texte {
 		for _, w := range woerter(s) {
-			bekannt[strings.TrimSuffix(w, "s")] = true // «API» und «APIs»
+			m[grundform(w)] = true
 		}
 	}
-	return slices.DeleteFunc(verdaechtig, func(w string) bool { return bekannt[strings.TrimSuffix(strings.ToLower(w), "s")] })
+	return m
 }
 
 // texte sammelt alle Texte aus den Angaben.
