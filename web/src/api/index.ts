@@ -1,5 +1,5 @@
 // Eine Funktion je operationId aus openapi.yaml.
-import { anfrage, anfrageDatei, liste } from './client';
+import { anfrage, anfrageDatei, anfrageSeite, liste } from './client';
 import type {
   Bewerbung,
   BewertungStand,
@@ -7,10 +7,13 @@ import type {
   Dossier,
   Einstellungen,
   EinstellungenPatch,
+  Initiativ,
   Job,
   JobDetail,
   JobPatch,
   JobsFilter,
+  JobsZahlen,
+  JobsZahlenFilter,
   Karte,
   Lauf,
   MatchEingabe,
@@ -27,12 +30,22 @@ import type { Statistik, StatistikZeitraum } from './types';
 export * from './types';
 export { ApiFehler, KEINE_ANTWORT, serverStatus } from './client';
 export { useApi } from './useApi';
+export { useTakt } from './useTakt';
 export { useNeueStellen } from './useNeueStellen';
 
 type Signal = { signal?: AbortSignal };
 
-export const jobsListe = async (f: JobsFilter = {}, o: Signal = {}) =>
-  liste(await anfrage<Job[] | null>('/jobs', { query: f, ...o }));
+/** Eine Seite der Stellen; `gesamt` zählt alle Treffer des Filters, nicht nur diese Seite. */
+export const jobsListe = async (f: JobsFilter = {}, o: Signal = {}) => {
+  const { daten, gesamt } = await anfrageSeite<Job[] | null>('/jobs', { query: f, ...o });
+  const jobs = liste(daten);
+  return { jobs, gesamt: gesamt ?? (f.offset ?? 0) + jobs.length };
+};
+export const jobsZahlen = async (f: JobsZahlenFilter = {}, o: Signal = {}) => {
+  const z = await anfrage<JobsZahlen>('/jobs/zahlen', { query: f, ...o });
+  return { ...z, firmen: liste(z.firmen) };
+};
+export const initiativListe = async (o: Signal = {}) => liste(await anfrage<Initiativ[] | null>('/initiativ', o));
 export const jobAnlegen = (body: StelleEingabe) => anfrage<Job>('/jobs', { methode: 'POST', body });
 export const jobLesen = (id: number, o: Signal = {}) => anfrage<JobDetail>(`/jobs/${id}`, o);
 export const jobAendern = (id: number, body: JobPatch) =>

@@ -1,5 +1,5 @@
 import { Suspense, lazy, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { NavLink, useLocation, useOutlet } from 'react-router';
+import { NavLink, useLocation, useNavigationType, useOutlet } from 'react-router';
 import { abbrechen, fertig, useReduziert } from '../bewegung';
 import { Skeleton } from '../ui';
 import { BewerbungenIcon, EinstellungenIcon, KarteIcon, Logo, QuellenIcon, StatistikIcon, StellenIcon } from './icons';
@@ -24,7 +24,9 @@ const EINTRAEGE = [
 
 /** Rahmen um alle Seiten: Skip-Link, Navigation links, Inhalt. */
 export function Layout() {
-  const { pathname } = useLocation();
+  const { pathname, state } = useLocation();
+  // Beim Zurück gehört die Scrollposition dem Browser oder der Seite (Stellenliste), sonst beginnt jede Seite oben.
+  const zurueck = useNavigationType() === 'POP' || (state as { zurueck?: boolean } | null)?.zurueck === true;
   const outlet = useOutlet();
   const istKarte = pathname === '/karte';
   const reduziert = useReduziert();
@@ -54,6 +56,7 @@ export function Layout() {
     let weg = false;
     if (vor && vor.pfad !== pathname) {
       main.current?.focus({ preventScroll: true });
+      if (!istKarte && !zurueck) window.scrollTo(0, 0);
       if (istKarte) document.title = 'Karte · Stellwerk';
       const start = von.current;
       von.current = undefined;
@@ -74,6 +77,8 @@ export function Layout() {
       laufend.current.forEach(abbrechen);
       laufend.current = [];
     };
+    // `zurueck` gehört zum Wechsel von `pathname` und löst selbst keinen aus.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname, istKarte]);
 
   const inhalt = istKarte ? letzte?.el : outlet;

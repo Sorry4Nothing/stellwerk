@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiFehler } from './client';
+import { useTakt } from './useTakt';
 
 export type ApiZustand<T> =
   | { zustand: 'laden'; daten?: undefined; fehler?: undefined }
@@ -56,26 +57,10 @@ export function useApi<T>(lader: (signal: AbortSignal) => Promise<T>, schluessel
     setZaehler((z) => z + 1);
   }, []);
 
-  useEffect(() => {
-    if (!intervallMs) return;
-    let zuletzt = Date.now();
-    const nachladen = () => {
-      zuletzt = Date.now();
-      still.current = true;
-      setZaehler((z) => z + 1);
-    };
-    const takt = setInterval(() => {
-      if (!document.hidden) nachladen();
-    }, intervallMs);
-    const zurueck = () => {
-      if (!document.hidden && Date.now() - zuletzt >= intervallMs) nachladen();
-    };
-    document.addEventListener('visibilitychange', zurueck);
-    return () => {
-      clearInterval(takt);
-      document.removeEventListener('visibilitychange', zurueck);
-    };
-  }, [intervallMs]);
+  useTakt(intervallMs, () => {
+    still.current = true;
+    setZaehler((z) => z + 1);
+  });
 
   const res: ApiZustand<T> = stand && stand.key === key ? stand.res : { zustand: 'laden' };
   return { ...res, neuLaden } as ApiZustand<T> & { neuLaden: () => void };

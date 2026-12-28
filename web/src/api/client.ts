@@ -83,6 +83,13 @@ export async function anfrage<T>(pfad: string, o: Optionen = {}): Promise<T> {
   return (await res.json()) as T;
 }
 
+/** Eine Seite einer Liste samt Zahl aller Treffer aus dem Header `X-Gesamt`. */
+export async function anfrageSeite<T>(pfad: string, o: Optionen = {}): Promise<{ daten: T; gesamt: number | null }> {
+  const res = await senden(pfad, o);
+  const kopf = res.headers.get('X-Gesamt') ?? '';
+  return { daten: (await res.json()) as T, gesamt: /^\d+$/.test(kopf) ? Number(kopf) : null };
+}
+
 export async function anfrageDatei(pfad: string, signal?: AbortSignal): Promise<Blob> {
   const res = await senden(pfad, { signal });
   return res.blob();
