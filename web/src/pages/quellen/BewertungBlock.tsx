@@ -50,7 +50,7 @@ export function BewertungBlock({ jetzt }: { jetzt: Date }) {
           {b.neu_bewerten > 0 && (
             <p className="qu-leise">
               {zahl(b.neu_bewerten)} {b.neu_bewerten === 1 ? 'Stelle wird' : 'Stellen werden'} neu bewertet, weil sich Profil,
-              Fähigkeiten, Prompt oder Text geändert haben.
+              Fähigkeiten, Prompt, Text oder das Ergebnis der Pensum-Prüfung geändert haben.
             </p>
           )}
           {lauf ? (
