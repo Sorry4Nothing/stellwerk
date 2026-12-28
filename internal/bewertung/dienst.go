@@ -31,7 +31,8 @@ type Dienst struct {
 	ProfilPfad string                                 // Suchprofil (Markdown), Pflicht für die Bewertung
 	PromptPfad string                                 // persönlicher System-Prompt, optional
 	Regeln     func(context.Context) config.Vorfilter // wirksame K.o.-Wörter und Mindestpensum
-	AlteNeu    bool                                   // Bewertungen ohne Fingerabdruck einmal neu bewerten (STELLWERK_LLM_ALTE_NEU=ja)
+	AlteNeu    bool                                   // Modell-Bewertungen ohne Fingerabdruck einmal neu bewerten (STELLWERK_LLM_ALTE_NEU=ja oder alle)
+	ExternNeu  bool                                   // auch von aussen gesetzte Bewertungen überschreiben (STELLWERK_LLM_ALTE_NEU=alle)
 	Log        *slog.Logger
 	Jetzt      func() time.Time // für Tests
 
@@ -87,6 +88,7 @@ const neubewertungenJeLauf = 20
 // vorlage ist, was für alle Stellen eines Durchlaufs gleich ist.
 type vorlage struct {
 	profil, faehigkeiten, system string
+	minPensum                    int
 	promptFehler                 error // Prompt-Datei nicht lesbar, der Standard gilt
 }
 
@@ -101,6 +103,9 @@ func (d *Dienst) vorlageLesen(ctx context.Context) (vorlage, error) {
 		return v, errKeinProfil
 	}
 	v.system, v.promptFehler = systemPrompt(d.PromptPfad)
+	if d.Regeln != nil {
+		v.minPensum = d.Regeln(ctx).MinPensum
+	}
 	if v.faehigkeiten, err = faehigkeitenLesen(ctx, d.Store); err != nil {
 		return v, fmt.Errorf("Fähigkeiten im Profil nicht lesbar: %w", err)
 	}
@@ -108,10 +113,10 @@ func (d *Dienst) vorlageLesen(ctx context.Context) (vorlage, error) {
 }
 
 // neuKandidaten liefert die Stellen mit Match, deren Fingerabdruck nicht mehr stimmt (limit < 0: alle).
-// Stellen ohne Fingerabdruck zählen nur mit AlteNeu.
+// Stellen ohne Fingerabdruck zählen nur mit AlteNeu, von aussen gesetzte nur mit ExternNeu.
 func (d *Dienst) neuKandidaten(ctx context.Context, v vorlage, limit int) ([]store.NeuKandidat, error) {
-	return d.Store.BewertungNeuKandidaten(ctx, d.AlteNeu, limit, func(k store.NeuKandidat) bool {
-		return k.Vorgemerkt || k.Alt.Gesamt == "" || neueEingabe(v.profil, v.faehigkeiten, v.system, k.Job).fingerabdruck().Gesamt != k.Alt.Gesamt
+	return d.Store.BewertungNeuKandidaten(ctx, d.AlteNeu, d.ExternNeu, limit, func(k store.NeuKandidat) bool {
+		return k.Vorgemerkt || k.Alt.Gesamt == "" || neueEingabe(v.profil, v.faehigkeiten, v.system, v.minPensum, k.Job).fingerabdruck().Gesamt != k.Alt.Gesamt
 	})
 }
 
@@ -268,9 +273,12 @@ func (d *Dienst) stapel(ctx context.Context, v vorlage, aufgaben []aufgabe, lauf
 			continue
 		}
 
-		ein := neueEingabe(v.profil, v.faehigkeiten, v.system, j)
-		a, modell, err := d.fragen(ctx, st, v.system, ein.nutzerText())
+		ein := neueEingabe(v.profil, v.faehigkeiten, v.system, v.minPensum, j)
+		a, modell, err := d.fragen(ctx, st, ein)
 		switch {
+		case errors.Is(err, errPensum):
+			log.Warn("Antwort verworfen: Pensum als Mangel genannt", "stelle", j.ID, "modell", st.geladen)
+			continue
 		case errors.Is(err, ErrUnbrauchbar):
 			log.Warn("Antwort verworfen", "stelle", j.ID, "modell", st.geladen)
 			if inFolge++; inFolge >= verworfenInFolge {
@@ -305,14 +313,15 @@ func (d *Dienst) stapel(ctx context.Context, v vorlage, aufgaben []aufgabe, lauf
 // fragen stellt die Frage höchstens zweimal. Ein Modell, das sich nicht laden lässt (zu wenig Speicher),
 // kostet keinen Versuch: das nächste, kleinere kommt dran und bleibt es für den Rest des Durchlaufs.
 // Der nächste Durchlauf beginnt wieder beim grössten, denn bis dahin ist vielleicht wieder Platz.
-func (d *Dienst) fragen(ctx context.Context, st *stapel, system, nutzer string) (Antwort, string, error) {
+func (d *Dienst) fragen(ctx context.Context, st *stapel, ein eingabe) (Antwort, string, error) {
 	var letzter error
+	nutzer := ein.nutzerText()
 	for versuch := 0; versuch < versuche; {
 		if st.index >= len(d.Client.modelle) {
 			return Antwort{}, "", ErrNichtLadbar
 		}
 		modell := d.Client.modelle[st.index]
-		roh, err := d.Client.chat(ctx, modell, system, nutzer, keepAliveZwischen)
+		roh, err := d.Client.chat(ctx, modell, ein.system, nutzer, keepAliveZwischen)
 		if errors.Is(err, ErrNichtLadbar) {
 			d.log().Warn("Modell nicht ladbar, das nächste kommt dran", "modell", modell, "fehler", err)
 			st.index++
@@ -323,12 +332,15 @@ func (d *Dienst) fragen(ctx context.Context, st *stapel, system, nutzer string) 
 		}
 		if err == nil {
 			var a Antwort
-			if a, err = antwortLesen(roh); err == nil {
+			if a, err = ein.lesen(roh); err == nil {
 				return a, modell, nil
 			}
 		}
 		if !errors.Is(err, ErrUnbrauchbar) {
 			return Antwort{}, "", err // Server weg oder Abbruch: der Durchlauf endet
+		}
+		if errors.Is(err, errPensum) {
+			nutzer = ein.nutzerText() + nachfrage
 		}
 		versuch++
 		letzter = err

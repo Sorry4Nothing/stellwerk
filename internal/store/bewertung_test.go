@@ -206,7 +206,7 @@ func TestBewertungNeuKandidatenOkVorVorbehalt(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	k, err := s.BewertungNeuKandidaten(ctx, false, -1, alle)
+	k, err := s.BewertungNeuKandidaten(ctx, false, false, -1, alle)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -214,7 +214,7 @@ func TestBewertungNeuKandidatenOkVorVorbehalt(t *testing.T) {
 		t.Fatalf("Reihenfolge: %+v", k)
 	}
 	// Limit 2: nur die «ok».
-	k, _ = s.BewertungNeuKandidaten(ctx, false, 2, alle)
+	k, _ = s.BewertungNeuKandidaten(ctx, false, false, 2, alle)
 	if len(k) != 2 || k[1].Job.ID != o2.ID {
 		t.Fatalf("Limit 2: %+v", k)
 	}

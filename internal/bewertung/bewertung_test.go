@@ -499,7 +499,7 @@ func TestEigenerPrompt(t *testing.T) {
 	u.d.PromptPfad = pfad
 	u.stelle("Webentwickler", "Text")
 	u.durchlauf()
-	if got := u.fake.chats[0].Messages[0].Content; got != "Eigene Regeln, erfunden." {
+	if got := u.fake.chats[0].Messages[0].Content; got != "Eigene Regeln, erfunden."+festeRegeln {
 		t.Fatalf("System-Prompt: %q", got)
 	}
 
@@ -507,7 +507,7 @@ func TestEigenerPrompt(t *testing.T) {
 	u.d.PromptPfad = filepath.Join(t.TempDir(), "fehlt.md")
 	u.stelle("Entwickler Backend", "Text")
 	u.durchlauf()
-	if got := u.fake.chats[1].Messages[0].Content; got != standardPrompt {
+	if got := u.fake.chats[1].Messages[0].Content; got != standardPrompt+festeRegeln {
 		t.Fatalf("Standard erwartet: %q", got)
 	}
 }
@@ -610,7 +610,7 @@ func TestDatenblockUndKuerzen(t *testing.T) {
 		t.Fatalf("Kürzen nach Zeichen: %q", got)
 	}
 	lang := strings.Repeat("ü", maxInserat+500)
-	n := neueEingabe("Profil", "", "System", model.Job{Titel: "T", Text: lang}).nutzerText()
+	n := neueEingabe("Profil", "", "System", 80, model.Job{Titel: "T", Text: lang}).nutzerText()
 	if strings.Count(n, "ü") != maxInserat {
 		t.Fatalf("Inserat-Text nicht auf %d Zeichen begrenzt: %d", maxInserat, strings.Count(n, "ü"))
 	}

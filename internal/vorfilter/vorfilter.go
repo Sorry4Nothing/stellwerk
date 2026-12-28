@@ -82,8 +82,7 @@ func Pruefen(c config.Vorfilter, j model.Job) (ergebnis, grund string) {
 		gruende = append(gruende, "IT, aber kein Stichwort")
 	}
 
-	// Nur das Maximum zählt: «60–100 %» ist okay. Unbekannt (0) bleibt drin.
-	if j.PensumMax > 0 && j.PensumMax < c.MinPensum {
+	if PensumZuTief(c.MinPensum, j) {
 		gruende = append(gruende, fmt.Sprintf("Pensum %d %%, du suchst ab %d %%", j.PensumMax, c.MinPensum))
 	}
 
@@ -92,6 +91,12 @@ func Pruefen(c config.Vorfilter, j model.Job) (ergebnis, grund string) {
 		return model.VorfilterVorbehalt, strings.Join(gruende, " · ")
 	}
 	return model.VorfilterOK, ""
+}
+
+// PensumZuTief sagt, ob das Pensum der Stelle das Mindestpensum nicht erreicht.
+// Nur das Maximum zählt: «60–100 %» ist okay. Unbekannt (0) ist nie zu tief.
+func PensumZuTief(minPensum int, j model.Job) bool {
+	return j.PensumMax > 0 && j.PensumMax < minPensum
 }
 
 // IstIT sagt, ob eine Stelle zur IT gehört: ein Stichwort aus dem Suchprofil kommt vor oder der Titel ist klar IT.

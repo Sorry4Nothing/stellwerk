@@ -437,7 +437,7 @@ func (s *Store) JobAendern(ctx context.Context, id int64, a JobAenderung) error 
 }
 
 // MatchSetzen trägt die Bewertung ein, die von aussen kommt (über die API, z. B. vom MCP-Server).
-// Sie hat keinen Fingerabdruck: das lokale Modell ersetzt sie erst mit STELLWERK_LLM_ALTE_NEU=ja.
+// Das lokale Modell überschreibt sie nur auf Befehl (STELLWERK_LLM_ALTE_NEU=alle).
 func (s *Store) MatchSetzen(ctx context.Context, id int64, match int, passt, fehlt string) error {
 	if match < 0 || match > 100 {
 		return errors.New("match muss zwischen 0 und 100 liegen")

@@ -20,6 +20,10 @@ const zuBewerten = `vorfilter IN ('ok', 'vorbehalt') AND match IS NULL AND abgel
 // okZuerst sortiert Stellen mit Vorfilter «ok» vor «vorbehalt»; innerhalb der Gruppe gilt die weitere Ordnung.
 const okZuerst = `(vorfilter = 'ok') DESC`
 
+// extern sind Bewertungen, die nicht vom lokalen Modell stammen (API, MCP, Import). Leer heisst: aus der Zeit, bevor
+// Stellwerk die Herkunft festhielt; damals gab es das Modell noch nicht. Diese überschreibt es nur auf Befehl.
+const extern = `(bewertung_hash IS NULL AND bewertet_von IN ('', 'extern'))`
+
 // ohneText: nur Leerraum (Leerzeichen, Tabulator, Zeilenumbruch) zählt als leer.
 const ohneText = `TRIM(text, ' ' || char(9, 10, 13)) = ''`
 
@@ -71,7 +75,7 @@ func (s *Store) TextFehltMarkieren(ctx context.Context) (int, error) {
 }
 
 // Fingerabdruck hält fest, woraus eine Bewertung entstand: je ein Hash für Suchprofil, Fähigkeiten,
-// Bewertungs-Prompt und Inserat, dazu der Hash über alle vier. Leer (Gesamt == "") heisst: ohne
+// Bewertungs-Prompt, Inserat und Pensum-Prüfung, dazu der Hash über alle fünf. Leer (Gesamt == "") heisst: ohne
 // Fingerabdruck bewertet. Berechnet wird er im Paket bewertung, der Store legt ihn nur ab.
 type Fingerabdruck struct {
 	Gesamt       string `json:"-"`
@@ -79,6 +83,7 @@ type Fingerabdruck struct {
 	Faehigkeiten string `json:"faehigkeiten"`
 	Prompt       string `json:"prompt"`
 	Inserat      string `json:"inserat"`
+	Pensum       string `json:"pensum"`
 }
 
 // spalten gibt den Fingerabdruck für die Datenbank zurück: Gesamt-Hash und Teile als JSON, beides NULL ohne Fingerabdruck.
@@ -125,13 +130,14 @@ func (z *zeileMitFingerabdruck) Scan(dest ...any) error {
 
 // BewertungNeuKandidaten liefert Stellen mit Match, die neu bewertet werden dürfen: Status «gefunden» oder
 // «dossier_bereit», Vorfilter «ok» oder «vorbehalt», nicht abgelaufen, mit Text. Ab «beworben» bleibt der Match stehen.
-// Stellen ohne Fingerabdruck kommen nur mit alteNeu, vorgemerkte (neu_bewerten) immer. «ok» vor «vorbehalt», dann älteste Bewertung zuerst. Ob sich die Eingaben
+// Bewertungen des Modells ohne Fingerabdruck kommen nur mit alteNeu, vorgemerkte (neu_bewerten) immer. Von aussen
+// gesetzte kommen nur mit externNeu, auch wenn sie vorgemerkt sind. «ok» vor «vorbehalt», dann älteste Bewertung zuerst. Ob sich die Eingaben
 // geändert haben, entscheidet brauchtNeu; behalten werden höchstens limit Stellen (limit < 0: alle).
-func (s *Store) BewertungNeuKandidaten(ctx context.Context, alteNeu bool, limit int, brauchtNeu func(NeuKandidat) bool) ([]NeuKandidat, error) {
+func (s *Store) BewertungNeuKandidaten(ctx context.Context, alteNeu, externNeu bool, limit int, brauchtNeu func(NeuKandidat) bool) ([]NeuKandidat, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT `+jobSpalten+`, bewertung_hash, bewertung_teile, neu_bewerten FROM job
 		WHERE vorfilter IN ('ok', 'vorbehalt') AND abgelaufen = 0 AND status IN ('gefunden', 'dossier_bereit')
-		AND match IS NOT NULL AND NOT `+ohneText+` AND (bewertung_hash IS NOT NULL OR neu_bewerten = 1 OR ?)
-		ORDER BY `+okZuerst+`, neu_bewerten DESC, COALESCE(bewertet_am, ''), id`, boolInt(alteNeu))
+		AND match IS NOT NULL AND NOT `+ohneText+` AND CASE WHEN `+extern+` THEN ? ELSE bewertung_hash IS NOT NULL OR neu_bewerten = 1 OR ? END
+		ORDER BY `+okZuerst+`, neu_bewerten DESC, COALESCE(bewertet_am, ''), id`, boolInt(externNeu), boolInt(alteNeu))
 	if err != nil {
 		return nil, err
 	}

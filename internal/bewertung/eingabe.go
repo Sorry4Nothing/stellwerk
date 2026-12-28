@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -18,27 +19,39 @@ import (
 const (
 	maxFaehigkeiten    = 200 // so viele Kenntnisse gehen höchstens ans Modell
 	maxFaehigkeitName  = 60
-	fingerabdruckStand = "stellwerk-bewertung-1" // ändert sich, wenn die Art des Hashens ändert
+	fingerabdruckStand = "stellwerk-bewertung-2" // ändert sich, wenn die Art des Hashens ändert
 
 	grundOhneHash = "noch nie mit Fingerabdruck bewertet"
 )
 
 // eingabe ist genau das, was ins Modell geht und die Bewertung beeinflusst, so wie es im Prompt steht
-// (nach dem Kürzen): Suchprofil, Fähigkeiten, System-Prompt und Inserat. Der Modellname gehört nicht
-// dazu: ein Modellwechsel allein löst keine Neubewertung aus.
+// (nach dem Kürzen): Suchprofil, Fähigkeiten, System-Prompt, Inserat und das Ergebnis der Pensum-Prüfung.
+// Der Modellname gehört nicht dazu: ein Modellwechsel allein löst keine Neubewertung aus.
 type eingabe struct {
-	profil, faehigkeiten, system, inserat string
+	profil, faehigkeiten, system, inserat, pensum string
+
+	// Nur zum Prüfen der Antwort (lesen), nicht Teil des Fingerabdrucks.
+	pensumErg        pensumErgebnis
+	spanne           *regexp.Regexp // das Pensum der Stelle als Text, etwa «60–100»; nil, wenn es keine Spanne ist
+	erfahrungGenuegt bool           // Abschluss «oder gleichwertige Erfahrung»
 }
 
-func neueEingabe(profil, faehigkeiten, system string, j model.Job) eingabe {
+func neueEingabe(profil, faehigkeiten, system string, minPensum int, j model.Job) eingabe {
 	pensum := "unbekannt"
 	if j.PensumMax > 0 {
 		pensum = fmt.Sprintf("%d–%d %%", j.PensumMin, j.PensumMax)
 	}
+	erg, pensumText := pensumPruefen(minPensum, j)
+	var spanne *regexp.Regexp
+	if j.PensumMin > 0 && j.PensumMin < j.PensumMax {
+		spanne = regexp.MustCompile(fmt.Sprintf(`\b%d\s*%%?\s*(?:-|–|—|bis)\s*%d\b`, j.PensumMin, j.PensumMax))
+	}
 	return eingabe{
-		profil:       datenblock(profil, maxProfil),
-		faehigkeiten: faehigkeiten,
-		system:       system,
+		pensum: pensumText, pensumErg: erg, spanne: spanne,
+		erfahrungGenuegt: statt.MatchString(strings.ToLower(j.Text)),
+		profil:           datenblock(profil, maxProfil),
+		faehigkeiten:     faehigkeiten,
+		system:           system,
 		inserat: fmt.Sprintf("Titel: %s\nFirma: %s\nOrt: %s\nPensum: %s\n\nText:\n%s",
 			datenblock(j.Titel, 300), datenblock(j.Firma, 200), datenblock(j.Ort, 200), pensum, datenblock(j.Text, maxInserat)),
 	}
@@ -51,7 +64,7 @@ func (e eingabe) nutzerText() string {
 	if e.faehigkeiten != "" {
 		b.WriteString("<faehigkeiten>\n" + e.faehigkeiten + "\n</faehigkeiten>\n\n")
 	}
-	b.WriteString("<inserat>\n" + e.inserat + "\n</inserat>\n\nBewerte das Inserat nach dem Suchprofil. Antworte nur mit dem JSON.")
+	b.WriteString("<inserat>\n" + e.inserat + "\n</inserat>\n\n<pensum>\n" + e.pensum + "\n</pensum>\n\nBewerte das Inserat nach dem Suchprofil. Antworte nur mit dem JSON.")
 	return b.String()
 }
 
@@ -60,11 +73,11 @@ func hash(s string) string {
 	return hex.EncodeToString(h[:])
 }
 
-// fingerabdruck hasht jeden Teil für sich. Der Gesamt-Hash geht über die vier Einzel-Hashes (je 64 Zeichen),
+// fingerabdruck hasht jeden Teil für sich. Der Gesamt-Hash geht über die fünf Einzel-Hashes (je 64 Zeichen),
 // darum kann kein Inhalt in den Nachbarteil rutschen.
 func (e eingabe) fingerabdruck() store.Fingerabdruck {
-	f := store.Fingerabdruck{Profil: hash(e.profil), Faehigkeiten: hash(e.faehigkeiten), Prompt: hash(e.system), Inserat: hash(e.inserat)}
-	f.Gesamt = hash(strings.Join([]string{fingerabdruckStand, f.Profil, f.Faehigkeiten, f.Prompt, f.Inserat}, "\n"))
+	f := store.Fingerabdruck{Profil: hash(e.profil), Faehigkeiten: hash(e.faehigkeiten), Prompt: hash(e.system), Inserat: hash(e.inserat), Pensum: hash(e.pensum)}
+	f.Gesamt = hash(strings.Join([]string{fingerabdruckStand, f.Profil, f.Faehigkeiten, f.Prompt, f.Inserat, f.Pensum}, "\n"))
 	return f
 }
 
@@ -122,6 +135,9 @@ func grundNeu(k store.NeuKandidat, neu store.Fingerabdruck) string {
 	}
 	if alt.Inserat != neu.Inserat {
 		g = append(g, grundInserat(j))
+	}
+	if alt.Pensum != "" && alt.Pensum != neu.Pensum { // leer: vor der Pensum-Prüfung bewertet
+		g = append(g, "Pensum-Prüfung geändert")
 	}
 	if len(g) == 0 {
 		if k.Vorgemerkt {

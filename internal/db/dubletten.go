@@ -370,6 +370,7 @@ type textStand struct {
 	rang           int
 	match          sql.NullInt64
 	bewertetAm     sql.NullString
+	extern         bool // Bewertung von aussen, nicht vom Modell (gleiche Regel wie im Store)
 }
 
 // wert ist der Rang, mit dem der Text zählt: ohne Text 0, tiefer als jeder echte Text.
@@ -381,8 +382,9 @@ func (t textStand) wert() int {
 }
 
 func textStandLaden(ctx context.Context, tx *sql.Tx, id int64) (t textStand, err error) {
-	err = tx.QueryRowContext(ctx, `SELECT text, text_rang, match, bewertet_am, erstmals_gesehen
-		FROM job WHERE id = ?`, id).Scan(&t.text, &t.rang, &t.match, &t.bewertetAm, &t.erstmals)
+	err = tx.QueryRowContext(ctx, `SELECT text, text_rang, match, bewertet_am, erstmals_gesehen,
+		match IS NOT NULL AND bewertung_hash IS NULL AND bewertet_von IN ('', 'extern')
+		FROM job WHERE id = ?`, id).Scan(&t.text, &t.rang, &t.match, &t.bewertetAm, &t.erstmals, &t.extern)
 	return t, err
 }
 
@@ -392,6 +394,7 @@ func textStandLaden(ctx context.Context, tx *sql.Tx, id int64) (t textStand, err
 // Bewertung, dann das spätere erstmals_gesehen; sonst bleibt der Text von w. Die Bewertung gehört
 // zum Text. Hat nur die andere Stelle eine, bleibt diese vorläufig; vorlaeufig ist true, wenn der
 // Text dann ein anderer ist und die Stelle neu bewertet werden soll (neu_bewerten).
+// Eine Bewertung von aussen weicht nie einer des Modells: hat nur eine Stelle eine solche, gilt sie.
 func textUndBewertung(ctx context.Context, tx *sql.Tx, w, l int64) (textVonL, bewertungVonL, vorlaeufig bool, err error) {
 	sw, err := textStandLaden(ctx, tx, w)
 	if err != nil {
@@ -423,6 +426,8 @@ func textUndBewertung(ctx context.Context, tx *sql.Tx, w, l int64) (textVonL, be
 	if !geber.match.Valid && andere.match.Valid {
 		bewertungVonL = !textVonL
 		vorlaeufig = geber.text != andere.text
+	} else if geber.match.Valid && andere.extern && !geber.extern {
+		bewertungVonL = !textVonL
 	}
 	return textVonL, bewertungVonL, vorlaeufig, nil
 }

@@ -152,7 +152,7 @@ func run(log *slog.Logger) error {
 		if err != nil {
 			return err
 		}
-		bewerter = &bewertung.Dienst{Store: st, Client: llm, ProfilPfad: cfg.ProfilPfad, PromptPfad: cfg.BewertungPrompt, Regeln: einst.Vorfilter, AlteNeu: cfg.LLMAlteNeu, Log: log}
+		bewerter = &bewertung.Dienst{Store: st, Client: llm, ProfilPfad: cfg.ProfilPfad, PromptPfad: cfg.BewertungPrompt, Regeln: einst.Vorfilter, AlteNeu: cfg.LLMAlteNeu, ExternNeu: cfg.LLMExternNeu, Log: log}
 		lauf.Nachlauf = bewerter.Anstossen
 		bewerter.Anstossen(ctx) // Rückstand vom letzten Mal
 		log.Info("Bewertung mit lokalem Modell eingerichtet", "modelle", len(cfg.LLMModelle))

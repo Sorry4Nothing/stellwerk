@@ -16,7 +16,9 @@ import (
 	"github.com/Sorry4Nothing/stellwerk/internal/bewertung"
 	"github.com/Sorry4Nothing/stellwerk/internal/config"
 	"github.com/Sorry4Nothing/stellwerk/internal/db"
+	"github.com/Sorry4Nothing/stellwerk/internal/einstellungen"
 	"github.com/Sorry4Nothing/stellwerk/internal/store"
+	"github.com/Sorry4Nothing/stellwerk/internal/vorfilter"
 )
 
 // vergleichen ist «stellwerk bewertung-vergleich»: dieselben Stellen mit mehreren Modellen bewerten
@@ -71,7 +73,9 @@ func vergleichen(log *slog.Logger, args []string, aus io.Writer) error {
 		return err
 	}
 	defer d.Close()
-	v := &bewertung.Vergleich{Store: store.New(d), Client: llm, ProfilPfad: cfg.ProfilPfad, PromptPfad: cfg.BewertungPrompt, Erwartet: soll, Log: log}
+	st := store.New(d)
+	einst := &einstellungen.Dienst{Store: st, Datei: cfg.Datei, Log: log, Profil: &vorfilter.ProfilDatei{Pfad: cfg.ProfilPfad, Log: log}}
+	v := &bewertung.Vergleich{Store: st, Client: llm, ProfilPfad: cfg.ProfilPfad, PromptPfad: cfg.BewertungPrompt, MinPensum: einst.Vorfilter(ctx).MinPensum, Erwartet: soll, Log: log}
 	return v.Ausfuehren(ctx, ids, aus)
 }
 

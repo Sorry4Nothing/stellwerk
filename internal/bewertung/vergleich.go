@@ -22,6 +22,7 @@ type Vergleich struct {
 	Client     *Client // seine Modellliste ist die der Vergleichsmodelle
 	ProfilPfad string
 	PromptPfad string
+	MinPensum  int           // wirksames Mindestpensum, wie im Betrieb
 	Erwartet   map[int64]int // Stellen-ID zu erwartetem Match, optional
 	Log        *slog.Logger  // nur Modellnamen und Fehlerarten, nie Inhalte
 }
@@ -106,7 +107,8 @@ func (v *Vergleich) modell(ctx context.Context, name, profil, faehig, system str
 		}
 
 		start := time.Now()
-		roh, zaehler, err := v.Client.chatMitZaehlern(ctx, name, antwortSchema, system, neueEingabe(profil, faehig, system, j).nutzerText(), keepAliveZwischen)
+		ein := neueEingabe(profil, faehig, system, v.MinPensum, j)
+		roh, zaehler, err := v.Client.chatMitZaehlern(ctx, name, antwortSchema, system, ein.nutzerText(), keepAliveZwischen)
 		z.Dauer, z.Angefragt = time.Since(start), true
 
 		if errors.Is(err, ErrNichtLadbar) && ersteAntwort {
@@ -138,7 +140,7 @@ func (v *Vergleich) modell(ctx context.Context, name, profil, faehig, system str
 
 		if err == nil {
 			var a Antwort
-			if a, err = antwortLesen(roh); err == nil {
+			if a, err = ein.lesen(roh); err == nil {
 				match, passt, fehlt := a.Regeln()
 				z.Match, z.Passt, z.Fehlt = &match, passt, fehlt
 				continue
@@ -168,6 +170,8 @@ func zellFehler(err error) string {
 		return "abgebrochen"
 	case strings.Contains(err.Error(), "Zeitlimit"):
 		return "Fehler: Zeitlimit"
+	case errors.Is(err, errPensum):
+		return "verworfen: Pensum als Mangel"
 	case errors.Is(err, ErrUnbrauchbar):
 		return "ungültig"
 	}
