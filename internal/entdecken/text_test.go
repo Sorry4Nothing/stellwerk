@@ -361,3 +361,38 @@ func TestTextEigeneSeiteGesperrt(t *testing.T) {
 		}
 	}
 }
+
+func TestTextAnderesKuerzelIstAndereFirma(t *testing.T) {
+	a := &attrappe{seiten: map[string]string{seiteBeispiel: seiteMit(posting("Sachbearbeiter Buchhaltung", "Musterstadt", "Text", "https://karriere.beispiel.example/stelle/1"))}}
+	u := neueTextUmgebung(t, a)
+	u.firma(t, "beispiel.example", "Stadt Beispiel (ABC)", seiteBeispiel)
+	j := u.mailStelle(t, "Stadt Beispiel (DEF)", "Sachbearbeiter Buchhaltung", "")
+
+	u.e.Ergaenzen(context.Background())
+
+	if len(a.abgerufen) != 0 || u.job(t, j.ID).Text != "" {
+		t.Errorf("Abrufe %v, Text %q", a.abgerufen, u.job(t, j.ID).Text)
+	}
+}
+
+// Eine angehaltene Quelle sperrt die Firma auch in der anderen Schreibweise des Namens.
+func TestTextAngehalteneQuelleInAndererSchreibweise(t *testing.T) {
+	ctx := context.Background()
+	a := &attrappe{seiten: map[string]string{seiteBeispiel: seiteMit(posting("Sachbearbeiter Buchhaltung", "Bern", "Text", "https://karriere.beispiel.example/stelle/1"))}}
+	u := neueTextUmgebung(t, a)
+	u.firma(t, "beispiel.example", "Beispiel Bern", seiteBeispiel)
+	q, err := u.st.QuelleAnlegen(ctx, "Beispiel AG, Bern", model.ArtFirma, "https://andere.example/jobs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := u.st.QuelleZustandSetzen(ctx, q.ID, model.ZustandAngehalten, "Test"); err != nil {
+		t.Fatal(err)
+	}
+	u.mailStelle(t, "Beispiel Bern", "Sachbearbeiter Buchhaltung", "")
+
+	u.e.Ergaenzen(ctx)
+
+	if len(a.abgerufen) != 0 {
+		t.Errorf("Abrufe %v", a.abgerufen)
+	}
+}

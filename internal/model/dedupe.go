@@ -2,6 +2,7 @@ package model
 
 import (
 	"net/url"
+	"regexp"
 	"sort"
 	"strings"
 )
@@ -27,6 +28,16 @@ var (
 	// Rechtsformen und Zusätze, die eine Firma nicht unterscheiden.
 	firmaZusaetze = wortMenge("ag", "gmbh", "sa", "sarl", "ltd", "inc", "holding", "group", "gruppe",
 		"schweiz", "switzerland", "suisse", "svizzera", "ch")
+	rechtsformen = wortMenge("ag", "gmbh", "sa", "sarl", "ltd", "inc")
+	// Orte, die nach einer Rechtsform nur den Standort nennen: «Muster AG (Bern)».
+	// shortcut: nur grössere Orte; andere bleiben Teil des Namens (zwei Einträge statt einer falschen
+	// Zusammenlegung). Bei Bedarf ergänzen.
+	firmenorte = wortMenge("zuerich", "genf", "geneve", "basel", "bern", "lausanne", "winterthur", "luzern",
+		"st gallen", "lugano", "biel", "thun", "bellinzona", "koeniz", "freiburg", "fribourg", "schaffhausen",
+		"chur", "uster", "sion", "neuenburg", "neuchatel", "zug", "yverdon", "dietikon", "dietlikon",
+		"duebendorf", "kloten", "wallisellen", "buelach", "baden", "aarau", "olten", "solothurn", "frauenfeld",
+		"kreuzlingen", "wil", "rapperswil", "baar", "cham", "emmen", "kriens", "liestal", "muttenz", "pratteln",
+		"glarus", "altdorf", "schwyz", "stans", "sarnen", "herisau", "appenzell", "delemont", "davos")
 	// Stufen und Rollen: kommt eines nur in einem der beiden Titel vor, sind es zwei Stellen.
 	titelStufen = wortMenge("senior", "junior", "lead", "leiter", "leiterin", "leitung", "head", "chef", "chefin",
 		"praktikant", "praktikantin", "praktikum", "lehrling", "lernende", "lernender", "trainee", "assistent",
@@ -51,16 +62,89 @@ func hatZiffer(s string) bool {
 	return strings.ContainsAny(s, "0123456789")
 }
 
+var (
+	// firmaTrenner teilt einen Firmennamen in Teile: Klammern, Komma, Strichpunkt, «|», Gedankenstrich,
+	// dazu «-» und «/» zwischen Leerzeichen («Meier-Muster» bleibt ein Name). U+0096 ist ein falsch
+	// dekodierter Gedankenstrich.
+	firmaTrenner = regexp.MustCompile(`[()\[\],;|–—\x{96}]|\s[-/]\s`)
+	firmaKuerzel = regexp.MustCompile(`^\p{Lu}{2,6}$`)
+)
+
+// firmenname ist ein zerlegter Firmenname (siehe firmaTeile).
+type firmenname struct {
+	woerter  []string // ohne Rechtsform, Kürzel und Standort
+	zweiter  int      // Index des ersten Worts nach dem ersten Trennzeichen, 0 = der Name hat nur einen Teil
+	kuerzel  []string
+	standort []string // der weggelassene Ort oder Kanton
+}
+
+// firmaTeile zerlegt den Firmennamen.
+//   - Ein Kürzel ist ein eigener Teil am Ende aus 2 bis 6 Grossbuchstaben: «Stadt X, Amt Y (ABC)». Folgt noch
+//     ein Name, gehört es dazu: «Muster (IT) Services». Ist alles gross geschrieben, ist keines erkennbar.
+//   - Ein bekannter Ort oder Kanton nach einer Rechtsform ist der Standort: «Muster AG (Bern)».
+//   - Alles andere gehört zum Namen: «Stadt X – Amt Y» und «Stadt X (Amt Z)» sind zwei Arbeitgeber.
+func firmaTeile(firma string) (f firmenname) {
+	gemischt := firma != strings.ToUpper(firma)
+	rechtsform := false
+	for _, teil := range firmaTrenner.Split(firma, -1) {
+		n := normal(teil)
+		if len(f.woerter) > 0 && gemischt && !firmaZusaetze[n] && !(rechtsform && kantone[n]) &&
+			firmaKuerzel.MatchString(strings.TrimSpace(teil)) {
+			f.kuerzel = append(f.kuerzel, n)
+			continue
+		}
+		t := strings.Fields(n)
+		erstes := true
+		for i, w := range t {
+			if rechtsform && len(f.woerter) > 0 && (i == 0 || rechtsformen[t[i-1]]) && istFirmenort(t[i:]) {
+				f.standort = append(f.standort, t[i:]...)
+				break
+			}
+			rechtsform = rechtsform || rechtsformen[w]
+			if firmaZusaetze[w] {
+				continue
+			}
+			if erstes && f.zweiter == 0 {
+				f.zweiter = len(f.woerter)
+			}
+			erstes = false
+			f.woerter = append(append(f.woerter, f.kuerzel...), zuerich(w))
+			f.kuerzel = nil
+		}
+	}
+	return f
+}
+
+func istFirmenort(w []string) bool {
+	if w[0] == "stadt" || w[0] == "kanton" { // ein Arbeitgeber, kein Standort
+		return false
+	}
+	stadt, _ := ortTeile(strings.Join(w, " "))
+	return firmenorte[stadt] || kantone[stadt]
+}
+
 // FirmaKey ist der Hilfsschlüssel für «gleiche Firma»: ohne Rechtsform («AG», «GmbH», «SA», «Sàrl»,
 // «Ltd», «Inc», «Holding», «Group», «Schweiz», «Switzerland», «(CH)») und ohne Ortszusatz am Ende
-// (der Ort der Stelle). Leer, wenn nichts übrig bleibt: dann gibt es keine unscharfe Zusammenlegung.
+// (der Ort der Stelle), ohne Kürzel und Standort als Zusatz (siehe firmaTeile). Er allein genügt nicht:
+// Merkmale.GleicheFirma vergleicht auch Kürzel, Standort und FirmaKeyVoll.
+// Leer, wenn nichts übrig bleibt: dann gibt es keine unscharfe Zusammenlegung.
 func FirmaKey(firma, ort string) string {
+	return ohneOrt(firmaTeile(firma).woerter, ort)
+}
+
+// FirmaKeyVoll ist wie FirmaKey, aber mit Kürzel und Standort. Er beginnt mit demselben Wort wie FirmaKey.
+func FirmaKeyVoll(firma, ort string) string {
 	var w []string
 	for _, t := range strings.Fields(normal(firma)) {
 		if !firmaZusaetze[t] {
 			w = append(w, zuerich(t))
 		}
 	}
+	return ohneOrt(w, ort)
+}
+
+// ohneOrt fügt die Wörter zusammen und lässt den Ort der Stelle am Ende weg.
+func ohneOrt(w []string, ort string) string {
 	stadt, _ := ortTeile(ort)
 	if o := strings.Fields(stadt); len(o) > 0 && len(w) > len(o) && strings.Join(w[len(w)-len(o):], " ") == stadt {
 		w = w[:len(w)-len(o)]
@@ -102,14 +186,25 @@ func ortTeile(ort string) (stadt, kanton string) {
 // in die Fund-Adresse noch in die Datenbank.
 var persoenlicheParameter = wortMenge("gclid", "fbclid", "hash", "profile-id", "uid", "mid", "reference-date")
 
-// istTracking sagt, ob ein Abfrageparameter entfernt wird: utm_* und die persönlichen Parameter.
-func istTracking(name string) bool {
+// istTracking sagt, ob ein Abfrageparameter entfernt wird: utm_*, die persönlichen Parameter und bei
+// jobs.ch «pid». Bei anderen Hosts kann «pid» die Stelle bestimmen und bleibt.
+func istTracking(host, name string) bool {
 	l := strings.ToLower(name)
-	return strings.HasPrefix(l, "utm_") || persoenlicheParameter[l]
+	return strings.HasPrefix(l, "utm_") || persoenlicheParameter[l] || l == "pid" && hostGehoertZu(host, "jobs.ch")
 }
 
+// inseratNummer ist die Nummer im Pfad einer Detailseite von jobs.ch: Ziffern oder eine UUID.
+var inseratNummer = regexp.MustCompile(`(?i)/detail/(\d+|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?:/|$)`)
+
+// inseratPrefix beginnt den AdresseKey eines Inserats mit Nummer. Andere Schlüssel haben nach dem Host
+// immer «/» oder «?», nie «#».
+const inseratPrefix = "jobs.ch#"
+
+// IstInseratKey sagt, ob ein AdresseKey für genau ein Inserat steht (jobs.ch mit Nummer).
+func IstInseratKey(key string) bool { return strings.HasPrefix(key, inseratPrefix) }
+
 // AdresseBereinigen entfernt Tracking- und persönliche Parameter (utm_*, gclid, fbclid, hash, profile-id,
-// uid, mid, reference-date) aus der Adresse. Der Rest bleibt unverändert, auch die Reihenfolge der
+// uid, mid, reference-date, bei jobs.ch auch pid) aus der Adresse. Der Rest bleibt unverändert, auch die Reihenfolge der
 // übrigen Parameter. Was keine http-Adresse ist, kommt unverändert zurück.
 func AdresseBereinigen(roh string) string {
 	roh = strings.TrimSpace(roh)
@@ -120,7 +215,7 @@ func AdresseBereinigen(roh string) string {
 	var bleibt []string
 	for _, teil := range strings.Split(u.RawQuery, "&") {
 		name, _, _ := strings.Cut(teil, "=")
-		if n, err := url.QueryUnescape(name); err != nil || !istTracking(n) {
+		if n, err := url.QueryUnescape(name); err != nil || !istTracking(u.Hostname(), n) {
 			if teil != "" {
 				bleibt = append(bleibt, teil)
 			}
@@ -132,16 +227,22 @@ func AdresseBereinigen(roh string) string {
 
 // AdresseKey bereinigt eine Fund-Adresse: ohne Tracking- und persönliche Parameter (siehe
 // AdresseBereinigen), Fragment, abschliessenden Schrägstrich, Gross/Klein beim Host und ohne
-// http/https. Leer, wenn es keine brauchbare Stellenadresse ist (keine http-Adresse, oder nur eine
+// http/https. Eine Detailseite von jobs.ch mit Inserat-Nummer ergibt nur diese Nummer, egal unter
+// welcher Sprache oder Unterdomäne (siehe IstInseratKey). Leer, wenn es keine brauchbare Stellenadresse ist (keine http-Adresse, oder nur eine
 // Startseite).
 func AdresseKey(roh string) string {
 	u, err := url.Parse(strings.TrimSpace(roh))
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return ""
 	}
+	if hostGehoertZu(u.Hostname(), "jobs.ch") {
+		if m := inseratNummer.FindStringSubmatch(u.Path); m != nil {
+			return inseratPrefix + strings.ToLower(m[1])
+		}
+	}
 	q := u.Query()
 	for k := range q {
-		if istTracking(k) {
+		if istTracking(u.Hostname(), k) {
 			q.Del(k)
 		}
 	}
@@ -158,17 +259,24 @@ func AdresseKey(roh string) string {
 
 // Merkmale sind die bereinigten Teile einer Stelle, mit denen man Stellen vergleicht.
 type Merkmale struct {
-	Firma   string          // FirmaKey
-	Stadt   string          // Ort ohne Postleitzahl und Kanton
-	Kanton  string          // "" = unbekannt
-	Woerter map[string]bool // Titel ohne Geschlecht, Pensum und Füllwörter
-	Folge   []string        // dieselben Wörter in der Reihenfolge des Titels (mit Wiederholungen)
+	Firma      string          // FirmaKey
+	FirmaVoll  string          // FirmaKeyVoll
+	Kuerzel    string          // Kürzel als Zusatz zur Firma («abc»), "" = keines
+	Standort   string          // Ort als Zusatz zur Firma («Muster AG (Bern)»), "" = keiner
+	mehrteilig bool            // der Name ohne Zusätze hat mehrere Teile («Stadt X, Amt Y»)
+	Stadt      string          // Ort ohne Postleitzahl und Kanton
+	Kanton     string          // "" = unbekannt
+	Woerter    map[string]bool // Titel ohne Geschlecht, Pensum und Füllwörter
+	Folge      []string        // dieselben Wörter in der Reihenfolge des Titels (mit Wiederholungen)
 }
 
 // NeueMerkmale bereinigt Firma, Titel und Ort.
 func NeueMerkmale(firma, titel, ort string) Merkmale {
 	stadt, kanton := ortTeile(ort)
-	m := Merkmale{Firma: FirmaKey(firma, ort), Stadt: stadt, Kanton: kanton, Woerter: map[string]bool{}}
+	f := firmaTeile(firma)
+	m := Merkmale{Firma: ohneOrt(f.woerter, ort), FirmaVoll: FirmaKeyVoll(firma, ort), Kuerzel: strings.Join(f.kuerzel, " "),
+		Standort: strings.Join(f.standort, " "), Stadt: stadt, Kanton: kanton, Woerter: map[string]bool{}}
+	m.mehrteilig = f.zweiter > 0 && len(strings.Fields(m.Firma)) > f.zweiter
 	for _, t := range strings.Fields(normal(titel)) {
 		if !titelFuellwoerter[t] {
 			m.Woerter[t] = true
@@ -232,15 +340,74 @@ func (a Merkmale) GleicheStufe(b Merkmale) bool {
 	return true
 }
 
+// GleicheFirma gilt beim Speichern: der volle Name ist gleich, oder der Name ohne Zusätze ist gleich und
+//   - die Kürzel sind gleich, oder eines fehlt und der Name hat mehrere Teile («Stadt X, Amt Y (ABC)»).
+//     «Stadt X» und «Stadt X (ABC)» bleiben getrennt: ABC kann eines von vielen Ämtern sein.
+//   - nennt ein Name einen Standort, haben beide Stellen denselben Ort. Fehlt der Ort, gilt der Standort.
+func (a Merkmale) GleicheFirma(b Merkmale) bool {
+	if a.Firma == "" || b.Firma == "" {
+		return false
+	}
+	if a.FirmaVoll == b.FirmaVoll {
+		return true
+	}
+	if a.Firma != b.Firma || a.Kuerzel != b.Kuerzel && (a.Kuerzel != "" && b.Kuerzel != "" || !a.mehrteilig && !b.mehrteilig) {
+		return false
+	}
+	x, y := a.mitStandort(), b.mitStandort()
+	return a.Standort == "" && b.Standort == "" || x.Stadt != "" && y.Stadt != "" && ortGleich(x, y)
+}
+
+// WohlGleicheFirma ist die lockere Fassung für die Paare, über die der Mensch entscheidet: gleicher Name ohne
+// Zusätze, und weder Kürzel noch Standort widersprechen sich. Eine fehlende Angabe ist kein Widerspruch.
+func (a Merkmale) WohlGleicheFirma(b Merkmale) bool {
+	return a.GleicheFirma(b) || a.Firma != "" && a.Firma == b.Firma &&
+		(a.Kuerzel == "" || b.Kuerzel == "" || a.Kuerzel == b.Kuerzel) &&
+		(a.Standort == "" && b.Standort == "" || ortGleich(a.mitStandort(), b.mitStandort()))
+}
+
+// MitFirmaVon liefert a mit den Firmenangaben von b.
+func (a Merkmale) MitFirmaVon(b Merkmale) Merkmale {
+	a.Firma, a.FirmaVoll, a.Kuerzel, a.Standort, a.mehrteilig = b.Firma, b.FirmaVoll, b.Kuerzel, b.Standort, b.mehrteilig
+	return a
+}
+
+// mitStandort: ohne Ort der Stelle gilt der Standort aus dem Firmennamen als Ort.
+func (a Merkmale) mitStandort() Merkmale {
+	if a.Stadt == "" {
+		a.Stadt, a.Kanton = ortTeile(a.Standort)
+	}
+	return a
+}
+
 // GleicheStelle: gleiche Firma (nach Bereinigung, nie leer), ähnlicher Titel
 // (SchwelleTitel) und gleicher oder leerer Ort.
 func (a Merkmale) GleicheStelle(b Merkmale) bool {
-	return a.Firma != "" && a.Firma == b.Firma && ortGleich(a, b) && titelAehnlichkeit(a, b) >= SchwelleTitel
+	return a.GleicheFirma(b) && ortGleich(a, b) && titelAehnlichkeit(a, b) >= SchwelleTitel
 }
 
 // GleicheStelleAnGleicherAdresse: a und b wurden unter derselben bereinigten Adresse gefunden.
 // Dann genügt eine nicht widersprechende Firma (gleich oder eine leer) und ein klar ähnlicher
 // Titel (SchwelleTitelAdresse); der Ort darf abweichen.
 func (a Merkmale) GleicheStelleAnGleicherAdresse(b Merkmale) bool {
-	return (a.Firma == b.Firma || a.Firma == "" || b.Firma == "") && titelAehnlichkeit(a, b) >= SchwelleTitelAdresse
+	return (a.GleicheFirma(b) || a.Firma == "" || b.Firma == "") && titelAehnlichkeit(a, b) >= SchwelleTitelAdresse
+}
+
+// GleicheStelleBeiAdresse: a und b wurden unter derselben Adresse mit diesem AdresseKey gefunden.
+// Steht er für ein Inserat mit Nummer, ist es dieselbe Stelle, auch wenn Titel, Ort oder Firma
+// abweichen. Nur wenn weder die Firma noch ein einziges Wort im Titel übereinstimmt, war der Link wohl
+// falsch zugeordnet. Bei jeder anderen Adresse gilt GleicheStelleAnGleicherAdresse.
+func (a Merkmale) GleicheStelleBeiAdresse(b Merkmale, key string) bool {
+	if !IstInseratKey(key) {
+		return a.GleicheStelleAnGleicherAdresse(b)
+	}
+	if a.Firma == "" || b.Firma == "" || a.Firma == b.Firma || a.FirmaVoll == b.FirmaVoll {
+		return true
+	}
+	for w := range a.Woerter {
+		if b.Woerter[w] {
+			return true
+		}
+	}
+	return false
 }

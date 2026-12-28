@@ -14,8 +14,8 @@ import (
 	"github.com/Sorry4Nothing/stellwerk/internal/db"
 )
 
-// dublettenPaare ist «stellwerk dubletten-paare»: zeigt die Paare, die die Regel «ein Titel ist der
-// Anfang des anderen» zusammenfassen würde, und die ähnlichen Paare, die getrennt bleiben (mit Grund).
+// dublettenPaare ist «stellwerk dubletten-paare»: zeigt die Paare, die die Regeln für gleiche
+// Stellen (internal/db/dubletten_titelanfang.go) zusammenfassen würden, und die ähnlichen Paare, die getrennt bleiben (mit Grund).
 // Es öffnet die Datenbank nur lesend und ändert nichts. Die Zeilen gehen nach stdout, nie ins Log.
 func dublettenPaare(args []string, aus io.Writer) error {
 	fs := flag.NewFlagSet("dubletten-paare", flag.ContinueOnError)
@@ -52,7 +52,7 @@ func dublettenPaare(args []string, aus io.Writer) error {
 
 func paarZeile(p db.TitelanfangPaar, grund string) string {
 	s := fmt.Sprintf("%d %d | %s | %s | %s | %s | %s/%s | %s/%s", p.Kurz.ID, p.Lang.ID,
-		zelle(p.Kurz.Firma), zelle(ortZeile(p)), zelle(p.Kurz.Titel), zelle(p.Lang.Titel),
+		zelle(beide(p.Kurz.Firma, p.Lang.Firma)), zelle(beide(p.Kurz.Ort, p.Lang.Ort)), zelle(p.Kurz.Titel), zelle(p.Lang.Titel),
 		p.Kurz.Status, p.Lang.Status, matchText(p.Kurz.Match), matchText(p.Lang.Match))
 	if grund != "" {
 		s += " | " + zelle(grund)
@@ -60,12 +60,15 @@ func paarZeile(p db.TitelanfangPaar, grund string) string {
 	return s
 }
 
-// ortZeile: der Ort der Stelle mit dem kürzeren Titel, sonst der der anderen.
-func ortZeile(p db.TitelanfangPaar) string {
-	if p.Kurz.Ort != "" {
-		return p.Kurz.Ort
+// beide zeigt eine Angabe einmal, oder beide mit « / », wenn sie verschieden sind.
+func beide(kurz, lang string) string {
+	switch {
+	case kurz == "":
+		return lang
+	case lang == "" || kurz == lang:
+		return kurz
 	}
-	return p.Lang.Ort
+	return kurz + " / " + lang
 }
 
 // zelle hält Zeilenumbrüche und «|» aus den Texten heraus, damit eine Stelle eine Zeile bleibt.

@@ -73,7 +73,7 @@ type TitelanfangErgebnis struct {
 // Paar sagt, ob die Stellen zusammengefasst werden dürfen.
 func (e TitelanfangErgebnis) Paar() bool { return e.Anfang && e.Grund == "" }
 
-// Titelanfang prüft: gleiche Firma (FirmaKey, nie leer), gleicher oder leerer Ort, und die Wörter des
+// Titelanfang prüft: gleiche Firma (Merkmale.GleicheFirma), gleicher oder leerer Ort, und die Wörter des
 // kürzeren Titels sind der Anfang (Präfix der geordneten Wortfolge) des längeren, mindestens
 // MinTitelanfang Wörter und echt kürzer. Ein Widerspruch verhindert das Zusammenfassen:
 //   - Stufe: ein Stufenwort (titelStufen) oder eine Zahl im Rest des längeren Titels, nach dem Anfang.
@@ -81,7 +81,7 @@ func (e TitelanfangErgebnis) Paar() bool { return e.Anfang && e.Grund == "" }
 //   - Pensum: haben beide eines (eigenes oder aus dem Titel) und überschneiden sich die Bereiche nicht,
 //     etwa 60 gegen 100. «80-100» und «100» überschneiden sich. Fehlt es einer Seite, ist das kein Widerspruch.
 func (a TitelanfangStelle) Titelanfang(b TitelanfangStelle) TitelanfangErgebnis {
-	if a.M.Firma == "" || a.M.Firma != b.M.Firma || !ortGleich(a.M, b.M) {
+	if !a.M.GleicheFirma(b.M) || !ortGleich(a.M, b.M) {
 		return TitelanfangErgebnis{}
 	}
 	kurz, lang, aKurz, kurzMenge := a.M.Folge, b.M.Folge, true, a.M.Woerter

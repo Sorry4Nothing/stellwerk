@@ -49,7 +49,42 @@ func dublettenZusammenfuehren(ctx context.Context, d *sql.DB) error {
 	if err := dublettenSchritt(ctx, d, markerDubletten, false); err != nil {
 		return err
 	}
-	return dublettenSchritt(ctx, d, markerAdressen, true)
+	if err := dublettenSchritt(ctx, d, markerAdressen, true); err != nil {
+		return err
+	}
+	return schluesselErneuern(ctx, d)
+}
+
+// markerSchluessel: einmalig «pid» aus den gespeicherten Adressen von jobs.ch entfernen und firma_key und
+// url_key nach den Regeln von #140 neu berechnen (Inserat-Nummer, Zusätze im Firmennamen). Ohne das gälte
+// ein bestehender Eintrag beim nächsten Fund als neu.
+const markerSchluessel = "026_schluessel_erneuern"
+
+// schluesselErneuern führt keine Stellen zusammen; das macht nur der Befehl dubletten-zusammenfuehren.
+// Dieselbe Adresse zweimal an einer Stelle wird ein Fundort (siehe adressenBereinigen).
+func schluesselErneuern(ctx context.Context, d *sql.DB) error {
+	var schon int
+	if err := d.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migration WHERE name = ?`, markerSchluessel).Scan(&schon); err != nil {
+		return err
+	}
+	if schon > 0 {
+		return nil
+	}
+	tx, err := d.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := adressenBereinigen(ctx, tx); err != nil {
+		return fmt.Errorf("adressen: %w", err)
+	}
+	if _, err := dublettenJobsLaden(ctx, tx); err != nil { // schreibt firma_key
+		return fmt.Errorf("firmen: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO schema_migration (name) VALUES (?)`, markerSchluessel); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // dublettenSchritt ist ein Durchgang unter einem Marker. Mit adressen werden vorher die
@@ -325,11 +360,13 @@ func dedupeKeysNeu(ctx context.Context, tx *sql.Tx) error {
 	return nil
 }
 
-// dublettenPaare liefert (Gewinner, Verlierer) als Stellen-IDs.
+// dublettenPaare liefert (Gewinner, Verlierer) als Stellen-IDs. Es läuft ohne Zutun des Menschen und vergleicht
+// darum die Firma nur mit dem vollen Namen, wie vor #140: Kürzel und Standort trennen.
 func dublettenPaare(jobs []*dublettenJob) [][2]int64 {
 	byFirma := map[string][]*dublettenJob{}
 	byURL := map[string][]*dublettenJob{}
 	for _, j := range jobs {
+		j.m = j.m.MitFirmaVon(model.Merkmale{Firma: j.m.FirmaVoll, FirmaVoll: j.m.FirmaVoll})
 		if j.m.Firma != "" {
 			byFirma[j.m.Firma] = append(byFirma[j.m.Firma], j)
 		}
@@ -541,6 +578,9 @@ func stellenZusammenfuehren(ctx context.Context, tx *sql.Tx, w, l int64) (verwor
 	if err := versandUmziehen(ctx, tx, w, l); err != nil {
 		return 0, err
 	}
+	if err := kuerzelUmziehen(ctx, tx, w, l); err != nil {
+		return 0, err
+	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM job WHERE id = ?`, l); err != nil {
 		return 0, err
 	}
@@ -567,6 +607,26 @@ func anschreibenUmziehen(ctx context.Context, tx *sql.Tx, w, l int64, basis int,
 	}
 	_, err := tx.ExecContext(ctx, `UPDATE anschreiben SET job_id = ?1, dossier_version = CASE WHEN dossier_version = 0 THEN 0 ELSE
 		?3 + (SELECT COUNT(*) FROM dossier d WHERE d.job_id = ?2 AND d.version <= anschreiben.dossier_version) END WHERE job_id = ?2`, w, l, basis)
+	return err
+}
+
+// kuerzelUmziehen merkt sich bei w das Kürzel der Firma von l, wenn w keines nennt (wie store.kuerzelMerken).
+func kuerzelUmziehen(ctx context.Context, tx *sql.Tx, w, l int64) error {
+	var mw, ml model.Merkmale
+	for id, m := range map[int64]*model.Merkmale{w: &mw, l: &ml} {
+		var firma, ort, kuerzel string
+		if err := tx.QueryRowContext(ctx, `SELECT firma, ort, firma_kuerzel FROM job WHERE id = ?`, id).Scan(&firma, &ort, &kuerzel); err != nil {
+			return err
+		}
+		*m = model.NeueMerkmale(firma, "", ort)
+		if m.Kuerzel == "" {
+			m.Kuerzel = kuerzel
+		}
+	}
+	if mw.Kuerzel != "" || ml.Kuerzel == "" || mw.Firma != ml.Firma {
+		return nil
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE job SET firma_kuerzel = ? WHERE id = ?`, ml.Kuerzel, w)
 	return err
 }
 
