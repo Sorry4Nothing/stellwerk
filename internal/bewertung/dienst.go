@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -144,11 +145,27 @@ func (d *Dienst) durchlauf(ctx context.Context) {
 	if _, err := d.Store.TextFehltMarkieren(ctx); err != nil {
 		log.Error("Hinweis «Inserat-Text fehlt» setzen", "fehler", err)
 	}
-	neue, err := d.Store.BewertungOffen(ctx, stapelGroesse)
+	neue, err := d.Store.BewertungOffen(ctx, -1)
 	if err != nil {
 		log.Error("Offene Stellen lesen", "fehler", err)
 		return
 	}
+	if d.Regeln != nil { // passender Titel zuerst, sonst bleibt die Reihenfolge
+		regeln, passt := d.Regeln(ctx), map[int64]bool{}
+		for _, j := range neue {
+			passt[j.ID] = vorfilter.TitelPasst(regeln, j)
+		}
+		slices.SortStableFunc(neue, func(a, b model.Job) int {
+			switch {
+			case passt[a.ID] == passt[b.ID]:
+				return 0
+			case passt[a.ID]:
+				return -1
+			}
+			return 1
+		})
+	}
+	neue = neue[:min(stapelGroesse, len(neue))]
 	v, verr := d.vorlageLesen(ctx)
 	var alte []store.NeuKandidat
 	if verr == nil {

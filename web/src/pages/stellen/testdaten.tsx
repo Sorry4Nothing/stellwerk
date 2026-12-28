@@ -3,7 +3,7 @@ import { render } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { vi } from 'vitest';
-import type { Dossier, Job, JobDetail } from '../../api';
+import type { Dossier, Initiativ, Job, JobDetail, JobsZahlen } from '../../api';
 import { ToastProvider } from '../../ui';
 
 export function stelle(teil: Partial<Job> = {}): Job {
@@ -80,14 +80,14 @@ export interface Aufruf {
   body: unknown;
 }
 
-export const json = (status: number, body: unknown) =>
-  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+export const json = (status: number, body: unknown, kopf: Record<string, string> = {}) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...kopf } });
 
 /**
  * Ersetzt fetch. `antwort` bekommt jeden Aufruf; gibt sie nichts zurück, antwortet der
  * Ersatz mit 404. Alle Aufrufe stehen in `aufrufe`.
  */
-export function apiErsatz(antwort: (a: Aufruf) => Response | Promise<Response> | undefined) {
+export function apiErsatz(antwort: (a: Aufruf) => Response | Promise<Response | undefined> | undefined) {
   const aufrufe: Aufruf[] = [];
   const mock = vi.fn(async (url: string, init?: RequestInit) => {
     const a: Aufruf = {
@@ -100,6 +100,73 @@ export function apiErsatz(antwort: (a: Aufruf) => Response | Promise<Response> |
   });
   vi.stubGlobal('fetch', mock);
   return aufrufe;
+}
+
+/** Filter und Sortierung wie auf dem Server, gerade genug für die Tests. */
+function treffer(jobs: readonly Job[], p: URLSearchParams): Job[] {
+  const q = (p.get('suche') ?? '').toLowerCase();
+  const status = p.get('status')?.split(',');
+  const passt = (j: Job) =>
+    (!q || [j.titel, j.firma, j.ort, j.text].some((t) => t.toLowerCase().includes(q))) &&
+    (!status || status.includes(j.status)) &&
+    (!p.has('firma') || j.firma === p.get('firma')) &&
+    (!p.has('vermittler') || j.ist_vermittler === (p.get('vermittler') === 'ja')) &&
+    (!p.has('pensum') || Math.max(j.pensum_min, j.pensum_max) >= Number(p.get('pensum'))) &&
+    (!p.has('vorbehalt') || (j.vorfilter === 'vorbehalt') === (p.get('vorbehalt') === 'nur')) &&
+    (!p.has('ohne_aus') || j.vorfilter !== 'aus') &&
+    (!p.has('offen') || !j.abgelaufen) &&
+    (!p.has('bewertet') || (j.match !== null) === (p.get('bewertet') === 'ja')) &&
+    (!p.has('min_match') || (j.match ?? -1) >= Number(p.get('min_match')));
+  const nach: Record<string, (a: Job, b: Job) => number> = {
+    match: (a, b) => (b.match ?? -1) - (a.match ?? -1),
+    neu: (a, b) => b.erstmals_gesehen.localeCompare(a.erstmals_gesehen),
+    titel: (a, b) => a.titel.localeCompare(b.titel, 'de-CH'),
+  };
+  return jobs.filter(passt).sort((a, b) => nach[p.get('sortierung') ?? 'neu']!(a, b) || a.id - b.id);
+}
+
+export const STAND = '2026-12-28T03:00:00Z';
+
+/**
+ * Server-Ersatz für die Stellenliste. `s.jobs` lässt sich im Test ändern; neu gilt, was nach `seit` gesehen wurde.
+ * `vor` antwortet zuerst (z. B. mit einem Fehler); gibt es nichts zurück, antwortet der Server normal.
+ */
+export function stellenServer(jobs: Job[], opt: { initiativ?: Initiativ[]; vor?: (a: Aufruf) => Response | Promise<Response | undefined> | undefined } = {}) {
+  const s = { jobs, aufrufe: [] as Aufruf[] };
+  s.aufrufe = apiErsatz(async (a) => {
+    const eigene = await opt.vor?.(a);
+    if (eigene) return eigene;
+    const [pfad, query] = a.pfad.split('?');
+    const p = new URLSearchParams(query);
+    if (a.methode !== 'GET') return undefined;
+    if (pfad === '/jobs') {
+      const alle = treffer(s.jobs, p);
+      const von = Number(p.get('offset') ?? 0);
+      return json(200, alle.slice(von, von + Number(p.get('limit') ?? 50)), { 'X-Gesamt': String(alle.length) });
+    }
+    if (pfad === '/jobs/zahlen') {
+      const seit = p.get('seit');
+      const bewertet = p.get('bewertet');
+      const minMatch = Number(p.get('min_match') ?? -1);
+      p.delete('bewertet');
+      p.delete('min_match');
+      const alle = treffer(s.jobs, p);
+      const z: JobsZahlen = {
+        bewertet: alle.filter((j) => j.match !== null).length,
+        wartet: alle.filter((j) => j.match === null && j.text).length,
+        ohne_text: alle.filter((j) => j.match === null && !j.text).length,
+        gespeichert: s.jobs.length,
+        initiativ: opt.initiativ?.length ?? 0,
+        firmen: [...new Set(s.jobs.map((j) => j.firma))].sort(),
+        stand: STAND,
+        neu: seit ? alle.filter((j) => j.erstmals_gesehen > seit && (j.match !== null) === (bewertet === 'ja') && (j.match ?? -1) >= minMatch).length : 0,
+      };
+      return json(200, z);
+    }
+    if (pfad === '/initiativ') return json(200, opt.initiativ ?? []);
+    return undefined;
+  });
+  return s;
 }
 
 function Ort() {

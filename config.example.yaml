@@ -17,7 +17,7 @@ vorfilter:
   # Mindestens eines muss in Titel oder Text vorkommen (auch als Wortteil). Leer = aus.
   stichworte: [Support, Entwickler, Software, ICT, Applikation]
   # IT-Begriffe im Titel. Fehlt ein Stichwort im Inserat, aber der Titel nennt einen davon, steht die Stelle
-  # unter «Vorbehalt» («IT, aber kein Stichwort») statt unter «aus». Begriffe bis 4 Zeichen (IT, ICT, C#, .NET, Java, iOS)
+  # unter «Vorbehalt» («IT, aber kein Stichwort») statt unter «aus». Begriffe bis 4 Zeichen (IT, AI, KI, ICT, C#, .NET, Java, iOS) und Linux
   # gelten nur als ganzes Wort, längere auch als Wortteil («Cloud» trifft «Cloud-Engineer», «Informatik» trifft «Informatiker»).
   # Projektleitung («Project Manager», «Projektleiter») zählt nur mit IT im Titel oder bei einer Firma, deren Name
   # einen dieser Begriffe enthält. Lehrpersonen und Dozierende zählen nie. Leer oder fehlend = Vorgabe im Code:

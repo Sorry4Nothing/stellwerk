@@ -11,15 +11,17 @@ import (
 	"unicode/utf8"
 
 	"github.com/Sorry4Nothing/stellwerk/internal/config"
+	"github.com/Sorry4Nothing/stellwerk/internal/jobseite"
 	"github.com/Sorry4Nothing/stellwerk/internal/model"
 )
 
 // ITTitelVorgabe gilt, wenn config.yaml keine it_titel nennt. Kurz gehalten: nur Begriffe, die im Titel
 // allein schon IT heissen; Mehrdeutiges («Entwickler», «Engineer», «Developer») fehlt, weil es auch
-// Produkt- oder Immobilienentwicklung meint. Begriffe bis 4 Zeichen gelten nur als ganzes Wort.
+// Produkt- oder Immobilienentwicklung meint. Begriffe bis 4 Zeichen und «Linux» gelten nur als ganzes Wort.
 var ITTitelVorgabe = []string{
 	"Cloud", "DevOps", "Informatik", "ICT", "IT", "Software", "Java", "JavaScript", "Python",
 	"C#", ".NET", "Android", "iOS", "Frontend", "Backend", "Fullstack", "Data Engineer", "Data Scientist",
+	"AI", "KI", "Linux",
 }
 
 // lehrWoerter machen einen Titel nie zum IT-Titel: Lehrpersonen und Dozierende für Informatik
@@ -36,10 +38,13 @@ func Neu(c config.Vorfilter) func(model.Job) (ergebnis, grund string) {
 	return func(j model.Job) (string, string) { return Pruefen(c, j) }
 }
 
-// Pruefen wendet die Regeln in fester Reihenfolge an: abgelaufen, K.-o.-Wort im Titel und Region
+// Pruefen wendet die Regeln in fester Reihenfolge an: keine Stelle, abgelaufen, K.-o.-Wort im Titel und Region
 // führen zu «aus». Danach das Thema (Stichwort; ohne Treffer «vorbehalt», wenn der Titel klar IT ist,
 // sonst «aus»), zuletzt das Pensum: zu tief gibt «vorbehalt», nie «aus», sofern das Thema passt.
 func Pruefen(c config.Vorfilter, j model.Job) (ergebnis, grund string) {
+	if jobseite.KeineStelle(j.Titel, j.Text) {
+		return model.VorfilterAus, jobseite.GrundKeineStelle
+	}
 	if j.Abgelaufen {
 		return model.VorfilterAus, "Inserat abgelaufen"
 	}
@@ -51,6 +56,11 @@ func Pruefen(c config.Vorfilter, j model.Job) (ergebnis, grund string) {
 	}
 
 	// Ein Treffer genügt, daher auch bei «Musterstadt, Beispieldorf» korrekt.
+	if strings.TrimSpace(j.Ort) == "" {
+		if ort := auslandImTitel(j.Titel); ort != "" {
+			return model.VorfilterAus, fmt.Sprintf("Ort «%s» liegt im Ausland", ort)
+		}
+	}
 	regionen := bereinigt(c.Regionen)
 	if ort := strings.TrimSpace(j.Ort); len(regionen) > 0 && ort != "" {
 		if !enthaeltEines(ort, regionen) {
@@ -58,10 +68,13 @@ func Pruefen(c config.Vorfilter, j model.Job) (ergebnis, grund string) {
 		}
 	}
 
-	// Ohne Inserat-Text (z. B. Stelle aus einer Job-Mail) sagt der Titel allein zu wenig:
-	// «Kein Stichwort» gilt erst, wenn es etwas zu durchsuchen gibt. K.-o.-Wörter im Titel gelten oben weiter.
+	// Ohne Inserat-Text (z. B. Stelle aus einer Job-Mail) muss der Titel selbst passen.
+	// Kommt der Text später dazu, prüft die Neuprüfung nochmals, dann mit dem ganzen Inserat.
 	var gruende []string
 	stichworte := bereinigt(c.Stichworte)
+	if len(stichworte) > 0 && strings.TrimSpace(j.Text) == "" && !TitelPasst(c, j) {
+		return model.VorfilterAus, "Titel passt nicht zum Suchprofil"
+	}
 	if len(stichworte) > 0 && strings.TrimSpace(j.Text) != "" && !enthaeltEines(j.Titel+"\n"+j.Text, stichworte) {
 		if !istITStelle(c, j) {
 			return model.VorfilterAus, "Kein Stichwort aus dem Suchprofil im Inserat"
@@ -91,12 +104,10 @@ func IstIT(c config.Vorfilter, j model.Job) bool {
 // istITStelle sagt, ob der Titel klar IT ist. Lehrpersonen und Dozierende nie. Projektleitung nur,
 // wenn die Firma eine IT-Firma ist (der Titel selbst enthält dann keinen IT-Begriff, sonst träfe schon der erste Test).
 func istITStelle(c config.Vorfilter, j model.Job) bool {
-	titel := strings.ToLower(j.Titel)
-	for _, w := range strings.Fields(lehrWoerter) {
-		if strings.Contains(titel, w) {
-			return false
-		}
+	if istLehre(j.Titel) {
+		return false
 	}
+	titel := strings.ToLower(j.Titel)
 	begriffe := itBegriffe(c)
 	if trifftITBegriff(j.Titel, begriffe) {
 		return true
@@ -110,6 +121,8 @@ func istITStelle(c config.Vorfilter, j model.Job) bool {
 	return false
 }
 
+func istLehre(titel string) bool { return enthaeltEines(titel, strings.Fields(lehrWoerter)) }
+
 // itBegriffe sind die IT-Begriffe aus config.yaml, sonst die Vorgabe.
 func itBegriffe(c config.Vorfilter) []string {
 	if b := bereinigt(c.ITTitel); len(b) > 0 {
@@ -118,11 +131,11 @@ func itBegriffe(c config.Vorfilter) []string {
 	return ITTitelVorgabe
 }
 
-// trifftITBegriff: kurze Begriffe (bis 4 Zeichen) nur als ganzes Wort, damit «IT» nicht in «Digital» trifft;
+// trifftITBegriff: kurze Begriffe (bis 4 Zeichen) und «Linux» nur als ganzes Wort, damit «IT» nicht in «Digital» trifft;
 // längere auch als Wortteil, damit «Cloud» in «Cloud-Engineer» und «Informatik» in «Informatiker» trifft.
 func trifftITBegriff(text string, begriffe []string) bool {
 	for _, b := range begriffe {
-		if utf8.RuneCountInString(b) <= 4 {
+		if utf8.RuneCountInString(b) <= 4 || strings.EqualFold(b, "Linux") {
 			if ganzesWort(text, b) {
 				return true
 			}
@@ -207,12 +220,18 @@ const (
 	ArtOrt             = "ort"
 	ArtStichwort       = "stichwort"
 	ArtITOhneStichwort = "it_ohne_stichwort"
+	ArtTitelProfil     = "titel_profil" // ohne Text: der Titel passt nicht zum Suchprofil
+	ArtKeineStelle     = "keine_stelle" // Jobseite, Menüpunkt oder Initiativbewerbung
 	ArtAndere          = "andere"
 )
 
 // Art ordnet den Grundtext von Pruefen einer Art zu; alles Unbekannte (auch ein leerer Grund) ist «andere».
 func Art(grund string) string {
 	switch {
+	case grund == jobseite.GrundKeineStelle:
+		return ArtKeineStelle
+	case strings.HasPrefix(grund, "Titel passt nicht"):
+		return ArtTitelProfil
 	case grund == "Inserat abgelaufen":
 		return ArtAbgelaufen
 	case strings.HasPrefix(grund, "Titel enthält"):

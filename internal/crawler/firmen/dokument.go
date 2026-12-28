@@ -63,7 +63,7 @@ func plausibelerTitel(t string) bool {
 // abschnittWort: kurze Zeilen, die einen Abschnitt eines Stelleninserats
 // einleiten. Eine Seite gilt als Inserat, wenn mindestens zwei verschiedene
 // vorkommen.
-var abschnittWort = regexp.MustCompile(`(?i)^(?:ihre |deine |dein |ihr |unsere |your |die |das |was )?(aufgaben|aufgabengebiet|tätigkeiten|anforderungen|profil|qualifikationen?|wir bieten|angebot|bewerbung|requirements|responsibilities|tasks|we offer|what we offer|das bringst du mit|das bringen sie mit|du bringst mit|sie bringen mit|was du mitbringst|was sie mitbringen|wir erwarten|stellenbeschrieb)\b[^\n]{0,30}$`)
+var abschnittWort = regexp.MustCompile(`(?i)^(?:ihre |deine |dein |ihr |unsere |your |key |die |das |was )?(aufgaben|aufgabengebiet|einsatzbeschreibung|about the role|about you|who you are|what you bring|qualifications|tätigkeiten|anforderungen|profil|qualifikationen?|wir bieten|angebot|bewerbung|requirements|responsibilities|tasks|we offer|what we offer|das bringst du mit|das bringen sie mit|du bringst mit|sie bringen mit|was du mitbringst|was sie mitbringen|wir erwarten|stellenbeschrieb)\b[^\n]{0,30}$`)
 
 func abschnitte(zeilen []string) int {
 	gesehen := map[string]bool{}
@@ -94,9 +94,9 @@ func beschriftung(zeilen []string, re *regexp.Regexp) string {
 			continue
 		}
 		v := strings.TrimSpace(m[1])
-		if v == "" && !strings.Contains(z, ":") && i+1 < len(zeilen) {
+		if v == "" && i+1 < len(zeilen) {
 			v = zeilen[i+1]
-			if strings.Contains(v, ":") {
+			if strings.Contains(v, ":") || ortBeschriftung.MatchString(v) || pensumBeschriftung.MatchString(v) {
 				continue // die nächste Zeile ist selbst eine Beschriftung
 			}
 		}
@@ -142,9 +142,3 @@ func stelleAusZeilen(titel, adresse string, zeilen []string, q model.Quelle) mod
 		QuelleID:  q.ID,
 	}
 }
-
-// Satz, der sagt, dass es gerade nichts gibt. Eine solche Seite ergibt nie eine Stelle.
-var keineStellen = regexp.MustCompile(`(?i)\bkeine\s+(?:aktuellen?\s+|offenen?\s+|freien?\s+|zu\s+besetzenden\s+)+(?:stellen|stellenangebote|vakanzen|jobs|ausschreibungen)` +
-	`|\b(?:derzeit|zurzeit|momentan|aktuell|im moment|leider)\s+(?:haben wir\s+|gibt es\s+|sind\s+)?keine\s+(?:\w+\s+)?(?:stellen|stellenangebote|vakanzen|jobs|ausschreibungen)` +
-	`|\bno\s+(?:open|current|available)\s+(?:vacancies|positions|openings|jobs)` +
-	`|\b(?:aucun|pas de)\s+(?:poste|offre)|\bnessuna\s+(?:posizione|offerta)`)

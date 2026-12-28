@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { VorfilterStand } from '../../api';
 import StellenSeite from './index';
-import { SAMMLUNG, apiErsatz, json, zeige } from './testdaten';
+import { SAMMLUNG, json, stellenServer, zeige } from './testdaten';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -24,10 +24,8 @@ const STAND: VorfilterStand = {
 
 /** Liste und Vorfilter-Zahlen; `vorfilter` darf eine fertige Antwort oder eine Funktion sein. */
 function server(vorfilter: (() => Response) | unknown) {
-  return apiErsatz((a) => {
-    if (a.pfad.startsWith('/jobs?')) return json(200, SAMMLUNG);
-    if (a.pfad === '/jobs/vorfilter') return typeof vorfilter === 'function' ? (vorfilter as () => Response)() : json(200, vorfilter);
-    return undefined;
+  return stellenServer(SAMMLUNG, {
+    vor: (a) => (a.pfad === '/jobs/vorfilter' ? (typeof vorfilter === 'function' ? (vorfilter as () => Response)() : json(200, vorfilter)) : undefined),
   });
 }
 const block = () => screen.findByRole('region', { name: 'Vorfilter' });
@@ -61,7 +59,7 @@ describe('Stellen: Vorfilter', () => {
     await nutzer.click(within(b).getByRole('button', { name: 'Gründe zeigen' }));
     await nutzer.click(within(b).getByRole('button', { name: 'Aussortierte in der Liste zeigen' }));
     expect(screen.getByTestId('ort')).toHaveTextContent('/stellen?aussortierte=1');
-    expect(screen.getByText('4 von 6 Stellen')).toBeInTheDocument();
+    expect(await screen.findByText('3 Stellen')).toBeInTheDocument();
     await nutzer.click(within(b).getByRole('button', { name: 'Aussortierte ausblenden' }));
     expect(screen.getByTestId('ort')).toHaveTextContent('/stellen');
     expect(screen.getByTestId('ort')).not.toHaveTextContent('aussortierte');
@@ -101,6 +99,15 @@ describe('Stellen: Vorfilter', () => {
     expect(within(b).queryByRole('list', { name: 'Gründe des Vorfilters' })).not.toBeInTheDocument();
   });
 
+  it('nennt die Gründe «Titel passt nicht» und «keine Stelle» beim Namen', async () => {
+    server({ ok: 1, vorbehalt: 0, aus: 5, gruende: [{ art: 'titel_profil', anzahl: 3 }, { art: 'keine_stelle', anzahl: 2 }] });
+    const nutzer = userEvent.setup();
+    zeige(routen, '/stellen');
+    const b = await block();
+    await nutzer.click(within(b).getByRole('button', { name: 'Gründe zeigen' }));
+    expect(within(b).getAllByRole('listitem').map((x) => x.textContent)).toEqual(['Titel passt nicht zum Suchprofil3', 'Keine ausgeschriebene Stelle2']);
+  });
+
   it('unbekannte Art heisst «Anderer Grund»', async () => {
     server({ ok: 1, vorbehalt: 0, aus: 2, gruende: [{ art: 'etwas-neues', anzahl: 2 }] });
     const nutzer = userEvent.setup();
@@ -129,7 +136,7 @@ describe('Stellen: Vorfilter', () => {
     const nutzer = userEvent.setup();
     zeige(routen, '/stellen');
     expect(await screen.findByText('Die Zahlen des Vorfilters sind gerade nicht lesbar.')).toBeInTheDocument();
-    expect(screen.getByText('3 von 6 Stellen')).toBeInTheDocument();
+    expect(await screen.findByText('2 Stellen')).toBeInTheDocument();
     await nutzer.click(screen.getByRole('button', { name: 'Nochmals versuchen' }));
     expect(await screen.findByText(/von 26 Stellen aussortiert/)).toBeInTheDocument();
   });
@@ -152,7 +159,7 @@ describe('Stellen: Vorfilter', () => {
   it('lädt: Platzhalter in Zeilenhöhe', async () => {
     server(() => new Promise<Response>(() => {}) as unknown as Response);
     zeige(routen, '/stellen');
-    await screen.findByText('3 von 6 Stellen');
+    await screen.findByText('2 Stellen');
     expect(screen.getAllByText('Wird geladen').length).toBeGreaterThan(0);
   });
 });

@@ -27,7 +27,6 @@ const (
 	maxStichwortLaenge = 40
 	maxZeiten          = 8
 	maxUmkreisKm       = 100
-	maxKartenStellen   = 500
 )
 
 // zugriffMerker schreibt den Zeitpunkt des letzten Zugriffs über den API-Port
@@ -327,7 +326,7 @@ func (a *API) karte(w http.ResponseWriter, r *http.Request) {
 		json200(w, http.StatusOK, out)
 		return
 	}
-	jobs, err := a.Store.Jobs(ctx, store.JobFilter{Status: []model.Status{model.StatusGefunden, model.StatusDossierBereit}, NurOffen: true, Limit: maxKartenStellen})
+	jobs, err := a.Store.Jobs(ctx, store.JobFilter{Status: []model.Status{model.StatusGefunden, model.StatusDossierBereit}, NurOffen: true, Alle: true})
 	if err != nil {
 		a.intern(w, r, err)
 		return
@@ -336,6 +335,11 @@ func (a *API) karte(w http.ResponseWriter, r *http.Request) {
 	ohneStichwoerter.Stichworte, ohneStichwoerter.KoTitel = nil, nil
 
 	offen := map[string]bool{}
+	orte := map[string]struct {
+		p       *model.Punkt
+		bekannt bool
+		err     error
+	}{}
 	for _, j := range jobs {
 		// Die Regeln gelten live: eine Änderung der Stichwörter wirkt sofort auf alte Stellen.
 		if erg, _ := vorfilter.Pruefen(ohneStichwoerter, j); erg == model.VorfilterAus {
@@ -348,7 +352,12 @@ func (a *API) karte(w http.ResponseWriter, r *http.Request) {
 			Vorfilter: erg, VorfilterGrund: grund,
 		}
 		if text := ortText(j.Ort); text != "" && a.Geo != nil {
-			p, bekannt, err := a.Geo.Zwischengespeichert(ctx, text)
+			o, schon := orte[text]
+			if !schon { // viele Stellen teilen sich einen Ort
+				o.p, o.bekannt, o.err = a.Geo.Zwischengespeichert(ctx, text)
+				orte[text] = o
+			}
+			p, bekannt, err := o.p, o.bekannt, o.err
 			switch {
 			case err != nil:
 				a.intern(w, r, err)

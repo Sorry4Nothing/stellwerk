@@ -21,6 +21,13 @@ describe('Client', () => {
     expect(init.headers).not.toHaveProperty('Authorization');
   });
 
+  it('liest die Trefferzahl aus X-Gesamt, ohne Header zählt die Seite', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('[{"id":1}]', { status: 200, headers: { 'X-Gesamt': '2109' } }));
+    expect(await jobsListe({ limit: 1 })).toEqual({ jobs: [{ id: 1 }], gesamt: 2109 });
+    fetchMock.mockResolvedValueOnce(antwort(200, null));
+    expect(await jobsListe({ offset: 50 })).toEqual({ jobs: [], gesamt: 50 });
+  });
+
   it('macht aus null eine leere Liste', async () => {
     fetchMock.mockResolvedValue(antwort(200, null));
     expect(await bewerbungen()).toEqual([]);

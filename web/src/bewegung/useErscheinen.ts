@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useReduziert } from './reduziert';
 
 export interface Eintrag<T> {
@@ -38,9 +38,11 @@ export function useErscheinen<T extends { id: number }>(liste: readonly T[], ms:
     return () => clearTimeout(t);
   }, [geht, ms]);
 
-  const ids = new Set(liste.map((x) => x.id));
-  return [
-    ...liste.map((t) => ({ t, neu: neu.has(t.id), geht: false })),
-    ...[...geht.values()].filter((t) => !ids.has(t.id)).map((t) => ({ t, neu: false, geht: true })),
-  ];
+  return useMemo(() => {
+    const ids = new Set(liste.map((x) => x.id));
+    return [
+      ...liste.map((t) => ({ t, neu: neu.has(t.id), geht: false })),
+      ...[...geht.values()].filter((t) => !ids.has(t.id)).map((t) => ({ t, neu: false, geht: true })),
+    ];
+  }, [liste, neu, geht]);
 }

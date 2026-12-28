@@ -94,19 +94,19 @@ func TestNeuGeaenderteStichwoerter(t *testing.T) {
 func TestNeuNachgetragenerText(t *testing.T) {
 	ctx := context.Background()
 	u := neueNeuUmgebung(t, config.Vorfilter{Stichworte: []string{"Support"}})
-	j := u.stelle("Mitarbeiter", "") // ohne Text: nicht ausgesiebt
-	if u.vorfilter(j.ID) != model.VorfilterOK {
-		t.Fatal("ohne Text muss die Stelle ok sein")
+	j := u.stelle("Mitarbeiter", "") // ohne Text entscheidet der Titel
+	if u.vorfilter(j.ID) != model.VorfilterAus {
+		t.Fatal("ohne Text und ohne passenden Titel muss die Stelle aus sein")
 	}
 	// Text kommt nachträglich über eine bekannte Stelle (leeres Feld wird aufgefüllt).
 	_, neu, err := u.st.StelleSpeichern(ctx, model.NeueStelle{
-		Titel: "Mitarbeiter", Firma: "Muster AG", Ort: "Musterstadt", Text: "Gartenarbeit", URL: "https://muster.example/Mitarbeiter",
+		Titel: "Mitarbeiter", Firma: "Muster AG", Ort: "Musterstadt", Text: "Support im Lager", URL: "https://muster.example/Mitarbeiter",
 	})
 	if err != nil || neu {
 		t.Fatalf("bekannte Stelle erwartet: neu=%v err=%v", neu, err)
 	}
-	if n, _ := u.n.Lauf(ctx); n != 1 || u.vorfilter(j.ID) != model.VorfilterAus {
-		t.Fatalf("Text ohne Stichwort muss die Stelle aussieben (geändert: %d)", n)
+	if n, _ := u.n.Lauf(ctx); n != 1 || u.vorfilter(j.ID) != model.VorfilterOK {
+		t.Fatalf("mit Stichwort im Text muss die Stelle wieder ok sein (geändert: %d)", n)
 	}
 }
 
