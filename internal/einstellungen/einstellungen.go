@@ -38,6 +38,9 @@ const (
 // StandardUmkreisKm gilt, solange keiner gespeichert ist.
 const StandardUmkreisKm = 20
 
+// StandardMonatsziel gilt, bis der Nutzer ein eigenes setzt.
+const StandardMonatsziel = 8
+
 // StandardZeiten gelten, wenn config.yaml keine nennt (wie runner.UhrzeitenLesen).
 var StandardZeiten = []string{"06:00", "10:00", "14:00", "18:00"}
 
@@ -125,6 +128,7 @@ func Vorgaben(d config.Datei) model.Einstellungen {
 	}
 	return model.Einstellungen{
 		UmkreisKm:    StandardUmkreisKm,
+		Monatsziel:   StandardMonatsziel,
 		Stichwoerter: bereinigt(sw),
 		PensumMin:    d.Vorfilter.MinPensum,
 		Suche:        model.SucheZeiten{Aktiv: true, Zeiten: slices.Clone(zeiten)},

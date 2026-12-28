@@ -43,18 +43,19 @@ export function Zeitreihe({ st, animiert }: { st: Statistik; animiert: boolean }
   const label = (start: string) => (monatlich ? monatKurz(start) : wochenKurz(start));
   const einheit = monatlich ? 'Monat' : 'Woche ab';
   const erster = reihe[0];
+  const ziel = st.monat.ziel > 0 ? `, Ziel ${st.monat.ziel} im Monat` : '';
 
   return (
     <section className="st-seite" aria-labelledby={titelId}>
       <h2 id={titelId}>{monatlich ? 'Bewerbungen pro Monat' : 'Bewerbungen pro Woche'}</h2>
       <p className="st-leise">
         {monatlich
-          ? `Seit ${erster ? monatMitJahr(erster.start) : '–'}, Ziel ${st.monat.ziel} im Monat`
-          : `${st.monat.anzahl} im ${monatsName(st.monat.monat)}, Ziel ${st.monat.ziel} im Monat`}
+          ? `Seit ${erster ? monatMitJahr(erster.start) : '–'}${ziel}`
+          : `${st.monat.anzahl} im ${monatsName(st.monat.monat)}${ziel}`}
       </p>
       <svg ref={bild} className="st-zeit" viewBox={`0 0 ${B} ${H}`} aria-hidden="true" focusable="false">
         <line className="st-achse" x1="0" x2={B} y1={H - UNTEN} y2={H - UNTEN} />
-        {monatlich && (
+        {monatlich && st.monat.ziel > 0 && (
           <>
             <line className="st-ziel" x1="0" x2={B} y1={y(st.monat.ziel)} y2={y(st.monat.ziel)} />
             <text className="st-text" x="0" y={y(st.monat.ziel) - 4}>

@@ -123,11 +123,11 @@ function Inhalt({ job, start, uhr }: { job: JobDetail; start: VersandDetail; uhr
   const fassung = useRef(0);
 
   const geaendert = !istGleich(mail, v);
-  const aenderbar = istAenderbar(v.stand);
   const geprueft = istGeprueft(v) && !geaendert;
   const kannVerschicken = v.modus !== 'aus' && v.eingerichtet;
   const test = v.modus === 'test';
   const schonBeworben = job.status !== 'gefunden' && job.status !== 'dossier_bereit';
+  const aenderbar = istAenderbar(v.stand) && !schonBeworben;
 
   // Nach einem Schritt verschwindet sein Knopf: der Fokus geht auf die Überschrift des nächsten.
   useEffect(() => {
@@ -230,23 +230,12 @@ function Inhalt({ job, start, uhr }: { job: JobDetail; start: VersandDetail; uhr
     else void ausfuehren('freigeben', () => freigeben(v.pruefsumme, z.zeit));
   }
 
-  /** Umplanen hat keine eigene Route: abbrechen und mit derselben Prüfsumme neu freigeben. Scheitert das zweite, ist nichts geplant. */
+  /** Eine neue Freigabe mit derselben Prüfsumme ersetzt die alte Zeit in einem Schritt. Scheitert sie, bleibt die alte. */
   function umplanen(e: FormEvent) {
     e.preventDefault();
     const z = zeitLesen({ ...wahl, art: 'spaeter' }, uhr());
     setZeitFehler(z.fehler);
-    if (!z.zeit) return;
-    const gesehen = v.pruefsumme;
-    void ausfuehren('freigeben', async () => {
-      const frei = await versandAbbrechen(job.id);
-      uebernehmen(frei);
-      setAendertZeit(false);
-      if (frei.pruefsumme !== gesehen) {
-        setFehler('Die Bewerbung hat sich seit der Freigabe geändert. Sie ist nicht mehr geplant. Prüf sie nochmals.');
-        return;
-      }
-      await freigeben(gesehen, z.zeit);
-    });
+    if (z.zeit) void ausfuehren('freigeben', () => freigeben(v.pruefsumme, z.zeit));
   }
 
   function zeitAendern() {
@@ -352,6 +341,12 @@ function Inhalt({ job, start, uhr }: { job: JobDetail; start: VersandDetail; uhr
       default:
         break;
     }
+    if (schonBeworben) {
+      return {
+        titel: 'Nichts zu verschicken',
+        inhalt: <p>Diese Stelle steht auf «{STATUS_NAMEN[job.status]}». Willst du die Bewerbung doch verschicken, setz sie zuerst auf «{STATUS_NAMEN.dossier_bereit}» zurück.</p>,
+      };
+    }
     if (v.dossier_version === 0) {
       return {
         titel: 'Zuerst das Dossier erzeugen',
@@ -436,9 +431,6 @@ function Inhalt({ job, start, uhr }: { job: JobDetail; start: VersandDetail; uhr
               <VersandAnzeige versand={v} />
             </div>
             {v.grund && <p>{v.grund}</p>}
-            {aenderbar && schonBeworben && (
-              <p className="vs-warnung">Diese Stelle steht auf «{STATUS_NAMEN[job.status]}». Prüf, ob die Bewerbung nicht schon auf anderem Weg draussen ist.</p>
-            )}
             {v.test_am && <p className="vs-leise">Letzte Testmail an deine eigene Adresse: {schweizerZeitText(v.test_am)}.</p>}
             {veraltet && <p className="vs-leise">Der Server antwortet gerade nicht. Dieser Stand kann veraltet sein.</p>}
             {v.stand === 'von_hand' && (

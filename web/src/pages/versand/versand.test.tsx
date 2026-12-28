@@ -156,9 +156,10 @@ describe('Prüfen und freigeben', () => {
     expect(schreibend(aufrufe)).toEqual([['POST', '/jobs/1/dossier', {}]]);
   });
 
-  it('warnt, wenn die Stelle schon als beworben gilt', async () => {
+  it('bietet nichts an, wenn die Stelle schon als beworben gilt', async () => {
     start(versand(), undefined, detail({ status: 'beworben' }));
     expect(await screen.findByText(/Diese Stelle steht auf «Beworben»/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /prüf|verschick/i })).not.toBeInTheDocument();
   });
 });
 
@@ -237,22 +238,16 @@ describe('Planen', () => {
     await nutzer.click(await knopf('Neuen Zeitpunkt speichern'));
     await knopf('Zeitpunkt ändern');
     expect(schreibend(aufrufe)).toEqual([
-      ['POST', '/jobs/1/versand/abbrechen', {}],
       ['POST', '/versand/freigabe', { eintraege: [{ job_id: 1, pruefsumme: 'summe-1' }], datum: '2026-12-30', zeit: '09:30' }],
     ]);
   });
 
-  it('gibt beim Umplanen nichts frei, was sich geändert hat', async () => {
+  it('zeigt beim Umplanen, was der Server ablehnt', async () => {
     const nutzer = userEvent.setup();
-    const { aufrufe } = start(geplant(), (a, s) => {
-      if (!a.pfad.endsWith('/abbrechen')) return undefined;
-      s.v = bereit({ pruefsumme: 'andere' });
-      return json(200, s.v);
-    });
+    start(geplant(), (a) => (a.pfad === '/versand/freigabe' ? json(200, { ergebnisse: [{ job_id: 1, ok: false, fehler: 'Die Bewerbung hat sich geändert.' }] }) : undefined));
     await nutzer.click(await knopf('Zeitpunkt ändern'));
     await nutzer.click(await knopf('Neuen Zeitpunkt speichern'));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Sie ist nicht mehr geplant.');
-    expect(schreibend(aufrufe)).toHaveLength(1);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Die Bewerbung hat sich geändert.');
   });
 });
 
