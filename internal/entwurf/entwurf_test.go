@@ -34,13 +34,18 @@ const (
 
 // modell spielt das lokale Modell. warten hält es an, bis der Test es freigibt.
 type modell struct {
-	fehler error
-	fragen []string
-	warten chan struct{}
+	fehler  error
+	fragen  []string
+	warten  chan struct{}
+	gefragt chan struct{} // bekommt etwas, sobald eine Frage da ist
 }
 
 func (m *modell) Schreiben(_ context.Context, _, _, nutzer string) (string, string, error) {
 	m.fragen = append(m.fragen, nutzer)
+	select {
+	case m.gefragt <- struct{}{}:
+	default:
+	}
 	if m.warten != nil {
 		<-m.warten
 	}
@@ -51,11 +56,15 @@ func (m *modell) Schreiben(_ context.Context, _, _, nutzer string) (string, stri
 
 type drucker struct {
 	fehler error
+	dabei  func() // läuft, während das PDF entsteht
 	briefe []*model.BriefFertig
 }
 
 func (d *drucker) Erzeugen(_ context.Context, _ angaben.Lebenslauf, b *model.BriefFertig, _ []byte) (vorlage.Dateien, error) {
 	d.briefe = append(d.briefe, b)
+	if d.dabei != nil {
+		d.dabei()
+	}
 	n := []byte("%PDF " + strconv.Itoa(len(d.briefe)))
 	return vorlage.Dateien{Anschreiben: n, Lebenslauf: n, Bewerbung: n, Einspaltig: n}, d.fehler
 }
@@ -78,7 +87,7 @@ func aufbau(t *testing.T) *umgebung {
 	}
 	t.Cleanup(func() { conn.Close() })
 	st, ordner := store.New(conn), t.TempDir()
-	u := &umgebung{t: t, modell: &modell{}, druck: &drucker{}, uhr: time.Now(),
+	u := &umgebung{t: t, modell: &modell{gefragt: make(chan struct{}, 1)}, druck: &drucker{}, uhr: time.Now(),
 		einst: model.Einstellungen{Floskeln: anschreiben.StandardFloskeln, Sperrwoerter: anschreiben.StandardSperrwoerter}}
 	dos := dossier.Neu(st, ordner).WithNachErzeugen(func(context.Context, int64) { u.kopien++ })
 	u.Dienst = Neu(Teile{Store: st, Angaben: angaben.NeuerSpeicher(ordner), Dossiers: dos, Drucker: u.druck, Schreiber: u.modell,
@@ -265,7 +274,7 @@ func TestTeileVomMCPServer(t *testing.T) {
 func TestFehlerBeimSchreibenUndDrucken(t *testing.T) {
 	ctx, u := context.Background(), aufbau(t)
 	id := u.stelle("Schreinerin", inserat, 0)
-	u.modell.fehler = errors.New("keine Verbindung")
+	u.modell.fehler = anschreiben.ErrNichtErreichbar
 	u.muss(u.Schreiben(ctx, id, ""))
 	u.Warten()
 	if d := u.detail(id); d.Zustand != model.AnschreibenFehler || !strings.Contains(d.Grund, "nicht erreichbar") {
@@ -344,7 +353,7 @@ func TestAutomatik(t *testing.T) {
 	u.einst.DossiersAbMatch = 70
 
 	// Modell weg: nichts bleibt hängen, die Stelle kommt später wieder dran.
-	u.modell.fehler = errors.New("weg")
+	u.modell.fehler = anschreiben.ErrNichtErreichbar
 	if err := u.Automatik(ctx); err == nil || len(u.modell.fragen) != 1 {
 		t.Fatalf("Fehler erwartet nach einer Frage: %v %d", err, len(u.modell.fragen))
 	}
@@ -385,5 +394,91 @@ func TestSeitenPruefungBeimSpeichern(t *testing.T) {
 	}
 	if _, _, err = u.AngabenSpeichern(ctx, a.Version, angaben.Angaben{Lebenslauf: a.Lebenslauf}); !errors.Is(err, angaben.ErrVeraltet) {
 		t.Errorf("alte Fassung: %v", err)
+	}
+}
+
+// Während ein neues PDF entsteht, gilt keine alte Freigabe, und andere Stellen warten nicht darauf.
+func TestWaehrendDemDrucken(t *testing.T) {
+	ctx, u := context.Background(), aufbau(t)
+	id, andere := u.stelle("Schreinerin", inserat, 0), u.stelle("Polier", inserat, 0)
+	u.muss(u.Schreiben(ctx, id, ""))
+	u.muss(u.Schreiben(ctx, andere, ""))
+	u.Warten()
+	u.muss(u.Freigeben(ctx, id, u.detail(id).Pruefsumme))
+	abgelehnt(t, u.TeileSetzen(ctx, id, &model.BriefTeil{Text: einDu, Beleg: beleg}, nil), "nur im Dashboard", true)
+	a, err := u.Angaben.Aktuell()
+	u.muss(err)
+	lief := false
+	u.druck.dabei = func() {
+		if lief {
+			return
+		}
+		lief = true
+		if !u.nichtFrei(id) {
+			t.Error("die alte Freigabe gilt noch, während das neue PDF entsteht")
+		}
+		u.muss(u.Freigeben(ctx, andere, u.detail(andere).Pruefsumme))
+		_, _, err := u.AngabenSpeichern(ctx, a.Version, angaben.Angaben{Brief: a.Brief})
+		u.muss(err)
+	}
+	u.muss(u.Aendern(ctx, id, model.AnschreibenAenderung{}))
+	if d := u.detail(id); !lief || d.Zustand != model.AnschreibenEntwurf || d.DossierVersion != 2 || !d.Veraltet {
+		t.Errorf("%+v", d)
+	}
+}
+
+// Ein verworfener Lauf, der noch auf das Modell wartet, überschreibt nichts, was danach kam.
+func TestAlterLaufUeberschreibtNichts(t *testing.T) {
+	ctx, u := context.Background(), aufbau(t)
+	id := u.stelle("Schreinerin", inserat, 0)
+	erster := make(chan struct{})
+	u.modell.warten = erster
+	u.muss(u.Schreiben(ctx, id, ""))
+	<-u.modell.gefragt
+	u.muss(u.Verwerfen(ctx, id))
+	hand := "Euer Inserat habe ich mit Interesse gelesen."
+	u.muss(u.Aendern(ctx, id, model.AnschreibenAenderung{Einstieg: &hand}))
+	u.muss(u.Schreiben(ctx, id, anschreiben.TeilFirmensatz))
+	close(erster)
+	u.Warten()
+	if d := u.detail(id); d.Einstieg.Text != hand || d.Einstieg.Von != model.TeilHand || d.Zustand != model.AnschreibenEntwurf || d.DossierVersion != 2 {
+		t.Errorf("%+v", d)
+	}
+}
+
+// Scheitert das Modell, gehören die Texte weiter zum PDF, das der Nutzer sieht.
+func TestTexteBleibenDieDesPDFs(t *testing.T) {
+	ctx, u := context.Background(), aufbau(t)
+	id := u.stelle("Schreinerin", inserat, 0)
+	u.muss(u.Schreiben(ctx, id, ""))
+	u.Warten()
+	vorher := u.detail(id)
+	if err := u.Store.InseratTextSetzen(ctx, id, strings.Repeat("Wir suchen Sie. Ihre Bewerbung senden Sie an Frau Beispiel. ", 5)); err != nil {
+		t.Fatal(err)
+	}
+	u.modell.fehler = errors.New("abgeschnitten")
+	u.muss(u.Schreiben(ctx, id, ""))
+	u.Warten()
+	if d := u.detail(id); d.Form != vorher.Form || d.Anrede != vorher.Anrede || d.Grund == "" || d.Zustand != model.AnschreibenEntwurf || d.Pruefsumme != vorher.Pruefsumme {
+		t.Errorf("vorher %+v, nachher %+v", vorher, d)
+	}
+}
+
+// Liegt es an der Stelle und nicht am Server, blockiert sie die anderen nicht.
+func TestAutomatikBleibtNichtHaengen(t *testing.T) {
+	ctx, u := context.Background(), aufbau(t)
+	gut, best := u.stelle("Gut", inserat, 80), u.stelle("Best", inserat, 95)
+	u.einst.DossiersAbMatch = 70
+	u.modell.fehler = errors.New("Zeit abgelaufen")
+	if err := u.Automatik(ctx); err == nil {
+		t.Fatal("Fehler erwartet")
+	}
+	u.modell.fehler = nil
+	u.muss(u.Automatik(ctx))
+	if d := u.detail(best); d.Zustand != model.AnschreibenFehler || d.Grund == "" {
+		t.Errorf("die Stelle mit dem Fehler: %+v", d)
+	}
+	if d := u.detail(gut); d.Zustand != model.AnschreibenEntwurf {
+		t.Errorf("die nächste Stelle: %+v", d)
 	}
 }

@@ -22,11 +22,13 @@ func (d *Dienst) AngabenFoto(version int) ([]byte, error) {
 // AngabenSpeichern legt eine neue Fassung an, markiert nicht verschickte Dossiers als veraltet und prüft die Seiten.
 // Texte in bestehenden Anschreiben ändert es nie.
 func (d *Dienst) AngabenSpeichern(ctx context.Context, basis int, neu angaben.Angaben) (angaben.Angaben, model.SeitenPruefung, error) {
+	d.mu.Lock() // sonst könnte ein Druck, der gerade endet, die Markierung überschreiben
 	a, err := d.Angaben.Speichern(basis, neu)
-	if err != nil {
-		return a, model.SeitenPruefung{}, err
+	if err == nil {
+		err = d.Store.AnschreibenVeralten(context.WithoutCancel(ctx), a.Version)
 	}
-	if err := d.Store.AnschreibenVeralten(ctx, a.Version); err != nil {
+	d.mu.Unlock()
+	if err != nil {
 		return a, model.SeitenPruefung{}, err
 	}
 	return a, d.seiten(ctx, a), nil

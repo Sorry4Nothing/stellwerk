@@ -18,6 +18,7 @@ import (
 	"github.com/Sorry4Nothing/stellwerk/internal/bewertung"
 	"github.com/Sorry4Nothing/stellwerk/internal/config"
 	"github.com/Sorry4Nothing/stellwerk/internal/db"
+	"github.com/Sorry4Nothing/stellwerk/internal/einstellungen"
 	"github.com/Sorry4Nothing/stellwerk/internal/model"
 	"github.com/Sorry4Nothing/stellwerk/internal/store"
 )
@@ -67,17 +68,23 @@ func probieren(log *slog.Logger, args []string, aus io.Writer) error {
 		return err
 	}
 	defer d.Close()
-	p := probe{Store: store.New(d), Angaben: a, URL: cfg.LLMURL, Modelle: liste, Zeitlimit: cfg.LLMZeitlimit, Log: log}
+	st := store.New(d)
+	e, err := (&einstellungen.Dienst{Store: st, Datei: cfg.Datei, Log: log}).Lesen(ctx)
+	if err != nil {
+		return err
+	}
+	p := probe{Store: st, Einstellungen: e, Angaben: a, URL: cfg.LLMURL, Modelle: liste, Zeitlimit: cfg.LLMZeitlimit, Log: log}
 	return p.ausfuehren(ctx, ids, aus)
 }
 
 type probe struct {
-	Store     *store.Store
-	Angaben   angaben.Angaben
-	URL       string
-	Modelle   []string
-	Zeitlimit time.Duration
-	Log       *slog.Logger // nur Modellnamen und Fehlerarten, nie Inhalte
+	Store         *store.Store
+	Einstellungen model.Einstellungen // Floskeln und Sperrwörter gelten wie beim richtigen Schreiben
+	Angaben       angaben.Angaben
+	URL           string
+	Modelle       []string
+	Zeitlimit     time.Duration
+	Log           *slog.Logger // nur Modellnamen und Fehlerarten, nie Inhalte
 }
 
 // probeBrief ist das Ergebnis einer Stelle bei einem Modell.
@@ -102,7 +109,7 @@ func (p probe) ausfuehren(ctx context.Context, ids []int64, aus io.Writer) error
 			return err
 		}
 		v := anschreiben.Vorgabe{Brief: *p.Angaben.Brief, Lebenslauf: *p.Angaben.Lebenslauf, Job: j, Jetzt: time.Now(),
-			Floskeln: anschreiben.StandardFloskeln, Sperrwoerter: anschreiben.StandardSperrwoerter}
+			Floskeln: p.Einstellungen.Floskeln, Sperrwoerter: p.Einstellungen.Sperrwoerter}
 		v.Teile = anschreiben.Vorbereiten(v)
 		vorgaben[i] = v
 	}

@@ -5,7 +5,9 @@ import (
 	"errors"
 	"time"
 
+	"github.com/Sorry4Nothing/stellwerk/internal/anschreiben"
 	"github.com/Sorry4Nothing/stellwerk/internal/model"
+	"github.com/Sorry4Nothing/stellwerk/internal/vorlage"
 )
 
 const (
@@ -23,6 +25,12 @@ func (d *Dienst) Laufend(ctx context.Context) {
 	if err := d.Store.AnschreibenUnterbrochen(ctx); err != nil {
 		d.Log.Error("Anschreiben aufräumen", "fehler", err)
 	}
+	// Endete das Programm zwischen dem Speichern der Angaben und dem Markieren, holt es das hier nach.
+	if a, err := d.Angaben.Aktuell(); err == nil && a.Version > 0 {
+		if err := d.Store.AnschreibenVeralten(ctx, a.Version); err != nil {
+			d.Log.Error("Anschreiben als veraltet markieren", "fehler", err)
+		}
+	}
 	t := time.NewTicker(takt)
 	defer t.Stop()
 	for {
@@ -38,7 +46,8 @@ func (d *Dienst) Laufend(ctx context.Context) {
 }
 
 // Automatik schreibt für die besten neuen Stellen, höchstens 20 pro Tag. Geht das Modell oder der Browser-Dienst gerade
-// nicht, hört sie auf und versucht dieselbe Stelle beim nächsten Mal wieder.
+// nicht, hört sie auf und versucht dieselbe Stelle beim nächsten Mal wieder. Liegt es an der Stelle, bleibt der Fehler dort
+// stehen und die nächste kommt dran.
 func (d *Dienst) Automatik(ctx context.Context) error {
 	for ctx.Err() == nil {
 		e, err := d.Einstellungen(ctx)
@@ -57,12 +66,17 @@ func (d *Dienst) Automatik(ctx context.Context) error {
 			return err
 		}
 		var ab *Abgelehnt
-		if err := d.beginnen(ctx, ids[0], "", true); errors.As(err, &ab) {
+		nr, err := d.beginnen(ctx, ids[0], true)
+		if errors.As(err, &ab) {
 			return nil // jemand war schneller, der nächste Takt sieht weiter
 		} else if err != nil {
 			return err
 		}
-		if err := d.lauf(ctx, ids[0], ""); err != nil {
+		if err := d.lauf(ctx, ids[0], "", nr); err != nil {
+			var weg *vorlage.NichtErreichbar
+			if ctx.Err() == nil && !errors.Is(err, anschreiben.ErrNichtErreichbar) && !errors.As(err, &weg) {
+				return err
+			}
 			return errors.Join(err, d.vergessen(context.WithoutCancel(ctx), ids[0]))
 		}
 	}

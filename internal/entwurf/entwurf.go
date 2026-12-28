@@ -78,8 +78,9 @@ type Teile struct {
 
 type Dienst struct {
 	Teile
-	mu       sync.Mutex // schützt Lesen und Schreiben eines Stands, auch während dem Drucken
-	schreibt sync.Mutex // das Modell schreibt einen Brief zugleich
+	mu       sync.Mutex    // schützt Lesen und Schreiben eines Stands, nie über eine Antwort von Modell oder Browser-Dienst hinweg
+	nummer   map[int64]int // der letzte Lauf je Stelle, geschützt durch mu: nur er darf sein Ergebnis speichern
+	schreibt sync.Mutex    // das Modell schreibt einen Brief zugleich
 	laeufe   sync.WaitGroup
 }
 
@@ -93,7 +94,7 @@ func Neu(t Teile) *Dienst {
 	if t.Zone == nil {
 		t.Zone = time.Local
 	}
-	return &Dienst{Teile: t}
+	return &Dienst{Teile: t, nummer: map[int64]int{}}
 }
 
 // Warten wartet auf alles, was im Hintergrund läuft.
@@ -244,7 +245,7 @@ func (d *Dienst) Detail(ctx context.Context, jobID int64) (model.AnschreibenDeta
 		out.Beispiele = append(out.Beispiele, model.AnschreibenBeispiel(b))
 	}
 	if b.Bereit {
-		out.Absaetze = anschreiben.Zusammensetzen(v).Absaetze
+		out.Absaetze = anschreiben.Zusammensetzen(fassung).Absaetze // wie im PDF, auch wenn die Angaben inzwischen neuer sind
 	}
 	out.Beilagen = d.beilagen(ctx, j)
 	if s != nil {
@@ -358,113 +359,133 @@ func (d *Dienst) Schreiben(ctx context.Context, jobID int64, teil string) error 
 	if teil != "" && teil != anschreiben.TeilEinstieg && teil != anschreiben.TeilFirmensatz {
 		return ungueltig("Diesen Teil gibt es nicht")
 	}
-	return d.beginnen(ctx, jobID, teil, false)
-}
-
-func (d *Dienst) beginnen(ctx context.Context, jobID int64, teil string, automatisch bool) error {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	s, v, _, err := d.stand(ctx, jobID)
+	nr, err := d.beginnen(ctx, jobID, false)
 	if err != nil {
 		return err
-	}
-	if d.Schreiber == nil {
-		return konflikt("Das lokale Modell ist nicht eingerichtet. Schreib die Texte selbst.")
-	}
-	if !inseratOK(v.Job) {
-		return ungueltig(model.HinweisTextFehlt)
-	}
-	s.Zustand, s.Grund, s.Freigegeben, s.Teile, s.Automatisch = model.AnschreibenLaeuft, "", nil, v.Teile, s.Automatisch || automatisch
-	if err := d.Store.AnschreibenSpeichern(ctx, s); err != nil {
-		return err
-	}
-	if automatisch {
-		return nil // der Aufrufer schreibt selbst und wartet darauf
 	}
 	d.laeufe.Add(1)
 	go func() {
 		defer d.laeufe.Done()
-		if err := d.lauf(d.Kontext, jobID, teil); err != nil {
+		if err := d.lauf(d.Kontext, jobID, teil, nr); err != nil {
 			d.Log.Warn("Anschreiben", "stelle", jobID, "fehler", err)
 		}
 	}()
 	return nil
 }
 
-// lauf schreibt und druckt. Der Fehler sagt, dass Modell oder Browser-Dienst gerade nicht gehen; der Stand ist dann
-// schon gespeichert.
-func (d *Dienst) lauf(ctx context.Context, jobID int64, teil string) error {
+func (d *Dienst) beginnen(ctx context.Context, jobID int64, automatisch bool) (int, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	s, v, _, err := d.stand(ctx, jobID)
+	if err != nil {
+		return 0, err
+	}
+	if d.Schreiber == nil {
+		return 0, konflikt("Das lokale Modell ist nicht eingerichtet. Schreib die Texte selbst.")
+	}
+	if !inseratOK(v.Job) {
+		return 0, ungueltig(model.HinweisTextFehlt)
+	}
+	if automatisch && s.Zustand != "" {
+		return 0, konflikt("Hier gibt es schon ein Anschreiben")
+	}
+	if s.DossierVersion == 0 { // sonst bleiben die Texte die des PDFs, bis es ein neues gibt
+		s.Teile = v.Teile
+	}
+	s.Automatisch = s.Automatisch || automatisch
+	return d.belegen(ctx, &s)
+}
+
+// belegen setzt den Stand auf «läuft». Damit ist jede Freigabe weg, bevor etwas Neues entsteht. Der Aufrufer hält d.mu.
+func (d *Dienst) belegen(ctx context.Context, s *model.Anschreiben) (int, error) {
+	s.Zustand, s.Grund, s.Freigegeben = model.AnschreibenLaeuft, "", nil
+	if err := d.Store.AnschreibenSpeichern(ctx, *s); err != nil {
+		return 0, err
+	}
+	d.nummer[s.JobID]++
+	return d.nummer[s.JobID], nil
+}
+
+// meiner liest den Stand des Laufs nr. nil: inzwischen verworfen, neu begonnen oder die Stelle ist weg. Der Aufrufer hält d.mu.
+func (d *Dienst) meiner(ctx context.Context, jobID int64, nr int) (*model.Anschreiben, error) {
+	s, err := d.Store.AnschreibenLesen(ctx, jobID)
+	if err != nil || s == nil || s.Zustand != model.AnschreibenLaeuft || d.nummer[jobID] != nr {
+		return nil, err
+	}
+	return s, nil
+}
+
+// lauf schreibt und druckt. Der Stand ist auch bei einem Fehler schon gespeichert.
+func (d *Dienst) lauf(ctx context.Context, jobID int64, teil string, nr int) error {
 	d.schreibt.Lock()
 	defer d.schreibt.Unlock()
 	ctx, ende := context.WithTimeout(ctx, schreibLimit)
 	defer ende()
-	teile, modell, fehler := d.schreiben(ctx, jobID, teil)
-
 	fest := context.WithoutCancel(ctx) // das Ergebnis festhalten, auch wenn das Programm gerade endet
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	s, err := d.Store.AnschreibenLesen(fest, jobID)
-	if err != nil {
+	lesen := func() (*model.Anschreiben, error) {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		return d.meiner(fest, jobID, nr)
+	}
+	s, err := lesen()
+	if err != nil || s == nil {
 		return err
 	}
-	if s == nil || s.Zustand != model.AnschreibenLaeuft {
-		return nil // inzwischen verworfen oder die Stelle ist weg
+	v, a, modell, err := d.schreiben(ctx, s, teil)
+	if err != nil {
+		return errors.Join(err, d.gescheitert(fest, jobID, nr, err))
 	}
-	s.Zustand = model.AnschreibenEntwurf
-	if fehler != nil {
-		s.Grund = "Das Schreiben hat nicht geklappt. Versuch es nochmals."
-		if errors.Is(fehler, anschreiben.ErrModell) {
-			s.Grund = "Das Sprachmodell ist nicht erreichbar. Deine Texte sind unverändert."
-		} else if errors.Is(fehler, anschreiben.ErrInseratFehlt) {
-			s.Grund = model.HinweisTextFehlt
-		}
-		if s.DossierVersion == 0 {
-			s.Zustand = model.AnschreibenFehler
-		}
-		return errors.Join(fehler, d.Store.AnschreibenSpeichern(fest, *s))
+	if s, err = lesen(); err != nil || s == nil {
+		return err
 	}
-	s.Teile = teile
+	s.Teile = v.Teile
 	if modell != "" {
 		s.Modell = modell
 	}
-	j, err := d.Store.Job(fest, jobID)
-	if err != nil {
-		return err
-	}
-	a, err := d.Angaben.Aktuell()
-	if err != nil {
-		return err
-	}
-	v, err := d.vorgabe(fest, a, j, teile)
-	if err != nil {
-		return err
-	}
 	mit, ende := context.WithTimeout(ctx, druckGeduld)
 	defer ende()
-	return d.drucken(mit, s, v, a)
+	return d.drucken(mit, *s, v, a, nr)
 }
 
-func (d *Dienst) schreiben(ctx context.Context, jobID int64, teil string) (model.BriefTeile, string, error) {
-	var nichts model.BriefTeile
-	s, err := d.Store.AnschreibenLesen(ctx, jobID)
+// gescheitert beendet einen Lauf ohne neuen Text. Gibt es schon ein PDF, bleibt es.
+func (d *Dienst) gescheitert(ctx context.Context, jobID int64, nr int, fehler error) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	s, err := d.meiner(ctx, jobID, nr)
 	if err != nil || s == nil {
-		return nichts, "", err
+		return err
 	}
-	j, err := d.Store.Job(ctx, jobID)
-	if err != nil {
-		return nichts, "", err
+	s.Zustand, s.Grund = model.AnschreibenEntwurf, "Das Schreiben hat nicht geklappt. Versuch es nochmals."
+	switch {
+	case errors.Is(fehler, anschreiben.ErrNichtErreichbar):
+		s.Grund = "Das Sprachmodell ist nicht erreichbar. Deine Texte sind unverändert."
+	case errors.Is(fehler, anschreiben.ErrModell):
+		s.Grund = "Das Sprachmodell hat keine brauchbare Antwort gegeben. Deine Texte sind unverändert."
+	case errors.Is(fehler, anschreiben.ErrInseratFehlt):
+		s.Grund = model.HinweisTextFehlt
 	}
-	a, err := d.Angaben.Aktuell()
-	if err != nil {
-		return nichts, "", err
+	if s.DossierVersion == 0 {
+		s.Zustand = model.AnschreibenFehler
 	}
-	v, err := d.vorgabe(ctx, a, j, s.Teile)
+	return d.Store.AnschreibenSpeichern(ctx, *s)
+}
+
+// schreiben gibt die Vorgabe mit den neuen Texten zurück, dazu die Angaben, aus denen sie stammen, und das Modell.
+func (d *Dienst) schreiben(ctx context.Context, s *model.Anschreiben, teil string) (v anschreiben.Vorgabe, a angaben.Angaben, modell string, err error) {
+	j, err := d.Store.Job(ctx, s.JobID)
 	if err != nil {
-		return nichts, "", err
+		return v, a, "", err
 	}
-	muster, err := d.Store.FreigegebeneBriefe(ctx, jobID, maxMuster)
+	if a, err = d.Angaben.Aktuell(); err != nil {
+		return v, a, "", err
+	}
+	if v, err = d.vorgabe(ctx, a, j, s.Teile); err != nil {
+		return v, a, "", err
+	}
+	v.Teile = anschreiben.Vorbereiten(v)
+	muster, err := d.Store.FreigegebeneBriefe(ctx, s.JobID, maxMuster)
 	if err != nil {
-		return nichts, "", err
+		return v, a, "", err
 	}
 	for _, m := range muster {
 		var t dossierText
@@ -472,7 +493,8 @@ func (d *Dienst) schreiben(ctx context.Context, jobID int64, teil string) (model
 			v.Freigegeben = append(v.Freigegeben, strings.Join(t.Anschreiben.Absaetze, "\n\n"))
 		}
 	}
-	return anschreiben.Schreiben(ctx, d.Schreiber, v, teil)
+	v.Teile, modell, err = anschreiben.Schreiben(ctx, d.Schreiber, v, teil)
+	return v, a, modell, err
 }
 
 // dossierText ist der Text einer Dossier-Version aus der eigenen Vorlage. Der Lebenslauf steht nicht darin: seine
@@ -486,19 +508,22 @@ type dossierText struct {
 	Anschreiben model.BriefFertig `json:"anschreiben"`
 }
 
-// drucken macht aus dem Stand eine neue Dossier-Version und speichert ihn. Der Aufrufer hält d.mu. Zurück kommt nur ein
-// Fehler, der nicht am Brief liegt. Ohne PDF gibt es nichts freizugeben, die Texte bleiben trotzdem gespeichert.
-func (d *Dienst) drucken(ctx context.Context, s *model.Anschreiben, v anschreiben.Vorgabe, a angaben.Angaben) error {
+// drucken macht aus dem Stand eine neue Dossier-Version und speichert ihn, wenn der Lauf nr noch gilt. Zurück kommt nur
+// ein Fehler, der nicht am Brief liegt. Ohne PDF gibt es nichts freizugeben, die Texte bleiben trotzdem gespeichert.
+func (d *Dienst) drucken(ctx context.Context, s model.Anschreiben, v anschreiben.Vorgabe, a angaben.Angaben, nr int) error {
 	fest := context.WithoutCancel(ctx)
-	s.Freigegeben, s.AngabenVersion, s.Veraltet = nil, a.Version, false
 	brief := anschreiben.Zusammensetzen(v)
-	t := dossierText{Vorlage: 1, Angaben: a.Version, Anschreiben: brief}
-	t.Person.Name = v.Lebenslauf.Person.Name
-	text, err := json.Marshal(t)
-	if err != nil {
-		return err
-	}
 	dateien, err := d.Drucker.Erzeugen(ctx, v.Lebenslauf, &brief, a.Foto)
+
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if da, lesefehler := d.meiner(fest, s.JobID, nr); lesefehler != nil || da == nil {
+		return lesefehler
+	}
+	s.AngabenVersion, s.Veraltet = a.Version, false
+	if neu, lesefehler := d.Angaben.Aktuell(); lesefehler == nil {
+		s.Veraltet = neu.Version != a.Version // während dem Drucken gespeichert
+	}
 	if err != nil {
 		s.Zustand, s.DossierVersion, s.Grund = model.AnschreibenFehler, 0, "Das PDF liess sich nicht erzeugen. Versuch es nochmals."
 		var lang *vorlage.ZuLang
@@ -510,160 +535,175 @@ func (d *Dienst) drucken(ctx context.Context, s *model.Anschreiben, v anschreibe
 		} else if errors.Is(err, context.DeadlineExceeded) {
 			s.Grund = "Das PDF brauchte zu lange. Deine Texte sind gespeichert, erzeuge es nochmals."
 		}
-		return errors.Join(err, d.Store.AnschreibenSpeichern(fest, *s))
+		return errors.Join(err, d.Store.AnschreibenSpeichern(fest, s))
 	}
-	dos, err := d.Dossiers.Fertig(fest, s.JobID, string(text), dateien)
+	t := dossierText{Vorlage: 1, Angaben: a.Version, Anschreiben: brief}
+	t.Person.Name = v.Lebenslauf.Person.Name
+	text, err := json.Marshal(t)
+	var dos model.Dossier
+	if err == nil {
+		dos, err = d.Dossiers.Fertig(fest, s.JobID, string(text), dateien)
+	}
 	if err != nil {
 		s.Zustand, s.DossierVersion, s.Grund = model.AnschreibenFehler, 0, "Das PDF liess sich nicht speichern. Versuch es nochmals."
-		return errors.Join(err, d.Store.AnschreibenSpeichern(fest, *s))
+		return errors.Join(err, d.Store.AnschreibenSpeichern(fest, s))
 	}
 	s.Zustand, s.DossierVersion, s.Grund = model.AnschreibenEntwurf, dos.Version, hinweise(v)
-	return d.Store.AnschreibenSpeichern(fest, *s)
+	return d.Store.AnschreibenSpeichern(fest, s)
+}
+
+// aendern prüft und speichert eine Änderung und druckt neu. Die Freigabe ist weg, bevor das Drucken beginnt.
+func (d *Dienst) aendern(ctx context.Context, jobID int64, tun func(model.Anschreiben, *anschreiben.Vorgabe) error) error {
+	var nr int
+	d.mu.Lock()
+	s, v, a, err := d.stand(ctx, jobID)
+	if err == nil {
+		err = tun(s, &v)
+	}
+	if err == nil {
+		s.Teile, s.DossierVersion = v.Teile, 0 // das alte PDF passt nicht mehr dazu
+		nr, err = d.belegen(ctx, &s)
+	}
+	d.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	mit, ende := context.WithTimeout(context.WithoutCancel(ctx), druckLimit)
+	defer ende()
+	if err := d.drucken(mit, s, v, a, nr); err != nil {
+		d.Log.Warn("Anschreiben drucken", "stelle", jobID, "fehler", err) // der Grund steht im Stand
+	}
+	return nil
 }
 
 // Aendern übernimmt Änderungen des Nutzers und druckt neu. Ohne Änderung entsteht das PDF mit den heutigen Angaben neu.
 func (d *Dienst) Aendern(ctx context.Context, jobID int64, e model.AnschreibenAenderung) error {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	s, v, a, err := d.stand(ctx, jobID)
-	if err != nil {
-		return err
-	}
-	t := &v.Teile
-	hand := func(feld string) {
-		if !slices.Contains(t.VonHand, feld) {
-			t.VonHand = append(slices.Clone(t.VonHand), feld)
+	return d.aendern(ctx, jobID, func(_ model.Anschreiben, v *anschreiben.Vorgabe) error {
+		t := &v.Teile
+		hand := func(feld string) {
+			if !slices.Contains(t.VonHand, feld) {
+				t.VonHand = append(slices.Clone(t.VonHand), feld)
+			}
 		}
-	}
-	for _, f := range []struct {
-		name, titel string
-		neu         *string
-		ziel        *string
-	}{{"betreff", "Der Betreff", e.Betreff, &t.Betreff}, {"anrede", "Die Anrede", e.Anrede, &t.Anrede}} {
-		if f.neu == nil {
-			continue
-		}
-		w := strings.TrimSpace(*f.neu)
-		if !zeileOK(w) {
-			return ungueltig(fmt.Sprintf("%s braucht eine Zeile mit höchstens %d Zeichen", f.titel, maxZeile))
-		}
-		*f.ziel = w
-		hand(f.name)
-	}
-	if e.Empfaenger != nil {
-		zeilen := []string{}
-		for _, z := range *e.Empfaenger {
-			if z = strings.TrimSpace(z); z == "" {
+		for _, f := range []struct {
+			name, titel string
+			neu         *string
+			ziel        *string
+		}{{"betreff", "Der Betreff", e.Betreff, &t.Betreff}, {"anrede", "Die Anrede", e.Anrede, &t.Anrede}} {
+			if f.neu == nil {
 				continue
 			}
-			if !zeileOK(z) || len(zeilen) == 6 {
-				return ungueltig(fmt.Sprintf("Der Empfänger hat höchstens 6 Zeilen mit je %d Zeichen", maxZeile))
+			w := strings.TrimSpace(*f.neu)
+			if !zeileOK(w) {
+				return ungueltig(fmt.Sprintf("%s braucht eine Zeile mit höchstens %d Zeichen", f.titel, maxZeile))
 			}
-			zeilen = append(zeilen, z)
+			*f.ziel = w
+			hand(f.name)
 		}
-		if len(zeilen) == 0 {
-			return ungueltig("Der Empfänger fehlt")
+		if e.Empfaenger != nil {
+			zeilen := []string{}
+			for _, z := range *e.Empfaenger {
+				if z = strings.TrimSpace(z); z == "" {
+					continue
+				}
+				if !zeileOK(z) || len(zeilen) == 6 {
+					return ungueltig(fmt.Sprintf("Der Empfänger hat höchstens 6 Zeilen mit je %d Zeichen", maxZeile))
+				}
+				zeilen = append(zeilen, z)
+			}
+			if len(zeilen) == 0 {
+				return ungueltig("Der Empfänger fehlt")
+			}
+			t.Empfaenger = zeilen
+			hand("empfaenger")
 		}
-		t.Empfaenger = zeilen
-		hand("empfaenger")
-	}
-	if e.Beispiel != nil {
-		if !slices.ContainsFunc(v.Brief.Beispiele, func(b angaben.Beispiel) bool { return b.ID == *e.Beispiel }) {
-			return ungueltig("Dieses Beispiel gibt es nicht")
+		if e.Beispiel != nil {
+			if !slices.ContainsFunc(v.Brief.Beispiele, func(b angaben.Beispiel) bool { return b.ID == *e.Beispiel }) {
+				return ungueltig("Dieses Beispiel gibt es nicht")
+			}
+			t.Beispiel = *e.Beispiel
+			hand("beispiel")
 		}
-		t.Beispiel = *e.Beispiel
-		hand("beispiel")
-	}
-	if e.Technik != nil {
-		if !slices.Contains(v.Brief.Werdegang.TechnikErlaubt, *e.Technik) {
-			return ungueltig("Diese Technik steht nicht in deiner Liste")
+		if e.Technik != nil {
+			if !slices.Contains(v.Brief.Werdegang.TechnikErlaubt, *e.Technik) {
+				return ungueltig("Diese Technik steht nicht in deiner Liste")
+			}
+			t.Technik = *e.Technik
+			hand("technik")
 		}
-		t.Technik = *e.Technik
-		hand("technik")
-	}
-	if e.Form != nil {
-		if *e.Form != model.AnredeDu && *e.Form != model.AnredeSie {
-			return ungueltig("Die Anrede ist «du» oder «sie»")
-		}
-		t.Form = *e.Form
-		hand("form")
-		v.Teile = anschreiben.Vorbereiten(v) // die Anrede zieht mit, ausser sie ist von Hand
-		// Was das Modell in der anderen Form geschrieben hat, passt nicht mehr.
-		for name, teil := range map[string]*model.BriefTeil{anschreiben.TeilEinstieg: &t.Einstieg, anschreiben.TeilFirmensatz: &t.Firmensatz} {
-			if teil.Text != "" && teil.Von != model.TeilHand && len(anschreiben.PruefenTeil(v, name, *teil)) > 0 {
-				*teil = model.BriefTeil{Hinweis: "Passt nicht mehr zur Anrede. Lass den Text neu schreiben."}
+		if e.Form != nil {
+			if *e.Form != model.AnredeDu && *e.Form != model.AnredeSie {
+				return ungueltig("Die Anrede ist «du» oder «sie»")
+			}
+			t.Form = *e.Form
+			hand("form")
+			v.Teile = anschreiben.Vorbereiten(*v) // die Anrede zieht mit, ausser sie ist von Hand
+			// Was das Modell in der anderen Form geschrieben hat, passt nicht mehr.
+			for name, teil := range map[string]*model.BriefTeil{anschreiben.TeilEinstieg: &t.Einstieg, anschreiben.TeilFirmensatz: &t.Firmensatz} {
+				if teil.Text != "" && teil.Von != model.TeilHand && len(anschreiben.PruefenTeil(*v, name, *teil)) > 0 {
+					*teil = model.BriefTeil{Hinweis: "Passt nicht mehr zur Anrede. Lass den Text neu schreiben."}
+				}
 			}
 		}
-	}
-	for _, f := range []struct {
-		name string
-		neu  *string
-		ziel *model.BriefTeil
-	}{{anschreiben.TeilEinstieg, e.Einstieg, &t.Einstieg}, {anschreiben.TeilFirmensatz, e.Firmensatz, &t.Firmensatz}} {
-		if f.neu == nil {
-			continue
+		for _, f := range []struct {
+			name string
+			neu  *string
+			ziel *model.BriefTeil
+		}{{anschreiben.TeilEinstieg, e.Einstieg, &t.Einstieg}, {anschreiben.TeilFirmensatz, e.Firmensatz, &t.Firmensatz}} {
+			if f.neu == nil {
+				continue
+			}
+			w := strings.TrimSpace(*f.neu)
+			if w == f.ziel.Text {
+				continue
+			}
+			neu := model.BriefTeil{Text: w, Von: model.TeilHand}
+			if w == "" {
+				neu = model.BriefTeil{Hinweis: "Von dir geleert"}
+			} else if g := anschreiben.PruefenTeil(*v, f.name, neu); len(g) > 0 {
+				return ungueltig(teilTitel(f.name) + ": " + strings.Join(g, "; "))
+			}
+			*f.ziel = neu
 		}
-		w := strings.TrimSpace(*f.neu)
-		if w == f.ziel.Text {
-			continue
-		}
-		neu := model.BriefTeil{Text: w, Von: model.TeilHand}
-		if w == "" {
-			neu = model.BriefTeil{Hinweis: "Von dir geleert"}
-		} else if g := anschreiben.PruefenTeil(v, f.name, neu); len(g) > 0 {
-			return ungueltig(teilTitel(f.name) + ": " + strings.Join(g, "; "))
-		}
-		*f.ziel = neu
-	}
-	return d.uebernehmen(ctx, &s, v, a)
+		return nil
+	})
 }
 
 // TeileSetzen nimmt Einstieg und Firmensatz vom MCP-Server entgegen. Es gelten dieselben Prüfungen wie für das Modell,
 // samt Beleg im Inserat. Texte von Hand ersetzt dieser Weg nicht.
 func (d *Dienst) TeileSetzen(ctx context.Context, jobID int64, einstieg, firmensatz *model.BriefTeil) error {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	s, v, a, err := d.stand(ctx, jobID)
-	if err != nil {
-		return err
-	}
-	if !inseratOK(v.Job) {
-		return ungueltig(model.HinweisTextFehlt)
-	}
-	if einstieg == nil && firmensatz == nil {
-		return ungueltig("Einstieg oder Firmensatz fehlt")
-	}
-	var gruende []string
-	for _, f := range []struct {
-		name      string
-		neu, ziel *model.BriefTeil
-	}{{anschreiben.TeilEinstieg, einstieg, &v.Teile.Einstieg}, {anschreiben.TeilFirmensatz, firmensatz, &v.Teile.Firmensatz}} {
-		if f.neu == nil {
-			continue
+	return d.aendern(ctx, jobID, func(s model.Anschreiben, v *anschreiben.Vorgabe) error {
+		if s.Zustand == model.AnschreibenFreigegeben {
+			return konflikt("Das Anschreiben ist freigegeben. Ändern lässt es sich nur im Dashboard.")
 		}
-		if f.ziel.Von == model.TeilHand {
-			return konflikt(teilTitel(f.name) + " ist von Hand geschrieben und bleibt")
+		if !inseratOK(v.Job) {
+			return ungueltig(model.HinweisTextFehlt)
 		}
-		neu := model.BriefTeil{Text: strings.TrimSpace(f.neu.Text), Beleg: strings.TrimSpace(f.neu.Beleg), Von: model.TeilMCP}
-		if g := anschreiben.PruefenTeil(v, f.name, neu); len(g) > 0 {
-			gruende = append(gruende, teilTitel(f.name)+": "+strings.Join(g, "; "))
+		if einstieg == nil && firmensatz == nil {
+			return ungueltig("Einstieg oder Firmensatz fehlt")
 		}
-		*f.ziel = neu
-	}
-	if len(gruende) > 0 {
-		return ungueltig(strings.Join(gruende, ". "))
-	}
-	return d.uebernehmen(ctx, &s, v, a)
-}
-
-func (d *Dienst) uebernehmen(ctx context.Context, s *model.Anschreiben, v anschreiben.Vorgabe, a angaben.Angaben) error {
-	s.Teile = v.Teile
-	mit, ende := context.WithTimeout(context.WithoutCancel(ctx), druckLimit)
-	defer ende()
-	if err := d.drucken(mit, s, v, a); err != nil {
-		d.Log.Warn("Anschreiben drucken", "stelle", s.JobID, "fehler", err) // der Grund steht im Stand
-	}
-	return nil
+		var gruende []string
+		for _, f := range []struct {
+			name      string
+			neu, ziel *model.BriefTeil
+		}{{anschreiben.TeilEinstieg, einstieg, &v.Teile.Einstieg}, {anschreiben.TeilFirmensatz, firmensatz, &v.Teile.Firmensatz}} {
+			if f.neu == nil {
+				continue
+			}
+			if f.ziel.Von == model.TeilHand {
+				return konflikt(teilTitel(f.name) + " ist von Hand geschrieben und bleibt")
+			}
+			neu := model.BriefTeil{Text: strings.TrimSpace(f.neu.Text), Beleg: strings.TrimSpace(f.neu.Beleg), Von: model.TeilMCP}
+			if g := anschreiben.PruefenTeil(*v, f.name, neu); len(g) > 0 {
+				gruende = append(gruende, teilTitel(f.name)+": "+strings.Join(g, "; "))
+			}
+			*f.ziel = neu
+		}
+		if len(gruende) > 0 {
+			return ungueltig(strings.Join(gruende, ". "))
+		}
+		return nil
+	})
 }
 
 func teilTitel(name string) string {
@@ -685,6 +725,13 @@ func (d *Dienst) InseratText(ctx context.Context, jobID int64, text string) erro
 	}
 	if strings.ContainsFunc(text, func(r rune) bool { return unicode.IsControl(r) && r != '\n' && r != '\t' }) {
 		return ungueltig("Der Text enthält Steuerzeichen")
+	}
+	j, err := d.Store.Job(ctx, jobID)
+	if err != nil {
+		return err
+	}
+	if inseratOK(j) {
+		return konflikt("Die Stelle hat schon einen Originaltext. Lade die Seite neu.")
 	}
 	return d.Store.InseratTextSetzen(ctx, jobID, text)
 }

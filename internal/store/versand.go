@@ -115,11 +115,13 @@ func (s *Store) VersandFreigeben(ctx context.Context, jobID int64, pruefsumme, m
 }
 
 // VersandBeginnen ist die Sperre gegen doppeltes Senden: nur wer v von «geplant» auf «wird verschickt» bringt, darf
-// senden. Die Message-ID steht danach fest in der Datenbank, bevor die Mail rausgeht.
+// senden, und nur solange das Dossier noch das geprüfte und freigegebene ist. Die Message-ID steht danach fest in der Datenbank, bevor die Mail rausgeht.
 func (s *Store) VersandBeginnen(ctx context.Context, v model.Versand, messageID string) error {
 	res, err := s.db.ExecContext(ctx, `UPDATE versand SET zustand = 'laeuft', message_id = ?1, begonnen = ?2, geaendert = ?2
 		WHERE id = ?3 AND zustand = 'geplant' AND pruefsumme = ?4 AND zeitpunkt = ?5
-			AND EXISTS (SELECT 1 FROM job WHERE id = versand.job_id AND status IN ('gefunden', 'dossier_bereit'))`,
+			AND EXISTS (SELECT 1 FROM job WHERE id = versand.job_id AND status IN ('gefunden', 'dossier_bereit'))
+			AND EXISTS (SELECT 1 FROM dossier d WHERE d.job_id = versand.job_id AND d.version = versand.dossier_version
+				AND d.version = (SELECT MAX(version) FROM dossier WHERE job_id = d.job_id) AND NOT `+dossierNichtFrei+`)`,
 		messageID, zeitText(s.jetzt()), v.ID, v.Pruefsumme, zeitText(*v.Zeitpunkt))
 	return genauEine(res, err)
 }
@@ -181,6 +183,10 @@ func (s *Store) BewerbungswegFest(ctx context.Context, jobID int64) (fest bool, 
 	return fest, err
 }
 
+// dossierNichtFrei: die Version d stammt aus der eigenen Vorlage und ihr Anschreiben ist nicht (mehr) freigegeben.
+const dossierNichtFrei = `(COALESCE(d.docx_pfad, '') LIKE '%.pdf' AND NOT EXISTS (SELECT 1 FROM anschreiben a
+	WHERE a.job_id = d.job_id AND a.zustand = 'freigegeben' AND a.dossier_version = d.version))`
+
 // VersandAngabe ist, was der Stand einer noch nicht geprüften Bewerbung braucht.
 type VersandAngabe struct {
 	Weg     model.Bewerbungsweg
@@ -196,7 +202,7 @@ func (s *Store) VersandAngaben(ctx context.Context, jobIDs []int64) (map[int64]V
 	ids, _ := json.Marshal(append([]int64{}, jobIDs...))
 	rows, err := s.db.QueryContext(ctx, `SELECT j.id, j.weg_art, j.weg_adresse, j.weg_fundstelle, j.weg_aus_inserat, j.weg_fest,
 			COALESCE(d.version, 0), COALESCE(d.docx_pfad, '') != '',
-			COALESCE(d.docx_pfad, '') LIKE '%.pdf' AND NOT EXISTS (SELECT 1 FROM anschreiben a WHERE a.job_id = j.id AND a.zustand = 'freigegeben' AND a.dossier_version = d.version)
+			`+dossierNichtFrei+`
 		FROM job j LEFT JOIN dossier d ON d.job_id = j.id AND d.version = (SELECT MAX(version) FROM dossier WHERE job_id = j.id)
 		WHERE j.id IN (SELECT value FROM json_each(?))`, string(ids))
 	if err != nil {

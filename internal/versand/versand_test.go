@@ -16,6 +16,7 @@ import (
 	_ "time/tzdata"
 
 	"github.com/Sorry4Nothing/stellwerk/internal/ablage"
+	"github.com/Sorry4Nothing/stellwerk/internal/anschreiben"
 	"github.com/Sorry4Nothing/stellwerk/internal/config"
 	"github.com/Sorry4Nothing/stellwerk/internal/db"
 	"github.com/Sorry4Nothing/stellwerk/internal/model"
@@ -543,11 +544,45 @@ func TestMailtextMitDerselbenAnredeWieDerBrief(t *testing.T) {
 	if s := detail().Stand; s != model.VersandBereit {
 		t.Fatalf("Stand %q", s)
 	}
+	// Die letzte Sperre gilt auch, wenn die Freigabe erst nach dem letzten Blick auf den Stand wegfällt.
+	if err := u.Store.VersandFreigeben(ctx, u.job, detail().Pruefsumme, model.VersandTest, u.uhr); err != nil {
+		t.Fatal(err)
+	}
+	geplant, err := u.Store.VersandLesen(ctx, u.job)
+	if err != nil {
+		t.Fatal(err)
+	}
 	brief.Zustand = model.AnschreibenVerworfen
 	if err := u.Store.AnschreibenSpeichern(ctx, brief); err != nil {
 		t.Fatal(err)
 	}
+	if err := u.Store.VersandBeginnen(ctx, *geplant, "id"); !errors.Is(err, store.ErrVersandLaeuft) {
+		t.Errorf("Versand ohne Freigabe begonnen: %v", err)
+	}
 	if d := detail(); d.Stand != model.VersandEntwurf || !strings.Contains(d.Grund, "nicht mehr freigegeben") {
 		t.Errorf("nach dem Verwerfen: %q %q", d.Stand, d.Grund)
+	}
+
+	// Der geprüfte Text war der Vorschlag: wechselt der Brief die Anrede, zieht er mit. Eigener Text bleibt.
+	form := func(zustand, f string) {
+		t.Helper()
+		brief.Zustand, brief.Teile.Form = zustand, f
+		if err := u.Store.AnschreibenSpeichern(ctx, brief); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, eigen := range []bool{false, true} {
+		form(model.AnschreibenFreigegeben, model.AnredeSie)
+		text := anschreiben.Mailtext(model.AnredeSie, "Entwickler", "Alex Muster")
+		if eigen {
+			text += "\n\nPS: Ich melde mich bei Ihnen."
+		}
+		if err := u.Geprueft(ctx, u.job, "bewerbung@muster-ag.example", "Bewerbung", text); err != nil {
+			t.Fatal(err)
+		}
+		form(model.AnschreibenEntwurf, model.AnredeDu)
+		if d := detail(); eigen && d.Text != text || !eigen && d.Text != anschreiben.Mailtext(model.AnredeDu, "Entwickler", "Alex Muster") {
+			t.Errorf("eigener Text %v: %q", eigen, d.Text)
+		}
 	}
 }

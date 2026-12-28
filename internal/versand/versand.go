@@ -249,7 +249,7 @@ func (d *Dienst) Detail(ctx context.Context, jobID int64) (model.VersandDetail, 
 		if v.Zustand != model.VersandEntwurf {
 			out.Datei = &model.VersandDatei{Name: v.DateiName, Groesse: v.DateiGroesse, Gross: v.DateiGroesse >= model.GrosseBewerbung, Beilagen: append([]string{}, v.Beilagen...)}
 		}
-		if v.Art != model.WegFormular || gesperrt(v.Zustand) {
+		if v.Art != model.WegFormular && v.Zustand != model.VersandEntwurf || gesperrt(v.Zustand) {
 			return out, nil
 		}
 		// Beim Formular gibt es keine Mail. Der Vorschlag darunter gilt, falls der Nutzer doch per Mail schreiben will.
@@ -272,6 +272,17 @@ func (d *Dienst) Detail(ctx context.Context, jobID int64) (model.VersandDetail, 
 	}
 	if brief != nil && brief.Teile.Form != "" && !dos.Word {
 		form = brief.Teile.Form
+	}
+	if v != nil && v.Art != model.WegFormular {
+		// Hat der Brief inzwischen die andere Anrede, zieht ein unveränderter Vorschlag mit. Eigener Text bleibt.
+		andere := model.AnredeDu
+		if form == model.AnredeDu {
+			andere = model.AnredeSie
+		}
+		if out.Text == anschreiben.Mailtext(andere, j.Titel, name(dos)) {
+			out.Text = anschreiben.Mailtext(form, j.Titel, name(dos))
+		}
+		return out, nil
 	}
 	out.Betreff = kuerzen("Bewerbung als "+anschreiben.Titel(j.Titel), maxBetreff)
 	out.Text = anschreiben.Mailtext(form, j.Titel, name(dos))
