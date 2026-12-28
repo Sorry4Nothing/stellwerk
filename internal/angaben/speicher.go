@@ -128,6 +128,10 @@ func (s *Speicher) Speichern(basis int, a Angaben) (Angaben, error) {
 	s.aufraeumen()
 	for {
 		alt, err := s.Aktuell()
+		if err != nil && basis < 0 && a.Vollstaendig() { // eine beschädigte Fassung lässt sich durch drei neue Dateien ersetzen
+			alt = Angaben{}
+			alt.Version, err = s.neueste()
+		}
 		if err != nil {
 			return Angaben{}, err
 		}

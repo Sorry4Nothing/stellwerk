@@ -304,3 +304,37 @@ func TestSpeicherGleichzeitig(t *testing.T) {
 		t.Errorf("Fassung %d, Basis 0 hat %d-mal gewonnen, %v", a.Version, gewonnen, err)
 	}
 }
+
+// Eine beschädigte Fassung sperrt nicht alles: drei neue Dateien ersetzen sie.
+func TestSpeicherNachBeschaedigung(t *testing.T) {
+	ordner := t.TempDir()
+	s := NeuerSpeicher(ordner)
+	a, err := Einlesen(alle(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	erste, err := s.Speichern(-1, a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(s.ordner, ordnerName(erste.Version), DateiBrief), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Speichern(-1, Angaben{Brief: a.Brief}); err == nil {
+		t.Error("ein Teil allein kann die beschädigte Fassung nicht ergänzen")
+	}
+	neu, err := s.Speichern(-1, a)
+	if err != nil || neu.Version != erste.Version+1 {
+		t.Fatalf("%d %v", neu.Version, err)
+	}
+	if _, err := s.Aktuell(); err != nil {
+		t.Error(err)
+	}
+}
+
+// Das Dashboard trennt die Sätze an « · » und stellt jeden zu seinem Feld.
+func TestMehrereFehlerSindGetrennt(t *testing.T) {
+	if got := ungueltig("brief.json: gruss fehlt", "brief.json: name fehlt").Error(); got != "brief.json: gruss fehlt · brief.json: name fehlt" {
+		t.Error(got)
+	}
+}

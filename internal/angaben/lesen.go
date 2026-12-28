@@ -29,7 +29,7 @@ const (
 // Ungueltig sagt, was an den Angaben nicht stimmt. Die Sätze nennen Feldnamen, nie den Inhalt.
 type Ungueltig struct{ Felder []string }
 
-func (u Ungueltig) Error() string { return strings.Join(u.Felder, "; ") }
+func (u Ungueltig) Error() string { return strings.Join(u.Felder, " · ") }
 
 func ungueltig(felder ...string) error {
 	if len(felder) == 0 {
