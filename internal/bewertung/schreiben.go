@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"unicode/utf8"
+
+	"github.com/Sorry4Nothing/stellwerk/internal/anschreiben"
 )
 
 // maxEingabe begrenzt Anweisung und Frage, damit mit der Antwort alles in num_ctx passt: deutscher Text braucht
@@ -33,6 +35,9 @@ func (c *Client) Schreiben(ctx context.Context, schema, system, nutzer string) (
 		if ctx.Err() != nil || errors.Is(err, ErrNichtErreichbar) {
 			break
 		}
+	}
+	if errors.Is(fehler, ErrNichtErreichbar) || errors.Is(fehler, ErrNichtLadbar) && !errors.Is(fehler, ErrUnbrauchbar) {
+		fehler = fmt.Errorf("%w: %w", anschreiben.ErrNichtErreichbar, fehler)
 	}
 	return "", "", fehler
 }
