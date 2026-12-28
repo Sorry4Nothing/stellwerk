@@ -1,5 +1,5 @@
 import { Suspense, lazy, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { NavLink, useLocation, useNavigationType, useOutlet } from 'react-router';
+import { Link, NavLink, useLocation, useNavigationType, useOutlet } from 'react-router';
 import { abbrechen, fertig, useReduziert } from '../bewegung';
 import { Skeleton } from '../ui';
 import { BewerbungenIcon, EinstellungenIcon, KarteIcon, Logo, QuellenIcon, StatistikIcon, StellenIcon } from './icons';
@@ -94,12 +94,20 @@ export function Layout() {
           <Logo />
         </div>
         <nav aria-label="Hauptnavigation">
-          {EINTRAEGE.map((e) => (
-            <NavLink key={e.to} to={e.to} className="leiste-eintrag">
-              {e.icon}
-              {e.label}
-            </NavLink>
-          ))}
+          {EINTRAEGE.map((e) =>
+            // «Zur Freigabe» gehört zu den Bewerbungen, hat aber eine eigene Adresse.
+            e.to === '/bewerbungen' && pathname.startsWith('/freigabe') ? (
+              <Link key={e.to} to={e.to} className="leiste-eintrag" aria-current="page">
+                {e.icon}
+                {e.label}
+              </Link>
+            ) : (
+              <NavLink key={e.to} to={e.to} className="leiste-eintrag">
+                {e.icon}
+                {e.label}
+              </NavLink>
+            ),
+          )}
         </nav>
       </div>
       <main id="inhalt" className="huelle" ref={main} tabIndex={-1}>

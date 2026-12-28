@@ -91,6 +91,11 @@ describe('Navigation', () => {
     fetchMock.mockImplementation(standard);
   });
 
+  it('zählt «Zur Freigabe» zu den Bewerbungen', async () => {
+    zeige('/freigabe');
+    expect(await screen.findByRole('link', { name: 'Bewerbungen' })).toHaveAttribute('aria-current', 'page');
+  });
+
   it('leitet / auf /karte weiter und hat Skip-Link, Navigation und Inhalt', async () => {
     zeige('/');
     expect(await screen.findByRole('heading', { level: 1, name: /Stellen in 18 km/ })).toBeInTheDocument();

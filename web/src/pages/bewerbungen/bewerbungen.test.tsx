@@ -44,6 +44,17 @@ function api(opt: { patchFehler?: { status: number; fehler: string } } = {}) {
 const patches = () =>
   fetchMock.mock.calls.filter(([, i]) => (i as RequestInit | undefined)?.method === 'PATCH').map(([u, i]) => [u, JSON.parse(String((i as RequestInit).body))]);
 
+describe('Zur Freigabe', () => {
+  it('zeigt auch ohne Bewerbung, wie viele Anschreiben warten', async () => {
+    const stellen = ['entwurf', 'entwurf', 'freigegeben'].map((zustand, i) => ({ job_id: i + 1, zustand }));
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => (url.endsWith('/anschreiben') ? json(200, { stellen }) : url.endsWith('/applications') ? json(200, []) : json(404, {}))));
+    zeige();
+    expect(await screen.findByText('2 Anschreiben warten auf deine Freigabe.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Anschreiben der Reihe nach prüfen' })).toHaveAttribute('href', '/freigabe');
+    expect(screen.getByRole('link', { name: 'Zur Freigabe' })).toHaveAttribute('href', '/freigabe');
+  });
+});
+
 function zeige() {
   return render(
     <MemoryRouter>

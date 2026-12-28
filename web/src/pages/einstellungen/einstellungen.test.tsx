@@ -50,9 +50,27 @@ describe('Einstellungen', () => {
     expect(patches(server)).toEqual([{ umkreis_km: 20 }]);
   });
 
-  it('führt zu «Meine Angaben»', async () => {
+  it('erzeugt Dossiers auf Wunsch selbst, Vorgabe 80, und führt zu «Meine Angaben»', async () => {
     start();
-    expect(await screen.findByRole('link', { name: 'Meine Angaben bearbeiten' })).toHaveAttribute('href', '/einstellungen/angaben');
+    const schalter = await screen.findByRole('switch', { name: 'Dossiers selbst erzeugen' });
+    expect(schalter).not.toBeChecked();
+    expect(screen.getByText(/Höchstens 20 pro Tag, beste zuerst/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Meine Angaben bearbeiten' })).toHaveAttribute('href', '/einstellungen/angaben');
+    fireEvent.click(schalter);
+    await waitFor(() => expect(patches(server)).toEqual([{ dossiers_ab_match: 80 }]), { timeout: 3000 });
+    fireEvent.change(screen.getByRole('slider', { name: 'Dossiers ab diesem Match' }), { target: { value: '90' } });
+    expect(screen.getByText('Ab 90 % Match')).toBeInTheDocument();
+    await waitFor(() => expect(patches(server)[1]).toEqual({ dossiers_ab_match: 90 }), { timeout: 3000 });
+    fireEvent.click(schalter);
+    await waitFor(() => expect(patches(server)[2]).toEqual({ dossiers_ab_match: 0 }), { timeout: 3000 });
+  });
+
+  it('bearbeitet Floskeln und gesperrte Wörter, ein Minus hat dort keine Bedeutung', async () => {
+    start({ einst: { ...einstellungen(), floskeln: ['mit grosser Freude'], sperrwoerter: [] } });
+    await userEvent.type(await screen.findByLabelText('Gesperrtes Wort hinzufügen'), '-dynamisch{Enter}');
+    await waitFor(() => expect(patches(server)).toEqual([{ sperrwoerter: ['-dynamisch'] }]), { timeout: 3000 });
+    await userEvent.click(screen.getByRole('button', { name: 'Floskel «mit grosser Freude» entfernen' }));
+    await waitFor(() => expect(patches(server)[1]).toEqual({ floskeln: [] }), { timeout: 3000 });
   });
 
   it('fasst schnelle Änderungen zu einer Anfrage zusammen', async () => {

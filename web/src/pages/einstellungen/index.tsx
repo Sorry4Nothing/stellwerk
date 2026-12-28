@@ -2,7 +2,7 @@
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { ablageLesen, useApi } from '../../api';
-import { Button, FehlerZustand, Segment, Skeleton, TextFeld, Toggle, UhrzeitFeld, chZuIso, datumZeitCH, istUhrzeit, isoZuCH, useSeitentitel } from '../../ui';
+import { Button, FehlerZustand, Regler, Segment, Skeleton, TextFeld, Toggle, UhrzeitFeld, chZuIso, datumZeitCH, istUhrzeit, isoZuCH, useSeitentitel } from '../../ui';
 import { KartenFlaeche } from '../karte/KartenFlaeche';
 import { SpeicherAnzeige, SpeicherFehler } from '../karte/SpeicherAnzeige';
 import { Stichwoerter } from '../karte/Stichwoerter';
@@ -21,6 +21,11 @@ const PENSUM = [
   { wert: '80', label: '80–100 %' },
   { wert: '100', label: '100 %' },
 ] as const;
+
+const FLOSKELN = { einzahl: 'Floskel', mehrzahl: 'Floskeln', platzhalter: 'z. B. mit grosser Freude', maxZeichen: 80, maxAnzahl: 200 };
+const SPERRWOERTER = { einzahl: 'Gesperrtes Wort', mehrzahl: 'Gesperrte Wörter', platzhalter: 'z. B. dynamisch', maxZeichen: 80, maxAnzahl: 200 };
+/** Match beim Einschalten */
+const AB_MATCH = 80;
 
 export default function EinstellungenSeite() {
   useSeitentitel('Einstellungen');
@@ -100,8 +105,16 @@ export default function EinstellungenSeite() {
           <Monatsziel start={e.monatsziel ?? 0} onChange={(n) => einst.aendern({ monatsziel: n })} />
         </Zeile>
 
-        <Zeile titel="Meine Angaben" gruppe hinweis="Für Anschreiben und Lebenslauf">
-          <Link to="/einstellungen/angaben">Meine Angaben bearbeiten</Link>
+        <Zeile titel="Dossiers selbst erzeugen" gruppe>
+          <Selbst ab={e.dossiers_ab_match ?? 0} onChange={(n) => einst.aendern({ dossiers_ab_match: n })} />
+        </Zeile>
+
+        <Zeile titel="Floskeln" gruppe hinweis="Kommen im Anschreiben nicht vor">
+          <Stichwoerter art={FLOSKELN} stichwoerter={e.floskeln ?? []} onChange={(l) => einst.aendern({ floskeln: l }, 250)} />
+        </Zeile>
+
+        <Zeile titel="Gesperrte Wörter" gruppe hinweis="Kommen im Anschreiben nicht vor">
+          <Stichwoerter art={SPERRWOERTER} stichwoerter={e.sperrwoerter ?? []} onChange={(l) => einst.aendern({ sperrwoerter: l }, 250)} />
         </Zeile>
 
         <Zeile titel="Claude" gruppe>
@@ -246,6 +259,22 @@ function Monatsziel({ start, onChange }: { start: number; onChange: (ziel: numbe
           if (text === '') setText(String(start)); // leer ist keine Angabe: das gespeicherte Ziel bleibt
         }}
       />
+    </div>
+  );
+}
+
+function Selbst({ ab, onChange }: { ab: number; onChange: (ab: number) => void }) {
+  return (
+    <div className="einst-suche">
+      <div className="einst-suche-kopf">
+        <span>{ab > 0 ? `Ab ${ab} % Match` : 'Nicht von selbst'}</span>
+        <Toggle label="Dossiers selbst erzeugen" checked={ab > 0} onChange={(an) => onChange(an ? AB_MATCH : 0)} />
+      </div>
+      {ab > 0 && <Regler label="Dossiers ab diesem Match" wert={ab} min={1} max={100} onChange={onChange} anzeige={`${ab} %`} wertText={`${ab} Prozent`} />}
+      <p className="feld-hinweis">Höchstens 20 pro Tag, beste zuerst. Verschickt wird nichts, bevor du es freigibst.</p>
+      <p>
+        <Link to="/einstellungen/angaben">Meine Angaben bearbeiten</Link>
+      </p>
     </div>
   );
 }

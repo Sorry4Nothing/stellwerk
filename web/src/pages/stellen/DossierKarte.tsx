@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { istReduziert } from '../../bewegung';
-import { dossierErzeugen, useApi, versandLesen, type JobDetail } from '../../api';
+import { anschreibenLesen, dossierErzeugen, useApi, versandLesen, type JobDetail } from '../../api';
 import { Button, ButtonLink, VersandAnzeige, datumCH, fehlerMeldung, zeitCH } from '../../ui';
 import { AussenLink } from './Bausteine';
 import { BeilagenBlock } from './Beilagen';
 import type { Dokument } from './DossierLesen';
 import { DossierSchrift } from './DossierSchrift';
 import { sichereAdresse } from './filter';
+import { zurFreigabeText } from '../freigabe/logik';
 
 interface Props {
   job: JobDetail;
@@ -76,6 +77,13 @@ export function DossierKarte({ job, onLesen, onBeworben, onGeaendert }: Props) {
   const offen = bewerbbar && !job.abgelaufen;
   const seite = job.fundorte?.map((f) => sichereAdresse(f.url)).find((u): u is string => u !== null);
 
+  const ohneWord = neuestes?.word === false;
+  // Ist der Stand nicht lesbar, führt der Knopf trotzdem hin: die Seite dahinter erklärt den Fehler.
+  const anschreiben = useApi((signal) => anschreibenLesen(job.id, { signal }), [job.id, job.status, neuestes?.version]);
+  const zustand = anschreiben.daten?.zustand ?? '';
+  /** Zuerst das Anschreiben, ausser es ist freigegeben oder das Dossier kam auf anderem Weg. */
+  const zuerstAnschreiben = zustand === 'freigegeben' ? false : zustand === '' || zustand === 'verworfen' ? !neuestes : true;
+
   async function erzeugen() {
     if (!neuestes) return;
     fokusZurueck.current = document.activeElement === knopf.current;
@@ -130,7 +138,7 @@ export function DossierKarte({ job, onLesen, onBeworben, onGeaendert }: Props) {
     text = `Version ${neuestes.version}, gespeichert am ${datumCH(neuestes.erstellt)}.`;
   } else {
     titel = 'Noch kein Dossier';
-    text = 'Claude legt Anschreiben und Lebenslauf für genau diese Stelle ab.';
+    text = 'Stellwerk schreibt es aus dem Inserat und deinen Angaben. Claude kann es auch über den MCP-Server ablegen.';
   }
 
   return (
@@ -153,11 +161,11 @@ export function DossierKarte({ job, onLesen, onBeworben, onGeaendert }: Props) {
         <div className="stellen-dokumente">
           <button type="button" className="stellen-dokument" onClick={() => onLesen('anschreiben')}>
             <span>Anschreiben</span>
-            <small>Lesen, Word und PDF laden</small>
+            <small>{ohneWord ? 'Lesen und PDF laden' : 'Lesen, Word und PDF laden'}</small>
           </button>
           <button type="button" className="stellen-dokument" onClick={() => onLesen('lebenslauf')}>
             <span>Lebenslauf</span>
-            <small>Lesen, Word und PDF laden</small>
+            <small>{ohneWord ? 'Lesen und PDF laden' : 'Lesen, Word und PDF laden'}</small>
           </button>
         </div>
       )}
@@ -166,19 +174,22 @@ export function DossierKarte({ job, onLesen, onBeworben, onGeaendert }: Props) {
       {neuestes && !laeuft && <VersandBlock jobId={job.id} status={job.status} version={neuestes.version} offen={offen} />}
 
       <div className="stellen-aktionen">
+        {offen && anschreiben.zustand !== 'laden' && (
+          <ButtonLink to={`/freigabe/${job.id}`} variante={zuerstAnschreiben ? 'primaer' : 'sekundaer'}>
+            {zurFreigabeText(zustand)}
+          </ButtonLink>
+        )}
         {neuestes && offen && (
-          <ButtonLink to={`/bewerbungen/${job.id}/versand`} variante="primaer">
+          <ButtonLink to={`/bewerbungen/${job.id}/versand`} variante={zuerstAnschreiben ? 'sekundaer' : 'primaer'}>
             Versand prüfen
           </ButtonLink>
         )}
         {offen && (
-          <Button variante={neuestes ? 'sekundaer' : 'primaer'} onClick={onBeworben}>
-            Als beworben markieren
-          </Button>
+          <Button onClick={onBeworben}>Als beworben markieren</Button>
         )}
         {beworben && <ButtonLink to="/bewerbungen">Im Tracker ansehen</ButtonLink>}
         {seite && !(job.abgelaufen && bewerbbar) && <AussenLink href={seite} className="btn">Bewerbungsseite öffnen</AussenLink>}
-        {neuestes && (
+        {neuestes && !ohneWord && (
           <Button ref={knopf} onClick={() => void erzeugen()} disabled={laeuft}>
             {fehler ? 'Nochmals erstellen' : 'Word und PDF neu erzeugen'}
           </Button>

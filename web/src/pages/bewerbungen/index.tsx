@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { bewerbungen, jobAendern, useApi, versandUebersicht, type Bewerbung, type JobPatch, type Status } from '../../api';
+import { anschreibenListe, bewerbungen, jobAendern, useApi, versandUebersicht, type Bewerbung, type JobPatch, type Status } from '../../api';
 import { Button, ButtonLink, FehlerZustand, LeerZustand, Segment, Skeleton, fehlerMeldung, useSeitentitel, useToast } from '../../ui';
 import { ModusHinweis } from '../versand/Modus';
 import { Sammelfreigabe } from '../versand/Sammelfreigabe';
@@ -36,6 +36,8 @@ export default function BewerbungenSeite({ uhr = echteUhr }: { uhr?: () => Date 
   const [takt, setTakt] = useState(NACHLADEN_MS);
   const stand = useApi((signal) => bewerbungen({ signal }), [], { intervallMs: takt });
   const versand = useApi((signal) => versandUebersicht({ signal }), [], { intervallMs: takt });
+  const anschreiben = useApi((signal) => anschreibenListe({ signal }), [], { intervallMs: NACHLADEN_MS });
+  const zurFreigabe = anschreiben.daten?.stellen?.filter((s) => s.zustand === 'entwurf').length ?? 0;
   const soll = stand.daten?.some((b) => b.versand?.stand === 'laeuft') ? UNTERWEGS_MS : NACHLADEN_MS;
   if (soll !== takt) setTakt(soll);
   const [sammelt, setSammelt] = useState(false);
@@ -122,9 +124,17 @@ export default function BewerbungenSeite({ uhr = echteUhr }: { uhr?: () => Date 
           <Monatsstand stand={versand} />
         </div>
         <div className="bw-ansicht">
+          <ButtonLink to="/freigabe">Zur Freigabe</ButtonLink>
           <Segment legende="Ansicht" wert={ansicht} optionen={ANSICHTEN} onChange={setAnsicht} />
         </div>
       </div>
+
+      {zurFreigabe > 0 && (
+        <div className="bw-sammeln">
+          <p>{zurFreigabe === 1 ? '1 Anschreiben wartet auf deine Freigabe.' : `${zurFreigabe} Anschreiben warten auf deine Freigabe.`}</p>
+          <ButtonLink to="/freigabe">{zurFreigabe === 1 ? 'Anschreiben prüfen' : 'Anschreiben der Reihe nach prüfen'}</ButtonLink>
+        </div>
+      )}
 
       {stand.zustand === 'laden' && (
         <div className="bw-laden">

@@ -50,6 +50,41 @@ const gesendet = (a: Aufruf[]) => a.find((x) => x.pfad.endsWith('/formular/pruef
 
 const fragen = (...felder: ReturnType<typeof feld>[]) => mitFormular({ zustand: 'fragen', felder }, { stand: 'frage_offen' });
 
+describe('Pflicht-Datei fehlt', () => {
+  const ablage = (a: Aufruf) =>
+    a.pfad === '/ablage'
+      ? json(200, { eingerichtet: true, erreichbar: true, geprueft: null, offen: 0, fehler: '', beilagen: ['Diplom.pdf', 'Zeugnis.pdf'].map((name) => ({ name, typ: 'pdf', groesse: 1000 })) })
+      : a.pfad === '/jobs/1/beilagen' && a.methode === 'GET'
+        ? json(200, { namen: ['Diplom.pdf'], herkunft: 'standard' })
+        : a.pfad === '/jobs/1/beilagen'
+          ? json(200, { ...(a.body as object), herkunft: 'eigene' })
+          : undefined;
+  const felder = [feld({ id: 'zeugnis', beschriftung: 'Zeugnisse', art: 'datei' }), feld({ id: 'ort', beschriftung: 'Wohnort' })];
+
+  it('bietet die Ablage als leere Haken an und schickt ohne Haken keine Wahl', async () => {
+    const { aufrufe } = start(fragen(...felder), ablage);
+    expect(await screen.findByRole('checkbox', { name: /Zeugnis\.pdf/ })).not.toBeChecked();
+    expect(screen.getByText('Schon bei der Bewerbung: Diplom.pdf.')).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText('Wohnort'), 'Musterdorf');
+    await userEvent.click(await knopf(/Antworten|ausfüllen/));
+    await screen.findByRole('heading', { name: 'Formular wird ausgefüllt' });
+    expect(schreibend(aufrufe).map((x) => x[1])).toEqual(['/jobs/1/formular/pruefen']);
+  });
+
+  it('speichert die Wahl, prüft danach nochmals und behält die Antworten', async () => {
+    const { aufrufe } = start(fragen(...felder), ablage);
+    await userEvent.type(await screen.findByLabelText('Wohnort'), 'Musterdorf');
+    await userEvent.click(await screen.findByRole('checkbox', { name: /Zeugnis\.pdf/ }));
+    expect(schreibend(aufrufe)).toEqual([]);
+    await userEvent.click(await knopf(/Antworten|ausfüllen/));
+    await screen.findByRole('heading', { name: 'Formular wird ausgefüllt' });
+    expect(schreibend(aufrufe)).toEqual([
+      ['PUT', '/jobs/1/beilagen', { namen: ['Diplom.pdf', 'Zeugnis.pdf'] }],
+      ['POST', '/jobs/1/formular/pruefen', { ...LEER, antworten: { ort: 'Musterdorf' } }],
+    ]);
+  });
+});
+
 describe('Formular ausfüllen', () => {
   it('sagt, was passiert, und startet auch bei Doppelklick nur einmal', async () => {
     const { aufrufe } = start(mitFormular());

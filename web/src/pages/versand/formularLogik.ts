@@ -9,8 +9,10 @@ export interface Entwurf {
   antworten: Record<string, string>;
   einwilligungen: Record<string, boolean>;
   merken: Record<string, boolean>;
+  /** Hier angekreuzte Dateien aus der Ablage. Sie kommen beim Absenden zur Wahl der Bewerbung dazu. */
+  beilagen: string[];
 }
-export const LEERER_ENTWURF: Entwurf = { antworten: {}, einwilligungen: {}, merken: {} };
+export const LEERER_ENTWURF: Entwurf = { antworten: {}, einwilligungen: {}, merken: {}, beilagen: [] };
 
 /** Der Empfänger ist eine Mail-Adresse oder die Adresse eines Formulars: dann genügt der Host. */
 export function formularHost(empfaenger: string): string | null {

@@ -51,6 +51,12 @@ const schreibend = (a: Aufruf[]) => a.filter((x) => x.methode !== 'GET').map((x)
 const knopf = (name: string | RegExp) => screen.findByRole('button', { name });
 
 describe('Prüfen und freigeben', () => {
+  it('führt zum Anschreiben, wenn es noch nicht freigegeben ist', async () => {
+    start(versand(), (a) => (a.methode === 'PUT' ? json(409, { fehler: 'Gib das Anschreiben zuerst frei.' }) : undefined));
+    await userEvent.click(await knopf('Als geprüft speichern'));
+    expect(await screen.findByRole('link', { name: 'Anschreiben prüfen und freigeben' })).toHaveAttribute('href', '/freigabe/1');
+  });
+
   it('führt vom Entwurf über «Als geprüft speichern» und die Rückfrage zum Versand', async () => {
     const nutzer = userEvent.setup();
     const { aufrufe } = start(versand());

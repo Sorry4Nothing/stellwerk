@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ApiFehler, dossierDatei, dossierErzeugen, type Dossier } from '../../api';
+import { ApiFehler, dossierAnsichtUrl, dossierDatei, dossierErzeugen, type Dossier } from '../../api';
 import { Button, useToast } from '../../ui';
 import { dossierLesen, type Brief, type CvAbschnitt } from './dossierInhalt';
 
@@ -42,6 +42,8 @@ export async function dossierHerunterladen(d: Dossier, format: 'docx' | 'pdf') {
 export function DossierLesen({ titel, dossier, dokument, onWechseln, onZurueck }: Props) {
   const { zeige } = useToast();
   const inhalt = useMemo(() => dossierLesen(dossier.json), [dossier.json]);
+  const ohneWord = dossier.word === false;
+  const nurPdf = ohneWord && !(dokument === 'anschreiben' ? inhalt.brief : inhalt.cv);
   const kopf = useRef<HTMLHeadingElement>(null);
   const [laedt, setLaedt] = useState<'docx' | 'pdf' | null>(null);
 
@@ -77,16 +79,20 @@ export function DossierLesen({ titel, dossier, dokument, onWechseln, onZurueck }
           </Button>
         </div>
         <div className="stellen-lesen-laden">
-          <Button disabled={laedt !== null} onClick={() => void laden('docx')}>
-            {laedt === 'docx' ? 'Word wird geladen' : 'Word laden'}
-          </Button>
+          {!ohneWord && (
+            <Button disabled={laedt !== null} onClick={() => void laden('docx')}>
+              {laedt === 'docx' ? 'Word wird geladen' : 'Word laden'}
+            </Button>
+          )}
           <Button variante="primaer" disabled={laedt !== null} onClick={() => void laden('pdf')}>
             {laedt === 'pdf' ? 'PDF wird geladen' : 'PDF laden'}
           </Button>
         </div>
       </div>
       <article className="stellen-papier" aria-label={dokument === 'anschreiben' ? 'Anschreiben' : 'Lebenslauf'}>
-        {dokument === 'anschreiben' ? (
+        {nurPdf ? (
+          <iframe className="stellen-pdf" src={dossierAnsichtUrl(dossier.job_id, dossier.version)} title={`Dossier als PDF, Version ${dossier.version}`} />
+        ) : dokument === 'anschreiben' ? (
           inhalt.brief ? <BriefBlatt b={inhalt.brief} /> : <Rohtext json={dossier.json} />
         ) : inhalt.cv ? (
           <LebenslaufBlatt abschnitte={inhalt.cv} untertitel={inhalt.untertitel} />

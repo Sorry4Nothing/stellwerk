@@ -9,6 +9,8 @@ import { useBreit } from './shell/useBreit';
 
 const Einstellungen = lazy(() => import('./pages/einstellungen'));
 const Angaben = lazy(() => import('./pages/angaben'));
+const Freigabe = lazy(() => import('./pages/freigabe'));
+const FreigabeDetail = lazy(() => import('./pages/freigabe/Detail'));
 const Stellen = lazy(() => import('./pages/stellen'));
 const StelleDetail = lazy(() => import('./pages/stellen/Detail'));
 const Bewerbungen = lazy(() => import('./pages/bewerbungen'));
@@ -48,6 +50,8 @@ function Routen() {
         <Route path="stellen/:id" element={<StelleDetail />} />
         <Route path="bewerbungen" element={<Bewerbungen />} />
         <Route path="bewerbungen/:id/versand" element={<Versand />} />
+        <Route path="freigabe" element={<Freigabe />} />
+        <Route path="freigabe/:id" element={<FreigabeDetail />} />
         <Route path="quellen" element={<Quellen />} />
         <Route path="statistik" element={<Statistik />} />
         <Route path="profil" element={<Profil />} />

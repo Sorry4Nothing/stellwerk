@@ -44,6 +44,7 @@ import {
   useSeitentitel,
 } from '../../ui';
 import { AussenLink } from '../stellen/Bausteine';
+import { beilagenErgaenzen } from '../stellen/beilagenLogik';
 import { sichereAdresse } from '../stellen/filter';
 import { FormularKarte } from './Formular';
 import { LEERER_ENTWURF, formularHost, formularPhase, istOffen, type Entwurf } from './formularLogik';
@@ -255,6 +256,7 @@ function Inhalt({ job, start, uhr }: { job: JobDetail; start: VersandDetail; uhr
 
   function formularAusfuellen(eingabe: FormularEingabe) {
     void ausfuehren('formular', async () => {
+      if (entwurf.beilagen.length > 0) await beilagenErgaenzen(job.id, entwurf.beilagen);
       uebernehmen(await formularPruefen(job.id, eingabe));
       setEntwurf(LEERER_ENTWURF);
       setAendertAntworten(false);
@@ -741,6 +743,13 @@ function Inhalt({ job, start, uhr }: { job: JobDetail; start: VersandDetail; uhr
             {fehler && (
               <p className="vs-fehler" role="alert">
                 {fehler}
+                {/* Der Server nimmt nur ein freigegebenes Anschreiben an. */}
+                {fehler.includes('Anschreiben zuerst frei') && (
+                  <>
+                    {' '}
+                    <Link to={`/freigabe/${job.id}`}>Anschreiben prüfen und freigeben</Link>
+                  </>
+                )}
               </p>
             )}
             <p className={meldung || arbeit === 'pruefen' ? 'vs-leise' : 'nur-screenreader'} role="status">

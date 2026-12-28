@@ -1,8 +1,8 @@
 // Karte «Online-Formular» der Prüfansicht: Adresse, Fragen, ausgefüllte Angaben und Bilder.
 // Beschriftungen, Optionen und Links stammen von der Seite der Firma und erscheinen nur als Text.
 import { useRef, useState, type FormEvent } from 'react';
-import { formularBildUrl, type Formular, type FormularEingabe, type FormularFeld, type VersandDetail } from '../../api';
-import { Auswahl, Button, DatumFeld, Haken, Segment, TextBereich, TextFeld } from '../../ui';
+import { ablageLesen, beilagenLesen, formularBildUrl, useApi, type Formular, type FormularEingabe, type FormularFeld, type VersandDetail } from '../../api';
+import { Auswahl, Button, DatumFeld, Haken, Segment, Skeleton, TextBereich, TextFeld, dateigroesse, fehlerMeldung } from '../../ui';
 import { AussenLink } from '../stellen/Bausteine';
 import { sichereAdresse } from '../stellen/filter';
 import {
@@ -17,6 +17,7 @@ import {
   istGeaendert,
   istGemerkt,
   istMerkbar,
+  istOffen,
   istZugestimmt,
   nachSchritt,
   offeneZuerst,
@@ -64,7 +65,7 @@ export function FormularKarte({ v, f, jobId, formId, ansicht, gesperrt, entwurf,
   }
 
   const eingabe = (x: FormularFeld) => (
-    <Eingabe key={x.id} f={x} entwurf={entwurf} onEntwurf={onEntwurf} fehler={versucht ? feldFehler(x, entwurf) || undefined : undefined} />
+    <Eingabe key={x.id} jobId={jobId} f={x} entwurf={entwurf} onEntwurf={onEntwurf} fehler={versucht ? feldFehler(x, entwurf) || undefined : undefined} />
   );
 
   return (
@@ -142,13 +143,14 @@ const gross = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const nameVon = (f: FormularFeld) => f.beschriftung || 'Feld ohne Beschriftung';
 
 interface EingabeProps {
+  jobId: number;
   f: FormularFeld;
   entwurf: Entwurf;
   onEntwurf: (e: Entwurf) => void;
   fehler?: string;
 }
 
-function Eingabe({ f, entwurf, onEntwurf, fehler }: EingabeProps) {
+function Eingabe({ jobId, f, entwurf, onEntwurf, fehler }: EingabeProps) {
   if (f.einwilligung) return <Einwilligung f={f} entwurf={entwurf} onEntwurf={onEntwurf} fehler={fehler} />;
 
   const wert = antwortVon(f, entwurf);
@@ -161,6 +163,9 @@ function Eingabe({ f, entwurf, onEntwurf, fehler }: EingabeProps) {
   return (
     <div className="vs-frage" data-feld={f.id}>
       <Bedienelement f={f} wert={wert} setzen={setzen} {...allgemein} />
+      {f.art === 'datei' && istOffen(f) && f.optionen.length === 0 && (
+        <BeilagenWaehlen jobId={jobId} feld={nameVon(f)} gewaehlt={entwurf.beilagen} onChange={(beilagen) => onEntwurf({ ...entwurf, beilagen })} />
+      )}
       {seite &&
         !wert &&
         (seite.persoenlich ? (
@@ -179,6 +184,57 @@ function Eingabe({ f, entwurf, onEntwurf, fehler }: EingabeProps) {
         <Haken checked={istGemerkt(f, entwurf)} onChange={(an) => onEntwurf({ ...entwurf, merken: { ...entwurf.merken, [f.id]: an } })} aria-label={`Für spätere Formulare merken: ${nameVon(f)}`}>
           Für spätere Formulare merken
         </Haken>
+      )}
+    </div>
+  );
+}
+
+/** Ein Pflichtfeld für eine Datei, die im Dossier fehlt: der Nutzer kreuzt selbst an, was aus der Ablage dazukommt. */
+function BeilagenWaehlen({ jobId, feld, gewaehlt, onChange }: { jobId: number; feld: string; gewaehlt: readonly string[]; onChange: (namen: string[]) => void }) {
+  const stand = useApi(
+    async (signal) => {
+      const [ablage, wahl] = await Promise.all([ablageLesen({ signal }), beilagenLesen(jobId, { signal })]);
+      return { ablage, schon: wahl.namen };
+    },
+    [jobId],
+  );
+  if (stand.zustand === 'laden') return <Skeleton anzahl={1} />;
+  if (stand.zustand === 'fehler') {
+    return (
+      <div className="vs-stapel-eng">
+        <p className="vs-leise">Beilagen nicht geladen. {fehlerMeldung(stand.fehler)}</p>
+        <Button onClick={stand.neuLaden}>Beilagen nochmals laden</Button>
+      </div>
+    );
+  }
+  const { ablage, schon } = stand.daten;
+  const frei = ablage.beilagen.filter((b) => !schon.includes(b.name));
+  if (!ablage.eingerichtet) return <p className="vs-leise">Auf dem Server ist keine Ablage für Beilagen eingerichtet.</p>;
+  if (!ablage.erreichbar) {
+    return (
+      <div className="vs-stapel-eng">
+        <p className="vs-leise">Die Ablage ist nicht erreichbar. Beilagen kannst du gerade nicht wählen.</p>
+        <Button onClick={stand.neuLaden}>Ablage nochmals prüfen</Button>
+      </div>
+    );
+  }
+  return (
+    <div className="vs-stapel-eng">
+      {schon.length > 0 && <p className="vs-leise">Schon bei der Bewerbung: {schon.join(', ')}.</p>}
+      {frei.length === 0 ? (
+        <p className="vs-leise">In der Ablage liegt keine weitere Datei. Leg sie in den Ordner «Beilagen».</p>
+      ) : (
+        <fieldset className="vs-gruppe">
+          <legend>Beilage aus der Ablage für «{feld}»</legend>
+          {frei.map((b) => (
+            <Haken key={b.name} checked={gewaehlt.includes(b.name)} onChange={(an) => onChange(an ? [...gewaehlt, b.name] : gewaehlt.filter((n) => n !== b.name))}>
+              <span>
+                {b.name} <small>{dateigroesse(b.groesse)}</small>
+              </span>
+            </Haken>
+          ))}
+          <p className="vs-leise">Was du ankreuzt, kommt beim nächsten Ausfüllen zur Bewerbung. Deine Antworten bleiben.</p>
+        </fieldset>
       )}
     </div>
   );
@@ -229,7 +285,7 @@ function Bedienelement({ f, wert, setzen, ...rest }: BedienProps) {
   }
 }
 
-function Einwilligung({ f, entwurf, onEntwurf, fehler }: EingabeProps) {
+function Einwilligung({ f, entwurf, onEntwurf, fehler }: Omit<EingabeProps, 'jobId'>) {
   const link = sichereAdresse(f.link);
   const vorgewaehlt = f.quelle === 'offen' && f.wert === 'ja';
   const id = `vs-einwilligung-${f.id}`;
