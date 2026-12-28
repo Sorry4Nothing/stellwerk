@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { KarteTreffer } from '../../api';
 import KartenSeite from './index';
 import { json, neuerServer, patches, zeige } from './harness';
 import { einstellungen, karte, treffer } from './testdaten';
@@ -88,8 +89,52 @@ describe('Karte mit Adresse', () => {
     const user = userEvent.setup();
     start({ karte: karte([treffer(3, { titel: 'Web-Entwickler/-in', match: null })]) });
     await user.click(await screen.findByRole('button', { name: /Web-Entwickler/, expanded: false }));
-    expect(screen.getByText('Claude hat diese Stelle noch nicht bewertet.')).toBeInTheDocument();
+    expect(screen.getByText('Noch nicht bewertet')).toBeInTheDocument();
     expect(screen.getByText('Match noch nicht bewertet.')).toBeInTheDocument();
+  });
+
+  it('nennt den Grund, warum eine Stelle keinen Match hat', async () => {
+    const user = userEvent.setup();
+    const mit = (id: number, text_suche: '' | 'laeuft') => ({ ...treffer(id, { match: null }), text_suche });
+    start({ karte: karte([mit(1, ''), mit(2, 'laeuft')]) });
+    await user.click(await screen.findByRole('button', { name: /Stelle 1/, expanded: false }));
+    expect(screen.getByText('Noch nicht bewertet: wartet auf Bewertung')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Stelle 2/, expanded: false }));
+    expect(screen.getByText('Noch nicht bewertet: Inserat-Text fehlt')).toBeInTheDocument();
+  });
+
+  it('nennt Personalvermittler und Quelle in der Liste', async () => {
+    const quelle = { name: 'Beispielportal', art: 'portal' };
+    start({ karte: karte([{ ...treffer(1), ist_vermittler: true, quellen: [quelle] } as KarteTreffer, { ...treffer(2), quellen: [quelle] } as KarteTreffer]) });
+    expect(await screen.findByText('Personalvermittler, Quelle: Beispielportal')).toBeInTheDocument();
+    expect(screen.getByText('Quelle: Beispielportal')).toBeInTheDocument();
+  });
+
+  it('Wahl auf der Karte: der Fokus bleibt auf dem Punkt, Screenreader hören Titel, Firma und Match', async () => {
+    const user = userEvent.setup();
+    start({ karte: karte(BEISPIEL) });
+    const punkt = await screen.findByRole('button', { name: /Junior Softwareentwickler\/-in, Tannrain/ });
+    punkt.focus();
+    await user.keyboard('{Enter}');
+    const ansage = 'Gewählt: Junior Softwareentwickler/-in, Tannrain Software GmbH, Match 91 Prozent';
+    expect(screen.getByText(ansage)).toHaveAttribute('role', 'status');
+    expect(punkt).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(screen.queryByText(ansage)).toBeNull();
+  });
+
+  it('hebt die Auswahl auf, wenn der Umkreis die gewählte Stelle ausschliesst', async () => {
+    const user = userEvent.setup();
+    start({ karte: karte(BEISPIEL) });
+    await user.click(await screen.findByRole('button', { name: /Web-Entwickler/, pressed: false }));
+    expect(screen.getByText('Noch nicht bewertet')).toBeInTheDocument();
+    const griff = screen.getByRole('slider', { name: 'Umkreis auf der Karte' });
+    griff.focus();
+    await user.keyboard('{PageDown}');
+    expect(screen.queryByText(/^Gewählt:/)).toBeNull();
+    await user.keyboard('{PageUp}');
+    expect(await screen.findByRole('button', { name: /Web-Entwickler/, pressed: false })).toBeInTheDocument();
+    expect(screen.queryByText('Noch nicht bewertet')).toBeNull();
   });
 
   it('klappt eine Stelle auf: Passt, Fehlt, Ganz öffnen', async () => {

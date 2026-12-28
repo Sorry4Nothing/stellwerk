@@ -58,6 +58,8 @@
 .karte-sortierung .segment label { justify-content: center; padding: 0 var(--abstand-2); border-radius: var(--radius-s); }
 
 /* Liste */
+/* Leerer Platz über und unter der Liste, damit eine Zeile stehen bleiben kann (setzt useListenScroll) */
+.liste-rahmen { display: flex; flex: none; flex-direction: column; gap: var(--abstand-3); padding-block: var(--luft-oben, 0) var(--luft-unten, 0); }
 .liste { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--abstand-1); }
 .liste-gruppe { font-size: var(--schrift-s); color: var(--gedaempft); margin: var(--abstand-3) 0 var(--abstand-2); }
 .liste-eintrag { border-radius: var(--radius-m); }

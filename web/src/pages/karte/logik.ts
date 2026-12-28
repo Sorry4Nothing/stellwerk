@@ -1,5 +1,6 @@
 // Rechnen für die Karte: Koordinaten in Bildpunkte, Sortierung, Verteilen von Punkten. Reine Funktionen.
 import type { KarteTreffer, Punkt } from '../../api';
+import type { MitHerkunft } from '../stellen/herkunft';
 
 /** Grösse der Zeichenfläche in Bildpunkten. Vor der ersten Messung (und in Tests) gilt diese Vorgabe. */
 export const VORGABE_GROESSE = { breite: 1000, hoehe: 700 };
@@ -289,6 +290,19 @@ export function verteilen(g: Geometrie, zuhause: Punkt, umkreisKm: number, treff
 }
 
 /** «Match 91 Prozent» oder «Match noch nicht bewertet», für Screenreader. */
+/** Was der Server seit der Herkunft in der Liste zusätzlich schickt; bei einem älteren Server fehlt es. */
+export type Treffer = MitHerkunft<KarteTreffer> & {
+  ist_vermittler?: boolean;
+  /** Leer: der Inserat-Text ist da. */
+  text_suche?: '' | 'laeuft' | 'nicht_gefunden';
+};
+
+/** Satz bei einer Stelle ohne Match, mit dem Grund, wenn er bekannt ist. Bewertet wird nur, was im Status «gefunden» steht. */
+export function bewertungText(t: Pick<Treffer, 'text_suche' | 'status'>): string {
+  const grund = t.text_suche ? 'Inserat-Text fehlt' : t.text_suche === '' && t.status === 'gefunden' ? 'wartet auf Bewertung' : '';
+  return grund ? `Noch nicht bewertet: ${grund}` : 'Noch nicht bewertet';
+}
+
 export const matchWort = (m: number | null) => (m === null ? 'Match noch nicht bewertet' : `Match ${m} Prozent`);
 
 /** Abstand des Zeigers vom Bildpunkt `punkt` (Zuhause) in Einheiten der Zeichnung, für das Ziehen des Umkreises. */
