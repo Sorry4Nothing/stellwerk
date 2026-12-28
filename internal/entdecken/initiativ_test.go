@@ -70,8 +70,11 @@ func TestTextReihenfolge(t *testing.T) {
 		{ID: 2, Titel: "Senior", Vorfilter: "aus", VorfilterGrund: "Titel enthält «Senior»"},
 		{ID: 3, Titel: "Mitarbeiter", Vorfilter: "ok"},
 		{ID: 4, Titel: "Software Engineer", Vorfilter: "ok"},
-	}, func(j model.Job) bool { return j.ID == 4 })
-	if len(jobs) != 3 || jobs[0].ID != 4 || jobs[1].ID != 3 || jobs[2].ID != 1 {
+		{ID: 5, Titel: "Senior", Vorfilter: "aus", VorfilterGrund: "Titel enthält «Senior»"},
+		{ID: 6, Titel: "Jobs", Vorfilter: "aus", VorfilterGrund: "Keine ausgeschriebene Stelle"},
+	}, func(j model.Job) bool { return j.ID == 4 }, func(j model.Job) bool { return j.ID >= 5 })
+	// 5 kommt trotz «aus» dran, weil ihre eigene Seite bekannt ist, aber zuletzt.
+	if len(jobs) != 4 || jobs[0].ID != 4 || jobs[1].ID != 3 || jobs[2].ID != 1 || jobs[3].ID != 5 {
 		t.Errorf("Reihenfolge: %+v", jobs)
 	}
 }

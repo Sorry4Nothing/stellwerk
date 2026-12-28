@@ -138,22 +138,44 @@ func unbestaetigt(seite *crawler.Antwort) func(model.NeueStelle) bool {
 	}
 }
 
-// Detail liest genau eine Stellenseite, ohne weiteren Links zu folgen.
-func Detail(ctx context.Context, h Holer, q model.Quelle, adresse string) ([]model.NeueStelle, error) {
+// Stellenseite liest die Seite einer schon bekannten Stelle, ohne weiteren Links zu folgen. n ist die Stelle
+// (leerer Text: nicht erkannt). keine: die Seite ist lesbar, gehört aber zu keiner Stelle; dann ist n.Text ihr Text.
+func Stellenseite(ctx context.Context, h Holer, q model.Quelle, adresse, titel string) (n model.NeueStelle, keine bool, err error) {
 	d, err := Abrufen(ctx, h, adresse)
 	if err != nil {
-		return nil, err
+		return n, false, err
 	}
 	if d.Status != 200 {
-		return nil, fmt.Errorf("Stellenseite: HTTP %d", d.Status)
+		return n, false, fmt.Errorf("Stellenseite: HTTP %d", d.Status)
 	}
+	stellen := Neu().(*adapter).stelleZu(d, q, titel)
+	for _, s := range stellen {
+		// Eine Weiterleitung kann auf eine andere Stelle führen: der Titel muss passen.
+		if s.Text != "" && titelPasst(s.Titel, titel) {
+			return s, false, nil
+		}
+	}
+	if text := seitenText(d); len(stellen) == 0 && (jobseite.KeineStelle(titel, text) || jobseite.AndereSeite(titel, text)) {
+		return model.NeueStelle{Titel: titel, URL: d.URL, Text: kuerzen(text, maxText)}, true, nil
+	}
+	return n, false, nil
+}
+
+// stelleZu liest die Detailseite eines Eintrags mit bekanntem Titel. Erkennt der Leser nichts, genügt eine
+// Überschrift, die zum Titel passt (inseratZu).
+func (a *adapter) stelleZu(d *crawler.Antwort, q model.Quelle, titel string) []model.NeueStelle {
 	var aus []model.NeueStelle
-	for _, s := range Neu().(*adapter).lesen(d, q) {
-		if !istRumpf(s, d.URL) {
+	for _, s := range a.lesen(d, q) {
+		if !istRumpf(s, d.URL) { // Verweise auf weitere Stellen zählen hier nicht
 			aus = append(aus, s)
 		}
 	}
-	return aus, nil
+	if len(aus) == 0 {
+		if s, ok := inseratZu(d, q, titel); ok {
+			aus = append(aus, s)
+		}
+	}
+	return aus
 }
 
 func (a *adapter) Art() string { return model.ArtFirma }
@@ -301,13 +323,8 @@ func (a *adapter) anreichern(ctx context.Context, h holer, seite *crawler.Antwor
 			behalten(s) // eine kaputte Detailseite bricht den Lauf nicht ab
 			continue
 		}
-		var neu []model.NeueStelle
-		for _, n := range a.lesen(d, q) {
-			if !istRumpf(n, d.URL) { // Verweise auf weitere Stellen zählen hier nicht
-				neu = append(neu, n)
-			}
-		}
-		if len(neu) == 0 && !jobseite.SagtKeineOffene(seitenText(d)) {
+		neu := a.stelleZu(d, q, s.Titel)
+		if text := seitenText(d); len(neu) == 0 && !jobseite.SagtKeineOffene(text) && !jobseite.AndereSeite(s.Titel, text) {
 			behalten(s)
 		}
 		aus = append(aus, neu...)
@@ -381,6 +398,16 @@ func darfFolgen(basis, u *url.URL) bool {
 
 var linkRegex = regexp.MustCompile(`(?is)<a\s[^>]*?href\s*=\s*(?:"([^"]*)"|'([^']*)')`)
 
+var baseRegex = regexp.MustCompile(`(?is)<base\s[^>]*?href\s*=\s*(?:"([^"]*)"|'([^']*)')`)
+
+// mitBase: relative Links gelten ab <base href>. Ein fremder Host zählt nicht.
+func mitBase(basis *url.URL, href string) *url.URL {
+	if b, err := basis.Parse(strings.TrimSpace(href)); err == nil && strings.EqualFold(b.Host, basis.Host) {
+		return b
+	}
+	return basis
+}
+
 // Pfade, die nach einer einzelnen Stelle aussehen. "karriere/x" heisst: unter
 // karriere muss noch etwas folgen, die Übersicht selbst zählt nicht.
 var stellenPfad = regexp.MustCompile(`(?i)(job|stelle|vacanc|karriere/[^/]|career/[^/])`)
@@ -394,10 +421,14 @@ func detailLinks(seite *crawler.Antwort) []string {
 		return nil
 	}
 	gesehen := map[string]bool{basis.String(): true}
+	aufloesen := basis
+	if m := baseRegex.FindSubmatch(seite.Body); m != nil {
+		aufloesen = mitBase(basis, html.UnescapeString(string(m[1])+string(m[2])))
+	}
 	var links []string
 	for _, m := range linkRegex.FindAllSubmatch(seite.Body, -1) {
 		roh := string(m[1]) + string(m[2])
-		u, err := basis.Parse(strings.TrimSpace(html.UnescapeString(roh)))
+		u, err := aufloesen.Parse(strings.TrimSpace(html.UnescapeString(roh)))
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
 			continue
 		}
