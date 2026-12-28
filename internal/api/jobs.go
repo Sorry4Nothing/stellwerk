@@ -25,45 +25,131 @@ func idAusPfad(r *http.Request) (int64, bool) {
 	return id, err == nil && id > 0
 }
 
-func (a *API) jobsListe(w http.ResponseWriter, r *http.Request) {
-	q := r.URL.Query()
-	f := store.JobFilter{
+// jobFilterAus liest den Filter aus der Adresse. meldung ist leer, wenn er gültig ist.
+func jobFilterAus(q url.Values) (f store.JobFilter, meldung string) {
+	f = store.JobFilter{
 		Suche:      q.Get("suche"),
 		Vorfilter:  q.Get("vorfilter"),
 		NurOffen:   q.Get("offen") == "1",
+		OhneAus:    q.Get("ohne_aus") == "1",
+		Firma:      q.Get("firma"),
+		Vorbehalt:  q.Get("vorbehalt"),
 		Sortierung: q.Get("sortierung"),
 	}
 	if f.Vorfilter != "" && f.Vorfilter != model.VorfilterOK && f.Vorfilter != model.VorfilterVorbehalt && f.Vorfilter != model.VorfilterAus {
-		fehler(w, http.StatusBadRequest, "Ungültiger Vorfilter")
-		return
+		return f, "Ungültiger Vorfilter"
+	}
+	if f.Vorbehalt != "" && f.Vorbehalt != "nur" && f.Vorbehalt != "ohne" {
+		return f, "Ungültiger Vorbehalt"
+	}
+	var ok bool
+	if f.Bewertet, ok = jaNein(q.Get("bewertet")); !ok {
+		return f, "bewertet muss ja oder nein sein"
+	}
+	if f.Vermittler, ok = jaNein(q.Get("vermittler")); !ok {
+		return f, "vermittler muss ja oder nein sein"
 	}
 	for _, s := range strings.Split(q.Get("status"), ",") {
 		if s == "" {
 			continue
 		}
 		if !model.Status(s).Gueltig() {
-			fehler(w, http.StatusBadRequest, "Ungültiger Status")
-			return
+			return f, "Ungültiger Status"
 		}
 		f.Status = append(f.Status, model.Status(s))
 	}
 	if v := q.Get("min_match"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || n < 0 || n > 100 {
-			fehler(w, http.StatusBadRequest, "Ungültiger min_match")
-			return
+			return f, "Ungültiger min_match"
 		}
 		f.MinMatch = &n
 	}
+	if v := q.Get("pensum"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 || n > 100 {
+			return f, "Ungültiges Pensum"
+		}
+		f.PensumAb = n
+	}
 	f.Limit, _ = strconv.Atoi(q.Get("limit"))
 	f.Offset, _ = strconv.Atoi(q.Get("offset"))
+	return f, ""
+}
 
+// jaNein: leer heisst «nicht filtern» (nil).
+func jaNein(s string) (*bool, bool) {
+	ja := s == "ja"
+	switch s {
+	case "":
+		return nil, true
+	case "ja", "nein":
+		return &ja, true
+	}
+	return nil, false
+}
+
+func (a *API) jobsListe(w http.ResponseWriter, r *http.Request) {
+	f, meldung := jobFilterAus(r.URL.Query())
+	if meldung != "" {
+		fehler(w, http.StatusBadRequest, meldung)
+		return
+	}
+	gesamt, err := a.Store.JobsZaehlen(r.Context(), f)
+	if err != nil {
+		a.intern(w, r, err)
+		return
+	}
 	jobs, err := a.Store.Jobs(r.Context(), f)
 	if err != nil {
 		a.intern(w, r, err)
 		return
 	}
+	// Die Antwort bleibt ein Array (der MCP-Server liest es), darum steht die Trefferzahl im Header.
+	w.Header().Set("X-Gesamt", strconv.Itoa(gesamt))
 	json200(w, http.StatusOK, jobs)
+}
+
+// jobsZahlen: die Zahlen über der Liste, die Firmen für den Filter und wie viele Stellen seit «seit» dazukamen.
+func (a *API) jobsZahlen(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	f, meldung := jobFilterAus(q)
+	if meldung != "" {
+		fehler(w, http.StatusBadRequest, meldung)
+		return
+	}
+	antwort := struct {
+		store.JobZahlen
+		Stand time.Time `json:"stand"`
+		Neu   int       `json:"neu"`
+	}{Stand: a.Store.Jetzt().UTC().Truncate(time.Second)}
+	var err error
+	if v := q.Get("seit"); v != "" {
+		if f.Seit, err = time.Parse(time.RFC3339, v); err != nil {
+			fehler(w, http.StatusBadRequest, "seit muss ein Zeitpunkt nach RFC 3339 sein")
+			return
+		}
+		if antwort.Neu, err = a.Store.JobsZaehlen(r.Context(), f); err != nil {
+			a.intern(w, r, err)
+			return
+		}
+		f.Seit = time.Time{}
+	}
+	f.Bewertet, f.MinMatch = nil, nil // die Reiter zählen beide Seiten
+	if antwort.JobZahlen, err = a.Store.Zahlen(r.Context(), f); err != nil {
+		a.intern(w, r, err)
+		return
+	}
+	json200(w, http.StatusOK, antwort)
+}
+
+func (a *API) initiativListe(w http.ResponseWriter, r *http.Request) {
+	liste, err := a.Store.InitiativListe(r.Context())
+	if err != nil {
+		a.intern(w, r, err)
+		return
+	}
+	json200(w, http.StatusOK, liste)
 }
 
 // stelleEingabe ist der Body von POST /jobs. Nur diese Felder sind erlaubt.

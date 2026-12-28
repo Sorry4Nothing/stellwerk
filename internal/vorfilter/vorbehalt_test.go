@@ -66,7 +66,7 @@ func TestVorbehalt(t *testing.T) {
 		{"Pensum, Nicht-IT mit Stichwort im Text: Vorbehalt", c, stelle("Sachbearbeiter", "Muster AG", func(j *model.Job) { j.PensumMax = 60; j.Text = "Applikation" }), model.VorfilterVorbehalt, "Pensum 60 %, du suchst ab 80 %"},
 		{"Pensum, IT ohne Stichwort: beide Gründe in einem", c, stelle("Cloud Engineer", "Muster AG", func(j *model.Job) { j.PensumMax = 60 }), model.VorfilterVorbehalt, itGrund + " · Pensum 60 %, du suchst ab 80 %"},
 		{"Pensum, Nicht-IT ohne Stichwort: aus wegen Thema", c, stelle("Elektriker EFZ", "Muster AG", func(j *model.Job) { j.PensumMax = 60 }), model.VorfilterAus, "Kein Stichwort"},
-		{"Pensum ohne Text: Thema unbekannt, Vorbehalt wegen Pensum", c, stelle("Sachbearbeiter", "Muster AG", func(j *model.Job) { j.PensumMax = 60; j.Text = "" }), model.VorfilterVorbehalt, "Pensum 60 %, du suchst ab 80 %"},
+		{"Pensum ohne Text, Titel passt: Vorbehalt wegen Pensum", c, stelle("ICT Supporter", "Muster AG", func(j *model.Job) { j.PensumMax = 60; j.Text = "" }), model.VorfilterVorbehalt, "Pensum 60 %, du suchst ab 80 %"},
 
 		{"abgelaufen schlägt IT", c, stelle("Cloud Engineer", "Muster AG", func(j *model.Job) { j.Abgelaufen = true }), model.VorfilterAus, "Inserat abgelaufen"},
 		{"ko im Titel schlägt IT", c, stelle("Senior Cloud Engineer", "Muster AG", nil), model.VorfilterAus, "Titel enthält «Senior»"},

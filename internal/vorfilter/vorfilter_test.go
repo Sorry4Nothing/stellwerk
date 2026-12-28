@@ -69,8 +69,8 @@ func TestPruefen(t *testing.T) {
 		{"stichwort: nur im Text", c, ok(func(j *model.Job) { j.Titel = "Mitarbeiter"; j.Text = "Als Entwickler bei uns" }), model.VorfilterOK, ""},
 		{"stichwort: als Wortteil, Grossschreibung egal", c, ok(func(j *model.Job) { j.Titel = "Mitarbeiter"; j.Text = "SOFTWAREENTWICKLER gesucht" }), model.VorfilterOK, ""},
 		{"stichwort: keines", c, ok(func(j *model.Job) { j.Titel = "Mitarbeiter Lager"; j.Text = "Pakete packen" }), model.VorfilterAus, "Kein Stichwort aus dem Suchprofil im Inserat"},
-		{"stichwort: ohne Text kein Ausschluss", c, ok(func(j *model.Job) { j.Titel = "Mitarbeiter Lager"; j.Text = "" }), model.VorfilterOK, ""},
-		{"stichwort: Text nur Leerraum kein Ausschluss", c, ok(func(j *model.Job) { j.Titel = "Mitarbeiter Lager"; j.Text = " \n\t" }), model.VorfilterOK, ""},
+		{"stichwort: ohne Text zählt der Titel", c, ok(func(j *model.Job) { j.Titel = "Mitarbeiter Lager"; j.Text = "" }), model.VorfilterAus, "Titel passt nicht"},
+		{"stichwort: Text nur Leerraum zählt als leer", c, ok(func(j *model.Job) { j.Titel = "Mitarbeiter Lager"; j.Text = " \n\t" }), model.VorfilterAus, "Titel passt nicht"},
 		{"stichwort: ko-Wort im Titel gilt ohne Text", c, ok(func(j *model.Job) { j.Titel = "Praktikum Lager"; j.Text = "" }), model.VorfilterAus, "Titel enthält"},
 		{"stichwort: keine konfiguriert", config.Vorfilter{}, ok(func(j *model.Job) { j.Titel = "Mitarbeiter Lager"; j.Text = "" }), model.VorfilterOK, ""},
 

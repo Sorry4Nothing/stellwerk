@@ -12,16 +12,21 @@ import (
 	"html"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/Sorry4Nothing/stellwerk/internal/config"
 	"github.com/Sorry4Nothing/stellwerk/internal/crawler"
+	"github.com/Sorry4Nothing/stellwerk/internal/jobseite"
 	"github.com/Sorry4Nothing/stellwerk/internal/model"
 )
 
 // maxDetailseiten begrenzt, wie viele Links einer Übersichtsseite wir folgen.
 const maxDetailseiten = 30
+
+// maxLinks begrenzt, wie viele Links einer Übersicht wir ansehen (nicht abrufen).
+const maxLinks = 500
 
 // holer ist das, was der Adapter vom Client braucht. *crawler.Client erfüllt
 // es; in Tests steht eine Attrappe dafür da (der echte Client sperrt
@@ -41,7 +46,22 @@ const pruefDetailseiten = 3
 // enthält, die der StandardLeser eindeutig erkennt: als JSON-LD, als HTML oder
 // als PDF. Sperren und Verbote kommen als Fehler zurück.
 func HatStellen(ctx context.Context, h Holer, adresse string) (bool, error) {
-	leser := StandardLeser{}
+	return Pruefen(ctx, h, model.Quelle{Adresse: adresse}, nil)
+}
+
+// Pruefen wie HatStellen für die Karriereseite q.Adresse. melden (optional) bekommt eine Einladung
+// zur Initiativbewerbung, auch wenn keine Stelle offen ist.
+func Pruefen(ctx context.Context, h Holer, q model.Quelle, melden func(context.Context, Einladung)) (bool, error) {
+	a := &adapter{jetzt: time.Now, leser: StandardLeser{}, Optionen: Optionen{Melden: melden}}
+	sicher := func(seite *crawler.Antwort) bool {
+		n := a.lesen(seite, q)
+		if len(n) == 0 {
+			return false
+		}
+		unsicher := unbestaetigt(seite)
+		return slices.ContainsFunc(n, func(s model.NeueStelle) bool { return !unsicher(s) })
+	}
+	adresse := q.Adresse
 	seite, err := h.Holen(ctx, adresse)
 	if err != nil {
 		return false, err
@@ -49,7 +69,8 @@ func HatStellen(ctx context.Context, h Holer, adresse string) (bool, error) {
 	if seite.Status != 200 {
 		return false, nil
 	}
-	if len(leser.Lesen(seite, model.Quelle{})) > 0 {
+	a.einladung(ctx, seite, q)
+	if sicher(seite) {
 		return true, nil
 	}
 	for i, link := range detailLinks(seite) {
@@ -60,7 +81,7 @@ func HatStellen(ctx context.Context, h Holer, adresse string) (bool, error) {
 		if errors.Is(err, crawler.ErrGesperrt) || errors.Is(err, crawler.ErrNichtErlaubt) {
 			return false, err
 		}
-		if err == nil && d.Status == 200 && len(leser.Lesen(d, model.Quelle{})) > 0 {
+		if err == nil && d.Status == 200 && sicher(d) {
 			return true, nil
 		}
 	}
@@ -70,11 +91,69 @@ func HatStellen(ctx context.Context, h Holer, adresse string) (bool, error) {
 type adapter struct {
 	jetzt func() time.Time
 	leser Seitenleser
+	Optionen
+}
+
+// Optionen verbinden den Adapter mit dem Rest von Stellwerk. Alle sind freiwillig.
+type Optionen struct {
+	// Melden bekommt jede Karriereseite, die zu Initiativbewerbungen einlädt.
+	Melden func(context.Context, Einladung)
+	// Bekannt liefert die Stellen, die unter der Adresse schon mit Text gespeichert sind. Ihre
+	// Detailseite kommt zuletzt dran, damit die Abrufe zuerst den Stellen ohne Text dienen.
+	Bekannt func(ctx context.Context, adresse string) []model.NeueStelle
+	// Passt sagt, ob ein Titel zum Suchprofil passt: diese Detailseiten kommen zuerst dran.
+	Passt func(titel string) bool
 }
 
 // Neu liefert den Firmen-Adapter.
-func Neu() crawler.Adapter {
-	return &adapter{jetzt: time.Now, leser: StandardLeser{}}
+func Neu() crawler.Adapter { return NeuMit(Optionen{}) }
+
+// NeuMit liefert den Firmen-Adapter mit Optionen.
+func NeuMit(o Optionen) crawler.Adapter {
+	return &adapter{jetzt: time.Now, leser: StandardLeser{}, Optionen: o}
+}
+
+// Einladung: eine Karriereseite, auf der sich die Firma über Initiativbewerbungen freut.
+type Einladung struct {
+	Firma, Karriereseite, Kontakt string
+	Entwickler                    bool // die Seite nennt Entwickler-Bereiche
+}
+
+// einladung meldet die Seite, wenn sie zu Initiativbewerbungen einlädt.
+func (a *adapter) einladung(ctx context.Context, seite *crawler.Antwort, q model.Quelle) {
+	if a.Melden == nil {
+		return
+	}
+	if text := seitenText(seite); jobseite.Offen(text) {
+		a.Melden(ctx, Einladung{Firma: q.Name, Karriereseite: q.Adresse, Kontakt: jobseite.Mail(text), Entwickler: jobseite.NenntEntwickler(text)})
+	}
+}
+
+// unbestaetigt sagt für die Einträge einer Seite, ob sie erst mit ihrer Detailseite als Stelle gelten:
+// steht «keine offenen Stellen» auf der Seite, sind Links wie «Frontend Engineer» oft nur Bereiche oder früher Gesuchtes.
+func unbestaetigt(seite *crawler.Antwort) func(model.NeueStelle) bool {
+	keine := jobseite.SagtKeineOffene(seitenText(seite))
+	return func(s model.NeueStelle) bool {
+		return keine && istRumpf(s, seite.URL)
+	}
+}
+
+// Detail liest genau eine Stellenseite, ohne weiteren Links zu folgen.
+func Detail(ctx context.Context, h Holer, q model.Quelle, adresse string) ([]model.NeueStelle, error) {
+	d, err := h.Holen(ctx, adresse)
+	if err != nil {
+		return nil, err
+	}
+	if d.Status != 200 {
+		return nil, fmt.Errorf("Stellenseite: HTTP %d", d.Status)
+	}
+	var aus []model.NeueStelle
+	for _, s := range Neu().(*adapter).lesen(d, q) {
+		if !istRumpf(s, d.URL) {
+			aus = append(aus, s)
+		}
+	}
+	return aus, nil
 }
 
 func (a *adapter) Art() string { return model.ArtFirma }
@@ -106,6 +185,7 @@ func (a *adapter) suchenAuswahl(ctx context.Context, h holer, q model.Quelle, pa
 		return nil, fmt.Errorf("Karriereseite %s: HTTP %d", q.Name, seite.Status)
 	}
 
+	a.einladung(ctx, seite, q)
 	rest := maxDetailseiten // gemeinsame Obergrenze für alle Abrufe nach der ersten Seite
 	stellen, err := a.anreichern(ctx, h, seite, auswahl(a.lesen(seite, q), passt), q, &rest)
 	if err != nil || len(stellen) > 0 {
@@ -113,11 +193,15 @@ func (a *adapter) suchenAuswahl(ctx context.Context, h holer, q model.Quelle, pa
 	}
 
 	// Keine Stelle auf der Seite selbst: wahrscheinlich eine Übersicht.
-	for _, link := range detailLinks(seite) {
+	links, bekannt := a.neueZuerst(ctx, detailLinks(seite))
+	for i, link := range links {
 		if err := ctx.Err(); err != nil {
 			return stellen, err
 		}
 		if rest == 0 {
+			for _, l := range links[i:] { // nicht mehr gelesen, aber noch verlinkt: die Stelle ist weiter offen
+				stellen = append(stellen, bekannt[l]...)
+			}
 			break
 		}
 		rest--
@@ -155,7 +239,7 @@ func auswahl(stellen []model.NeueStelle, passt func(model.NeueStelle) bool) []mo
 // das JSON-LD manchmal den Namen des Systems statt der Firma; die Firma bleibt
 // die der Karriereseite (q.Name).
 func (a *adapter) lesen(seite *crawler.Antwort, q model.Quelle) []model.NeueStelle {
-	stellen := a.leser.Lesen(seite, q)
+	stellen := slices.DeleteFunc(a.leser.Lesen(seite, q), func(s model.NeueStelle) bool { return jobseite.KeineStelle(s.Titel, s.Text) })
 	if u, err := url.Parse(seite.URL); err == nil && IstPortal(u.Hostname()) && q.Name != "" {
 		for i := range stellen {
 			stellen[i].Firma = q.Name
@@ -180,23 +264,41 @@ func (a *adapter) anreichern(ctx context.Context, h holer, seite *crawler.Antwor
 	if err != nil {
 		return stellen, nil
 	}
+	unsicher := func(model.NeueStelle) bool { return false }
+	if len(stellen) > 0 {
+		unsicher = unbestaetigt(seite)
+	}
 	var aus []model.NeueStelle
+	behalten := func(s ...model.NeueStelle) {
+		for _, x := range s {
+			if !unsicher(x) {
+				aus = append(aus, x)
+			}
+		}
+	}
+	stellen, bekannt := a.wichtigeZuerst(ctx, stellen, seite.URL, *rest)
 	for i, s := range stellen {
 		u, err := url.Parse(s.URL)
+		if b := bekannt[s.URL]; *rest == 0 && istRumpf(s, seite.URL) && len(b) > 0 {
+			aus = append(aus, b...) // so, wie sie gespeichert ist: der Titel der Liste kann anders lauten
+			continue
+		}
 		if !istRumpf(s, seite.URL) || err != nil || !darfFolgen(basis, u) || *rest == 0 {
-			aus = append(aus, s)
+			behalten(s)
 			continue
 		}
 		if err := ctx.Err(); err != nil {
-			return append(aus, stellen[i:]...), err
+			behalten(stellen[i:]...)
+			return aus, err
 		}
 		*rest--
 		d, err := h.Holen(ctx, s.URL)
 		if errors.Is(err, crawler.ErrGesperrt) || errors.Is(err, crawler.ErrNichtErlaubt) {
-			return append(aus, stellen[i:]...), fmt.Errorf("Detailseite %s: %w", s.URL, err)
+			behalten(stellen[i:]...)
+			return aus, fmt.Errorf("Detailseite %s: %w", s.URL, err)
 		}
 		if err != nil || d.Status != 200 {
-			aus = append(aus, s) // eine kaputte Detailseite bricht den Lauf nicht ab
+			behalten(s) // eine kaputte Detailseite bricht den Lauf nicht ab
 			continue
 		}
 		var neu []model.NeueStelle
@@ -205,12 +307,69 @@ func (a *adapter) anreichern(ctx context.Context, h holer, seite *crawler.Antwor
 				neu = append(neu, n)
 			}
 		}
-		if len(neu) == 0 {
-			neu = []model.NeueStelle{s}
+		if len(neu) == 0 && !jobseite.SagtKeineOffene(seitenText(d)) {
+			behalten(s)
 		}
 		aus = append(aus, neu...)
 	}
 	return aus, nil
+}
+
+// wichtigeZuerst ordnet die Einträge für die begrenzten Abrufe: passender Titel ohne Text, übrige ohne
+// Text, zuletzt die schon bekannten. Reichen die Abrufe nicht für eine Gruppe, beginnt sie jede Stunde
+// woanders, damit Seiten, die nie einen Text hergeben, die anderen nicht für immer verdrängen.
+func (a *adapter) wichtigeZuerst(ctx context.Context, stellen []model.NeueStelle, seitenURL string, rest int) ([]model.NeueStelle, map[string][]model.NeueStelle) {
+	bekannt := map[string][]model.NeueStelle{}
+	var gruppen [3][]model.NeueStelle
+	for _, s := range stellen {
+		g := 1
+		var b []model.NeueStelle
+		if a.Bekannt != nil && istRumpf(s, seitenURL) {
+			b = a.Bekannt(ctx, s.URL)
+		}
+		switch {
+		case !istRumpf(s, seitenURL):
+			g = 0 // braucht keinen Abruf
+		case len(b) > 0:
+			bekannt[s.URL] = b
+			g = 2
+		case a.Passt != nil && a.Passt(s.Titel):
+			g = 0
+		}
+		gruppen[g] = append(gruppen[g], s)
+	}
+	var aus []model.NeueStelle
+	for _, g := range gruppen {
+		aus = append(aus, a.rotiert(g, rest-len(aus))...)
+	}
+	return aus, bekannt
+}
+
+func (a *adapter) rotiert(g []model.NeueStelle, rest int) []model.NeueStelle {
+	if len(g) <= max(rest, 0) || len(g) == 0 {
+		return g
+	}
+	ab := int(a.jetzt().Unix()/3600) % len(g)
+	return slices.Concat(g[ab:], g[:ab])
+}
+
+// neueZuerst stellt Links, deren Stelle schon mit Text gespeichert ist, ans Ende, und kürzt danach nichts:
+// die Obergrenze zählt der Aufrufer.
+func (a *adapter) neueZuerst(ctx context.Context, links []string) ([]string, map[string][]model.NeueStelle) {
+	bekannt := map[string][]model.NeueStelle{}
+	if a.Bekannt == nil {
+		return links, bekannt
+	}
+	var neu, alt []string
+	for _, l := range links {
+		if b := a.Bekannt(ctx, l); len(b) > 0 {
+			bekannt[l] = b
+			alt = append(alt, l)
+		} else {
+			neu = append(neu, l)
+		}
+	}
+	return append(neu, alt...), bekannt
 }
 
 // darfFolgen: wir folgen Links auf dem Host der Seite, von der sie kommen, und
@@ -228,7 +387,7 @@ var stellenPfad = regexp.MustCompile(`(?i)(job|stelle|vacanc|karriere/[^/]|caree
 
 // detailLinks sammelt Links auf demselben Host, die nach Stellen aussehen, und
 // Links auf ein Bewerbungssystem.
-// Höchstens maxDetailseiten, ohne Duplikate und ohne die Seite selbst.
+// Höchstens maxLinks, ohne Duplikate und ohne die Seite selbst.
 func detailLinks(seite *crawler.Antwort) []string {
 	basis, err := url.Parse(seite.URL)
 	if err != nil {
@@ -252,7 +411,7 @@ func detailLinks(seite *crawler.Antwort) []string {
 		}
 		gesehen[l] = true
 		links = append(links, l)
-		if len(links) == maxDetailseiten {
+		if len(links) == maxLinks {
 			break
 		}
 	}

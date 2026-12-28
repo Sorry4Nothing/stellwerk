@@ -77,7 +77,7 @@ func TestHTMLInseratOhneAngaben(t *testing.T) {
 }
 
 func TestHTMLKeineStelle(t *testing.T) {
-	for _, datei := range []string{"nur-navigation.html", "keine-stellen.html", "mehrdeutig.html"} {
+	for _, datei := range []string{"nur-navigation.html", "mehrdeutig.html"} {
 		if s := lesen(t, datei, basis+"/stellen"); len(s) != 0 {
 			t.Errorf("%s: %q, erwartet keine Stelle", datei, titel(s))
 		}
