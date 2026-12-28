@@ -34,8 +34,8 @@ const (
 	pensumZuTief
 )
 
-// pensumPruefen vergleicht das Maximum der Stelle mit dem Mindestpensum. Der Text geht ans Modell. Das
-// Mindestpensum steht nur bei «zu tief» darin: sonst löste jede Änderung daran eine Neubewertung aus.
+// pensumPruefen vergleicht das Maximum der Stelle mit dem Mindestpensum. Der Text geht ans Modell; in den
+// Fingerabdruck geht nur das Ergebnis, sonst löste jede Änderung am Mindestpensum eine Neubewertung aus.
 func pensumPruefen(minPensum int, j model.Job) (pensumErgebnis, string) {
 	switch {
 	case j.PensumMax <= 0:
@@ -46,43 +46,62 @@ func pensumPruefen(minPensum int, j model.Job) (pensumErgebnis, string) {
 	return pensumPasst, "Pensum passt"
 }
 
+// Pensum in der Antwort. Im Zweifel gilt die Antwort: jede verworfene kostet eine Anfrage und einen späteren Versuch.
 var (
-	teilsatz     = regexp.MustCompile(`[.,;:!?\n]+`)
-	aufzaehlung  = regexp.MustCompile(`[.,;!?\n]+|\s(?:und|sowie|oder|aber)\s`)
-	pensumWort   = regexp.MustCompile(`pensum|stellenprozent|(?:beschäftigungs|anstellungs|arbeits)grad|\b(?:teilzeit|vollzeit)\b`)
-	pensumGut    = regexp.MustCompile(`passt|passend|erfüllt|reicht|in ordnung|geeignet`)
-	pensumKein   = regexp.MustCompile(`kein(?:en)? (?:mangel|problem|abzug|hindernis)`)
-	pensumNicht  = regexp.MustCompile(`nicht|\bnur\b|kaum|teilweise|bedingt|unklar|unpassend|unerfüllt|möglicherweise|vielleicht|\bzu (?:tief|niedrig|klein|gering|hoch)|\bunter\b`)
-	abschlussTxt = `(?:abschluss|abgeschlossen|ausbildung|studium|hochschul|bachelor|master|diplom|\bfh\b|\bhf\b|\befz\b|\beth\b|degree)`
-	abschluss    = regexp.MustCompile(abschlussTxt)
-	// shortcut: der Abschluss und «oder gleichwertige Erfahrung» müssen im selben Satz stehen; andere
-	// Formulierungen deckt nur die Regel im Prompt ab. Erweitern, wenn sie in Inseraten auffallen.
-	statt = regexp.MustCompile(abschlussTxt + `[^.\n]{0,120}\b(?:oder|bzw\.?|or)\s+(?:(?:eine?|über|an)\s+)?(?:gleichwertig|vergleichbar|äquivalent|entsprechend|equivalent|comparable)\p{L}*\s+(?:\p{L}+\s+){0,3}\p{L}*(?:erfahrung|praxis|experience)`)
+	teilsatz    = regexp.MustCompile(`[.,;!?\n]+|\sund\s`)
+	pensumPaar  = regexp.MustCompile(`pensum und (?:d\p{L}+ )?\p{L}+ (passen|stimmen|reichen|sind)`) // «Pensum und Ort passen»
+	pensumWort  = regexp.MustCompile(`pensum|stellenprozent|(?:beschäftigungs|anstellungs|arbeits)grad|\b(?:teilzeit|vollzeit)\b`)
+	pensumGut   = regexp.MustCompile(`pass(?:t|en)|stimm(?:t|en)|erfüllt|reich(?:t|en)|in ordnung|geeignet`)
+	pensumKein  = regexp.MustCompile(`kein(?:en)? (?:mangel|problem|abzug|hindernis)`)
+	pensumNicht = regexp.MustCompile(`nicht|\bnur\b|kaum|teilweise|bedingt|unklar|unpassend|unerfüllt|möglicherweise|vielleicht|\bzu (?:tief|niedrig|klein|gering|hoch)|\bunter\b`)
+	pensumOffen = regexp.MustCompile(`unbekannt|keine angabe|nicht (?:bekannt|angegeben|genannt|erwähnt)`)
+	// andereProzente: Prozentzahlen, die nicht das Pensum meinen («100 % Homeoffice», «passt nicht zu 100 %»).
+	andereProzente = regexp.MustCompile(`reise|home-?\s?office|remote|vor ort|anforderung|profil|\bzu \d+ ?(?:%|prozent)`)
+	antwortGlatt   = strings.NewReplacer("\u00a0", " ", "\u202f", " ", ", was ", " was ") // «…, was zu tief ist» gehört zum Satz davor
 )
 
-// pensumErwaehnt sagt, ob ein Teilsatz vom Pensum handelt: ein Wort dafür oder genau die Spanne der Stelle.
-func (e eingabe) pensumErwaehnt(s string) bool {
-	return pensumWort.MatchString(s) || (e.spanne != nil && e.spanne.MatchString(s))
+// pensumZahl findet das Pensum der Stelle ohne das Wort dafür: ihre Spanne («60 bis 100») oder eine ihrer
+// Zahlen oder das Mindestpensum mit Prozent, wenn kein anderes Hauptwort folgt («nur 60 %»). nil: nichts zu suchen.
+func (e eingabe) pensumZahl() *regexp.Regexp {
+	var zahlen, muster []string
+	for _, n := range []int{e.job.PensumMin, e.job.PensumMax, e.minPensum} {
+		if n > 0 {
+			zahlen = append(zahlen, fmt.Sprint(n))
+		}
+	}
+	if len(zahlen) == 0 {
+		return nil
+	}
+	if e.job.PensumMin > 0 && e.job.PensumMin < e.job.PensumMax {
+		muster = append(muster, fmt.Sprintf(`\b%d\s*%%?\s*(?:-|–|—|bis)\s*%d\b`, e.job.PensumMin, e.job.PensumMax))
+	}
+	muster = append(muster, `\b(?:`+strings.Join(zahlen, "|")+`)\s*(?:%|prozent)\s*(?:$|sind|ist|nicht|statt|fix|möglich|garantiert|zugesichert|verlangt|gesucht|ausgeschrieben)`)
+	return regexp.MustCompile(strings.Join(muster, "|"))
 }
 
 // pensumWiderspruch sagt, ob die Antwort der Pensum-Prüfung widerspricht. Passt das Pensum, darf es nicht als
-// Mangel dastehen; ist es unbekannt, darf nichts dazu dastehen. Ist es zu tief, darf das Modell es nennen.
-// shortcut: Textvergleich je Teilsatz. Im Zweifel gilt eine Erwähnung in «fehlt» als Mangel, das kostet nur einen
-// zweiten Versuch. Ein Abzug, den das Modell nicht begründet, bleibt unerkannt.
+// Mangel dastehen; ist es unbekannt, darf höchstens das dastehen. Ist es zu tief, darf das Modell es nennen.
+// shortcut: Textvergleich je Teilsatz. Ein Abzug, den das Modell nicht oder erst im nächsten Teilsatz begründet,
+// bleibt unerkannt. Erweitern, wenn solche Antworten auffallen.
 func (e eingabe) pensumWiderspruch(a Antwort) bool {
 	if e.pensumErg == pensumZuTief {
 		return false
 	}
+	zahl := e.pensumZahl()
 	for i, feld := range []string{a.Passt, a.Fehlt} {
-		for _, s := range teilsatz.Split(strings.ToLower(feld), -1) {
-			if !e.pensumErwaehnt(s) {
+		inFehlt := i == 1
+		text := pensumPaar.ReplaceAllString(antwortGlatt.Replace(strings.ToLower(feld)), "pensum $1")
+		for _, s := range teilsatz.Split(text, -1) {
+			if !pensumWort.MatchString(s) && (zahl == nil || !zahl.MatchString(s) || andereProzente.MatchString(s)) {
 				continue
 			}
 			if e.pensumErg == pensumUnbekannt {
-				return true
+				if !pensumOffen.MatchString(s) {
+					return true
+				}
+				continue
 			}
 			gut := pensumKein.MatchString(s) || (pensumGut.MatchString(s) && !pensumNicht.MatchString(s))
-			inFehlt := i == 1
 			if !gut && (inFehlt || pensumNicht.MatchString(s)) {
 				return true
 			}
@@ -91,17 +110,61 @@ func (e eingabe) pensumWiderspruch(a Antwort) bool {
 	return false
 }
 
-// nurAbschlussFehlt sagt, ob «fehlt» nichts anderes nennt als einen Abschluss.
+// Abschluss und gleichwertige Erfahrung. Im Zweifel bleibt die Obergrenze stehen.
+const (
+	abschlussTxt = `(?:(?:\b|studien|lehr|berufs|fach|universitäts|bildungs)abschl[uü]ss(?:e|es)?\b|\b(?:berufs|grund)?ausbildung\b|studium\b|\bhochschul\p{L}*|\bbachelor\p{L}*|\bdipl(?:om(?:e|s|abschluss|studium|iert\p{L}*)?)?\b|\b(?:fh|hf|efz|eth|degree)\b)`
+	erfahrungTxt = `(?:(?:berufs|arbeits|praxis)?erfahrung(?:en)?|(?:berufs)?praxis|experience)`
+	zusatzTxt    = `(?:(?:eine?r?|über|an|(?:mehrjährig|langjährig|praktisch|beruflich|einschlägig|fachlich|relevant|work|professional|practical)\p{L}*),?\s+){0,3}`
+)
+
+var (
+	// statt: im Inserat steht «Abschluss … oder gleichwertige Erfahrung», im selben Satz und ohne weitere Anforderung dazwischen.
+	// Ein Komma dazwischen geht nur vor einer Fachrichtung («Informatik, Elektrotechnik oder …»). Nur «Erfahrung»
+	// allein zählt: «Programmiererfahrung» ersetzt keinen Abschluss.
+	// shortcut: andere Formulierungen deckt nur die Regel im Prompt ab. Erweitern, wenn sie in Inseraten auffallen.
+	statt = regexp.MustCompile(`(?:` + abschlussTxt + `|\bmaster(?:abschluss|studium|'s| in | of ))` +
+		`(?:[^.;\n]{0,80},[^.,;\n]{0,30}(?:informatik|technik|wissenschaft|ingenieur)\p{L}*)?[^.,;\n]{0,80}\s(?:oder|bzw\.?|or)\s+` +
+		zusatzTxt + `(?:gleichwertig|vergleichbar|äquivalent|entsprechend|equivalent|comparable)\p{L}*,?\s+` +
+		zusatzTxt + `(?:ausbildung(?:\s*/\s*|\s+(?:oder|bzw\.?)\s+)` + zusatzTxt + `)?` + erfahrungTxt + `\b`)
+	punktImSatz = regexp.MustCompile(`\([^()\n]{0,200}\)|\b(?:dipl|inf|ing|eidg|sc)\.|\.{2,}`) // dieser Punkt beendet keinen Satz
+	inseratTeil = strings.NewReplacer(" sowie ", " ; ", " und ", " ; ", "scrum master", "scrum")
+
+	// fehltWorte: der Teilsatz besteht nur aus Wörtern rund um Abschluss und Erfahrung. Jedes andere Wort kann ein
+	// weiterer Mangel sein.
+	fehltWorte = regexp.MustCompile(`^(?:(?:` + abschlussTxt + `|` + erfahrungTxt + `|master(?:abschluss|studium)?|muss-anforderung|in \p{L}+|\p{L}*informatik\p{L}*|` +
+		`(?:kein|fehl|formal|formell|höher|akademisch|technisch|abgeschlossen|verlangt|gefordert|vorausgesetzt|erwartet|gewünscht|erforderlich|nachgewiesen|vorhanden|gleichwertig|vergleichbar|entsprechend|mehrjährig|langjährig|praktisch|ausgleich|ausgeglichen|ersetz|genüg|reich)\p{L}*|` +
+		`nicht|ohne|eine?[nmrs]?|der|die|das|dies|dein|deine|und|oder|jedoch|auch|kann|durch|wird|ist|sind|hat|du)(?:[\s/:«»"'–-]+|$))+$`)
+	fehltTrenner = regexp.MustCompile(`[.,;!?()\n]+|\baber\b`)
+	abschluss    = regexp.MustCompile(abschlussTxt + `|\bmaster`)
+	erfahrung    = regexp.MustCompile(erfahrungTxt)
+	verneint     = regexp.MustCompile(`\bkein|\bnicht\b|\bfehl|\bohne\b`)
+	ausgleich    = regexp.MustCompile(`ausgleich|ausgeglichen|ersetz|genüg|reich|vorhanden`)
+)
+
+// erfahrungGenuegt sagt, ob das Inserat statt eines Abschlusses auch gleichwertige Erfahrung zulässt.
+func erfahrungGenuegt(inserat string) bool {
+	text := punktImSatz.ReplaceAllStringFunc(strings.ToLower(inserat), func(s string) string { return strings.ReplaceAll(s, ".", "") })
+	return statt.MatchString(inseratTeil.Replace(text))
+}
+
+// nurAbschlussFehlt sagt, ob «fehlt» nichts anderes nennt als einen Abschluss. Daneben darf nur stehen, dass
+// Erfahrung ihn ausgleicht. Ein unbekanntes Wort heisst nein.
 func nurAbschlussFehlt(fehlt string) bool {
 	gefunden := false
-	for _, s := range aufzaehlung.Split(strings.ToLower(fehlt), -1) {
-		if strings.TrimSpace(s) == "" {
+	for _, s := range fehltTrenner.Split(antwortGlatt.Replace(strings.ToLower(fehlt)), -1) {
+		if s = strings.Trim(s, " /:«»\"'–-\t"); s == "" {
 			continue
 		}
-		if !abschluss.MatchString(s) {
+		if !fehltWorte.MatchString(s) {
 			return false
 		}
-		gefunden = true
+		if erfahrung.MatchString(s) {
+			if verneint.MatchString(s) || !ausgleich.MatchString(s) {
+				return false
+			}
+			continue
+		}
+		gefunden = gefunden || abschluss.MatchString(s)
 	}
 	return gefunden
 }
@@ -117,7 +180,7 @@ func (e eingabe) lesen(roh string) (Antwort, error) {
 	if e.pensumWiderspruch(a) {
 		return Antwort{}, errPensum
 	}
-	if a.MussFehlt && e.erfahrungGenuegt && nurAbschlussFehlt(a.Fehlt) {
+	if a.MussFehlt && nurAbschlussFehlt(a.Fehlt) && erfahrungGenuegt(e.job.Text) {
 		a.MussFehlt = false
 	}
 	return a, nil

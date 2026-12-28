@@ -36,6 +36,12 @@ type Dienst struct {
 	Log        *slog.Logger
 	Jetzt      func() time.Time // für Tests
 
+	// gescheitert merkt sich je Stelle, wann ihre Antwort zuletzt unbrauchbar war (laufende Nummer). Diese Stellen kommen
+	// hinten dran, sonst blockieren sie die Warteschlange. Nur der laufende Durchlauf greift darauf zu.
+	// shortcut: nur im Speicher, nach einem Neustart beginnt die Reihe von vorn. In die Datenbank, wenn das stört.
+	gescheitert map[int64]int
+	nummer      int
+
 	laeuft atomic.Bool
 	wg     sync.WaitGroup
 }
@@ -112,10 +118,10 @@ func (d *Dienst) vorlageLesen(ctx context.Context) (vorlage, error) {
 	return v, nil
 }
 
-// neuKandidaten liefert die Stellen mit Match, deren Fingerabdruck nicht mehr stimmt (limit < 0: alle).
+// neuKandidaten liefert alle Stellen mit Match, deren Fingerabdruck nicht mehr stimmt.
 // Stellen ohne Fingerabdruck zählen nur mit AlteNeu, von aussen gesetzte nur mit ExternNeu.
-func (d *Dienst) neuKandidaten(ctx context.Context, v vorlage, limit int) ([]store.NeuKandidat, error) {
-	return d.Store.BewertungNeuKandidaten(ctx, d.AlteNeu, d.ExternNeu, limit, func(k store.NeuKandidat) bool {
+func (d *Dienst) neuKandidaten(ctx context.Context, v vorlage) ([]store.NeuKandidat, error) {
+	return d.Store.BewertungNeuKandidaten(ctx, d.AlteNeu, d.ExternNeu, -1, func(k store.NeuKandidat) bool {
 		return k.Vorgemerkt || k.Alt.Gesamt == "" || neueEingabe(v.profil, v.faehigkeiten, v.system, v.minPensum, k.Job).fingerabdruck().Gesamt != k.Alt.Gesamt
 	})
 }
@@ -130,7 +136,7 @@ func (d *Dienst) Vorgemerkt(ctx context.Context) int {
 	if err != nil {
 		return 0
 	}
-	k, err := d.neuKandidaten(ctx, v, -1)
+	k, err := d.neuKandidaten(ctx, v)
 	if err != nil {
 		return 0
 	}
@@ -143,8 +149,21 @@ type aufgabe struct {
 	alt *store.NeuKandidat
 }
 
-// durchlauf bewertet zuerst alle offenen Stellen, danach einige mit veralteter Bewertung, und hält das
-// Ergebnis fest. Ist nichts zu tun, bleibt er still.
+// merken hält fest, ob die Stelle eine brauchbare Antwort bekam.
+func (d *Dienst) merken(id int64, brauchbar bool) {
+	if brauchbar {
+		delete(d.gescheitert, id)
+		return
+	}
+	if d.gescheitert == nil {
+		d.gescheitert = map[int64]int{}
+	}
+	d.nummer++
+	d.gescheitert[id] = d.nummer
+}
+
+// durchlauf bewertet zuerst alle offenen Stellen, danach einige mit veralteter Bewertung, zuletzt die beim
+// letzten Versuch gescheiterten, und hält das Ergebnis fest. Ist nichts zu tun, bleibt er still.
 func (d *Dienst) durchlauf(ctx context.Context) {
 	log := d.log()
 	if _, err := d.Store.TextFehltMarkieren(ctx); err != nil {
@@ -170,14 +189,17 @@ func (d *Dienst) durchlauf(ctx context.Context) {
 			return 1
 		})
 	}
+	slices.SortStableFunc(neue, func(a, b model.Job) int { return d.gescheitert[a.ID] - d.gescheitert[b.ID] })
 	neue = neue[:min(stapelGroesse, len(neue))]
 	v, verr := d.vorlageLesen(ctx)
 	var alte []store.NeuKandidat
 	if verr == nil {
-		if alte, err = d.neuKandidaten(ctx, v, neubewertungenJeLauf); err != nil {
+		if alte, err = d.neuKandidaten(ctx, v); err != nil {
 			log.Error("Stellen für die Neubewertung lesen", "fehler", err)
 			alte = nil
 		}
+		slices.SortStableFunc(alte, func(a, b store.NeuKandidat) int { return d.gescheitert[a.Job.ID] - d.gescheitert[b.Job.ID] })
+		alte = alte[:min(neubewertungenJeLauf, len(alte))]
 	}
 	if len(neue)+len(alte) == 0 {
 		return
@@ -194,6 +216,7 @@ func (d *Dienst) durchlauf(ctx context.Context) {
 	for i := range alte {
 		aufgaben = append(aufgaben, aufgabe{job: alte[i].Job, alt: &alte[i]})
 	}
+	slices.SortStableFunc(aufgaben, func(a, b aufgabe) int { return d.gescheitert[a.job.ID] - d.gescheitert[b.job.ID] })
 
 	lauf := model.BewertungLauf{Start: d.jetzt().UTC()}
 	abbruch := verr
@@ -275,6 +298,9 @@ func (d *Dienst) stapel(ctx context.Context, v vorlage, aufgaben []aufgabe, lauf
 
 		ein := neueEingabe(v.profil, v.faehigkeiten, v.system, v.minPensum, j)
 		a, modell, err := d.fragen(ctx, st, ein)
+		if err == nil || errors.Is(err, ErrUnbrauchbar) {
+			d.merken(j.ID, err == nil)
+		}
 		switch {
 		case errors.Is(err, errPensum):
 			log.Warn("Antwort verworfen: Pensum als Mangel genannt", "stelle", j.ID, "modell", st.geladen)

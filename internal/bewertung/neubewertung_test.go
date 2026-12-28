@@ -111,6 +111,11 @@ func TestFingerabdruckAendertSichNurMitDemTeil(t *testing.T) {
 	if passt.Pensum == tief.Pensum || passt.Gesamt == tief.Gesamt || passt.Inserat != tief.Inserat {
 		t.Error("Pensum-Prüfung ändert ihren Teil nicht")
 	}
+	halb := j
+	halb.PensumMin, halb.PensumMax = 40, 60
+	if neueEingabe("p", "", "s", 80, halb).fingerabdruck() != neueEingabe("p", "", "s", 100, halb).fingerabdruck() {
+		t.Error("Pensum weiterhin zu tief, anderer Fingerabdruck")
+	}
 	// Inhalt rutscht nicht in den Nachbarteil.
 	a := eingabe{profil: "ab", faehigkeiten: "", system: "s", inserat: "i"}.fingerabdruck()
 	b := eingabe{profil: "a", faehigkeiten: "b", system: "s", inserat: "i"}.fingerabdruck()

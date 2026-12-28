@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
 	"sort"
 	"strings"
 
@@ -30,10 +29,11 @@ const (
 type eingabe struct {
 	profil, faehigkeiten, system, inserat, pensum string
 
+	pensumErg pensumErgebnis // statt des Textes pensum im Fingerabdruck: dieser nennt das Mindestpensum
+
 	// Nur zum Prüfen der Antwort (lesen), nicht Teil des Fingerabdrucks.
-	pensumErg        pensumErgebnis
-	spanne           *regexp.Regexp // das Pensum der Stelle als Text, etwa «60–100»; nil, wenn es keine Spanne ist
-	erfahrungGenuegt bool           // Abschluss «oder gleichwertige Erfahrung»
+	job       model.Job
+	minPensum int
 }
 
 func neueEingabe(profil, faehigkeiten, system string, minPensum int, j model.Job) eingabe {
@@ -42,16 +42,11 @@ func neueEingabe(profil, faehigkeiten, system string, minPensum int, j model.Job
 		pensum = fmt.Sprintf("%d–%d %%", j.PensumMin, j.PensumMax)
 	}
 	erg, pensumText := pensumPruefen(minPensum, j)
-	var spanne *regexp.Regexp
-	if j.PensumMin > 0 && j.PensumMin < j.PensumMax {
-		spanne = regexp.MustCompile(fmt.Sprintf(`\b%d\s*%%?\s*(?:-|–|—|bis)\s*%d\b`, j.PensumMin, j.PensumMax))
-	}
 	return eingabe{
-		pensum: pensumText, pensumErg: erg, spanne: spanne,
-		erfahrungGenuegt: statt.MatchString(strings.ToLower(j.Text)),
-		profil:           datenblock(profil, maxProfil),
-		faehigkeiten:     faehigkeiten,
-		system:           system,
+		pensum: pensumText, pensumErg: erg, job: j, minPensum: minPensum,
+		profil:       datenblock(profil, maxProfil),
+		faehigkeiten: faehigkeiten,
+		system:       system,
 		inserat: fmt.Sprintf("Titel: %s\nFirma: %s\nOrt: %s\nPensum: %s\n\nText:\n%s",
 			datenblock(j.Titel, 300), datenblock(j.Firma, 200), datenblock(j.Ort, 200), pensum, datenblock(j.Text, maxInserat)),
 	}
@@ -76,7 +71,7 @@ func hash(s string) string {
 // fingerabdruck hasht jeden Teil für sich. Der Gesamt-Hash geht über die fünf Einzel-Hashes (je 64 Zeichen),
 // darum kann kein Inhalt in den Nachbarteil rutschen.
 func (e eingabe) fingerabdruck() store.Fingerabdruck {
-	f := store.Fingerabdruck{Profil: hash(e.profil), Faehigkeiten: hash(e.faehigkeiten), Prompt: hash(e.system), Inserat: hash(e.inserat), Pensum: hash(e.pensum)}
+	f := store.Fingerabdruck{Profil: hash(e.profil), Faehigkeiten: hash(e.faehigkeiten), Prompt: hash(e.system), Inserat: hash(e.inserat), Pensum: hash(fmt.Sprint(int(e.pensumErg)))}
 	f.Gesamt = hash(strings.Join([]string{fingerabdruckStand, f.Profil, f.Faehigkeiten, f.Prompt, f.Inserat, f.Pensum}, "\n"))
 	return f
 }
