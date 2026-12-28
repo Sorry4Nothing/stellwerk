@@ -1,12 +1,13 @@
 # Browser-Dienst
 
 Füllt das Online-Formular einer Firma aus, hält vor dem Absenden an und sendet erst mit der Freigabe
-des Nutzers. Python, Playwright und Chromium, ein eigener Container im Docker-Netz. Er kennt weder
+des Nutzers. Dazu macht er aus dem HTML der eigenen Vorlage PDF (Anschreiben, Lebenslauf). Python, Playwright und Chromium, ein eigener Container im Docker-Netz. Er kennt weder
 Datenbank noch `.env`, bekommt je Auftrag nur die nötigen Angaben und Dateien und behält nichts.
 
 | Datei | Aufgabe |
 |---|---|
 | `dienst.py` | HTTP, Token, Prüfung der Eingabe, ein Auftrag zugleich |
+| `druck.py` | HTML zu PDF, ohne Netz und ohne JavaScript aus dem Inhalt |
 | `formular.py` | Ablauf im Browser: öffnen, ausfüllen, anhalten, absenden |
 | `felder.js` | liest Felder und Knöpfe aus der Seite |
 | `regeln.py` | feste Regeln für Felder, Dateien, Knöpfe und Bestätigung |
@@ -34,7 +35,8 @@ Host zudem Namensräume zulassen (`kernel.apparmor_restrict_unprivileged_userns=
 `Authorization: Bearer <BROWSER_TOKEN>` überall ausser `GET /health`. Fehler: `{"fehler": "..."}` mit
 400 (Eingabe), 401 (Token), 404, 409 (es läuft schon ein Auftrag), 411, 413 (über 40 MiB). Bei all
 diesen Codes wurde sicher nichts abgesendet. **Bricht die Verbindung bei `/absenden` ab oder kommt 5xx,
-gilt «unklar».** Nie wiederholen.
+gilt «unklar».** Nie wiederholen. Ein PDF in Arbeit belegt den Dienst ebenfalls: `/pruefen` und `/absenden`
+antworten dann mit 409, und ein neuer Versuch ein paar Sekunden später klappt.
 
 ### `POST /pruefen`
 
@@ -53,6 +55,7 @@ Antwort: `zustand` (`bereit`, `fragen`, `von_hand`, `fehler`), `grund`, `felder`
   `land`, `anrede`, `geburtsdatum`, `nationalitaet`. Dazu jeder weitere, der gleich heisst wie die Beschriftung.
 - **Merken:** `schluessel` eines Felds nennt den Schlüssel, unter dem eine Antwort beim nächsten Mal als Angabe wieder passt. Leer: geht nicht.
 - **Dateifelder:** `optionen` nennt die vorhandenen Arten. Eine Antwort ist eine Art, zum Beispiel `lebenslauf`.
+  Nennt ein Pflichtfeld Zeugnisse, Diplome oder Ähnliches und ist keine `beilage` im Auftrag, bleibt es offen (`fragen`).
 - **Häkchen:** `wert` ist `ja` oder `nein`. Einwilligungen gehen nur über `einwilligungen`; ohne Angabe
   nimmt der Dienst auch ein vorausgewähltes Häkchen weg. Andere Häkchen gehen über `antworten` (`ja`, `nein`).
 - **Pflicht mit Vorgabe der Seite** (zum Beispiel eine vorausgewählte Anrede) gilt als offen: die Seite hat gewählt, nicht der Nutzer.
@@ -66,6 +69,20 @@ Gleiche Eingabe plus `fingerabdruck`. Antwort: `zustand` (`verschickt`, `unklar`
 
 Der Dienst öffnet das Formular neu, füllt es gleich aus und vergleicht. Der Fingerabdruck umfasst die Adresse,
 den Host des Ziels, alle Felder mit Beschriftung, Optionen und Wert und die Hashes aller Dateien.
+
+### `POST /pdf`
+
+`{"html": "<!doctype html>..."}`, höchstens 8 MiB. Antwort 200 mit `{"pdf": "<base64>"}` oder, wenn ein Text nicht
+auf die Seite passt, ohne PDF `{"zu_lang": [{"seite": 1, "teil": "brief"}]}`. `teil` ist `haupt`, `brief` oder `rand`,
+`seite` zählt ab 1 im geschickten Dokument.
+
+- **Alles eingebettet:** Schrift, CSS und Bilder stehen als `data:` im HTML. Der Dienst bricht jede andere Anfrage ab.
+  Skripte, `onerror` und `javascript:`-Links laufen nicht, nur die eigene Messung.
+- **Schrift:** Lädt keine eingebettete Schrift oder ist eine kaputt, kommt 422 statt eines PDF mit Ersatzschrift.
+- **Warten:** Läuft schon ein Auftrag, wartet `/pdf` bis 120 s, erst dann kommt 409. Je PDF gelten 30 s, danach 504.
+  Scheitert der Browser, kommt 500. Hier wird nichts abgesendet: Wiederholen ist immer erlaubt.
+- Messung und PDF-Optionen sind dieselben wie in `internal/vorlage/referenz/erzeugen.py`.
+  Wer dort etwas ändert, zieht `druck.py` nach.
 
 ## Höchstens einmal
 
@@ -100,3 +117,6 @@ pytest -n 4
 
 Die Tests starten Chromium gegen einen lokalen HTTPS-Server mit den Formularen aus `testformulare/`. Alle Angaben sind
 erfunden. Nie gegen echte Firmen testen.
+
+`test_vorlage.py` druckt dieselben Daten mit `erzeugen.py` und mit der Go-Vorlage über `/pdf` und vergleicht jede Seite
+Bildpunkt für Bildpunkt. Dafür braucht es Go: das HTML schreibt `go test ./internal/vorlage`.

@@ -66,6 +66,7 @@ def test_bestaetigung(text, klar):
 @pytest.mark.parametrize("text,einzig,art", [
     ("Lebenslauf (PDF)", 3, "lebenslauf"), ("Motivationsschreiben", 3, "anschreiben"), ("Zeugnisse und Diplome", 3, "beilage"),
     ("Lebenslauf und Zeugnisse", 1, "gesamt"), ("Datei", 1, "gesamt"), ("Datei", 2, ""),
+    ("Abschlüsse", 1, "beilage"), ("Diplome *", 1, "beilage"), ("Unterlagen (Zeugnisse, Diplome)", 1, "gesamt"),
 ])
 def test_datei_art(text, einzig, art):
     assert regeln.datei_art(feld(text), einzig) == art

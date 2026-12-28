@@ -221,15 +221,8 @@ class Lauf:
         kontext.on("response", self._bei_antwort)
 
     async def _aufraeumen(self):
-        for schritt in (self.browser and self.browser.close, self.pw and self.pw.stop, self.filter and self.filter.stop):
-            if not schritt:
-                continue
-            try:
-                await asyncio.wait_for(schritt(), 10)
-            except Exception as e:
-                log.error("Aufräumen gescheitert: %s", type(e).__name__)
-                # Ein Browser, der schon weg ist, meldet beim Schliessen einen Fehler: das ist sauber.
-                self.sauber = self.sauber and not isinstance(e, TimeoutError)
+        self.sauber = await aufraeumen(
+            self.browser and self.browser.close, self.pw and self.pw.stop, self.filter and self.filter.stop)
 
     def _bei_anfrage(self, anfrage):
         if anfrage.resource_type not in ("eventsource", "websocket", "ping", "media"):    # enden nie oder zählen nicht
@@ -518,6 +511,8 @@ class Lauf:
             return None if antwort is None or ja is None else ("antwort", ja)
         if roh["art"] == "datei":
             art = regeln.datei_art(roh, sum(f["typ"] == "file" for f in alle)) if antwort is None else antwort.strip()
+            if antwort is None and regeln.verlangt_nachweis(roh) and not any(d["art"] == "beilage" for d in a.dateien):
+                return None     # ohne gewählte Beilage fehlt etwas Verlangtes: der Nutzer entscheidet
             dateien = [d for d in a.dateien if d["art"] == art and regeln.datei_passt(d, roh["annahme"])]
             if not dateien or (len(dateien) > 1 and not roh["mehrere"]):
                 return None
@@ -669,6 +664,21 @@ async def _still(aufgabe):
         await aufgabe
     except BrowserFehler:
         pass
+
+
+async def aufraeumen(*schritte, limit=10):
+    """Führt alle Schritte aus. False, wenn sich einer nicht beenden liess."""
+    sauber = True
+    for schritt in schritte:
+        if not schritt:
+            continue
+        try:
+            await asyncio.wait_for(schritt(), limit)
+        except Exception as e:
+            log.error("Aufräumen gescheitert: %s", type(e).__name__)
+            # Ein Browser, der schon weg ist, meldet beim Schliessen einen Fehler: das ist sauber.
+            sauber = sauber and not isinstance(e, TimeoutError)
+    return sauber
 
 
 async def browser_starten(pw, sandbox, port):

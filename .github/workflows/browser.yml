@@ -6,6 +6,7 @@ on:
   pull_request:
     paths:
       - "browser/**"
+      - "internal/vorlage/**"
       - ".github/workflows/browser.yml"
 
 permissions:
@@ -22,6 +23,10 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: browser/requirements*.txt
+      # Der Bildvergleich holt sich das HTML der Vorlage aus dem Go-Paket internal/vorlage.
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
       - name: Python-Pakete und Chromium installieren
         run: |
           pip install -r browser/requirements-test.txt
