@@ -1,4 +1,4 @@
-// Paket versand verschickt geprüfte und freigegebene Bewerbungen per Mail, sofort oder zu einem geplanten
+// Paket versand verschickt geprüfte und freigegebene Bewerbungen per Mail oder Online-Formular, sofort oder zu einem geplanten
 // Zeitpunkt. Eine Bewerbung geht höchstens einmal raus: vor dem Senden wechselt sie in der Datenbank von
 // «geplant» auf «läuft», und aus «läuft» wird nie wieder von selbst gesendet.
 package versand
@@ -56,9 +56,15 @@ type Dossiers interface {
 
 // Angaben zum Bau des Dienstes.
 type Angaben struct {
-	Store       *store.Store
-	Dossiers    Dossiers
-	Beilagen    func(ctx context.Context, jobID int64) (model.BeilagenWahl, error)
+	Store    *store.Store
+	Dossiers Dossiers
+	Beilagen func(ctx context.Context, jobID int64) (model.BeilagenWahl, error)
+	// BeilagenHolen kopiert die gewählten Beilagen in einen Ordner, für Formulare mit eigenen Feldern dafür.
+	BeilagenHolen func(ctx context.Context, jobID int64, ziel string) ([]string, error)
+	Browser       Browser // füllt Online-Formulare aus, nil = nicht eingerichtet
+	// Zuordnen fragt das lokale Modell, welche Angabe (nur ihr Name) in welches Feld gehört, nil = ohne Modell.
+	Zuordnen    func(ctx context.Context, felder []model.FormularFeld, schluessel []string) (map[string]string, error)
+	Kontext     context.Context // endet mit dem Programm, für Arbeit im Hintergrund
 	DatenOrdner string
 	Konfig      config.Versand
 	Zone        *time.Location
@@ -78,11 +84,18 @@ type Dienst struct {
 	anstoss chan struct{}
 	fertig  chan struct{}
 	zuletzt time.Time // letzte Kontrolle der geprüften Bewerbungen
+
+	browserFrei sync.Mutex
+	laeufe      sync.WaitGroup // Formulare, die gerade ausgefüllt werden
+	start       time.Time
 }
 
 // Neu baut den Dienst. Ohne Laufend verschickt er nichts.
 func Neu(a Angaben) *Dienst {
-	return &Dienst{Angaben: a, jetzt: time.Now, senden: smtpVersand{a.Konfig, nil}.senden, pause: 10 * time.Second,
+	if a.Kontext == nil {
+		a.Kontext = context.Background()
+	}
+	return &Dienst{Angaben: a, start: time.Now(), jetzt: time.Now, senden: smtpVersand{a.Konfig, nil}.senden, pause: 10 * time.Second,
 		anstoss: make(chan struct{}, 1), fertig: make(chan struct{})}
 }
 
@@ -110,9 +123,13 @@ func (d *Dienst) Kurz(ctx context.Context, jobs []model.Job) (map[int64]model.Ve
 	for i := range liste {
 		zeilen[liste[i].JobID] = &liste[i]
 	}
+	formulare, err := d.Store.FormularStaende(ctx)
+	if err != nil {
+		return nil, err
+	}
 	out := map[int64]model.VersandKurz{}
 	for _, j := range jobs {
-		if k, ok := kurz(j, zeilen[j.ID], angaben[j.ID]); ok {
+		if k, ok := kurz(j, zeilen[j.ID], angaben[j.ID], formulare[j.ID], d.formularBereit()); ok {
 			out[j.ID] = k
 		}
 	}
@@ -123,7 +140,8 @@ func offen(j model.Job) bool {
 	return j.Status == model.StatusGefunden || j.Status == model.StatusDossierBereit
 }
 
-func kurz(j model.Job, v *model.Versand, a store.VersandAngabe) (model.VersandKurz, bool) {
+// kurz bestimmt den Stand aus Versand, Bewerbungsweg und dem letzten Durchgang im Formular (leer = keiner).
+func kurz(j model.Job, v *model.Versand, a store.VersandAngabe, f model.Formular, formularBereit bool) (model.VersandKurz, bool) {
 	k := model.VersandKurz{Stand: model.VersandEntwurf}
 	if v != nil {
 		k.TestAm = v.TestAm
@@ -146,8 +164,23 @@ func kurz(j model.Job, v *model.Versand, a store.VersandAngabe) (model.VersandKu
 		k.Grund = v.Grund
 	case a.Weg.Art == model.WegKeiner:
 		k.Stand, k.Grund = model.VersandVonHand, "Stellwerk hat keine Adresse für die Bewerbung gefunden."
-	case a.Weg.Art == model.WegFormular:
+	case a.Weg.Art == model.WegFormular && !formularBereit:
 		k.Stand, k.Grund = model.VersandVonHand, "Diese Firma nimmt Bewerbungen über ihr Online-Formular an."
+	case a.Weg.Art == model.WegFormular:
+		switch f.Zustand {
+		case model.FormularLaeuft:
+			k.Grund = "Das Online-Formular wird gerade ausgefüllt."
+		case model.FormularFragen:
+			k.Stand, k.Grund = model.VersandFrageOffen, "Im Online-Formular fehlen Angaben von dir."
+		case model.FormularBereit:
+			k.Grund = "Das Online-Formular ist ausgefüllt. Prüf es."
+		case model.FormularVonHand:
+			k.Stand, k.Grund = model.VersandVonHand, f.Grund
+		case model.FormularFehler:
+			k.Grund = f.Grund
+		default:
+			k.Grund = "Diese Firma hat ein Online-Formular. Lass es ausfüllen und prüf es."
+		}
 	case a.Weg.Art == "":
 		k.Stand, k.Grund = model.VersandFrageOffen, "Der Empfänger fehlt."
 	case !a.Weg.AusInserat && !a.Fest:
@@ -186,7 +219,20 @@ func (d *Dienst) Detail(ctx context.Context, jobID int64) (model.VersandDetail, 
 		}
 	}
 	a := angaben[jobID]
-	out.VersandKurz, _ = kurz(j, v, a)
+	var f *model.Formular
+	if a.Weg.Art == model.WegFormular {
+		if f, err = d.formularStand(ctx, jobID); err != nil {
+			return out, err
+		}
+		if out.Formular, err = d.formularAnzeige(ctx, f); err != nil {
+			return out, err
+		}
+		out.Eingerichtet = d.kannSenden(model.WegFormular)
+	}
+	if f == nil {
+		f = &model.Formular{}
+	}
+	out.VersandKurz, _ = kurz(j, v, a, *f, d.formularBereit())
 	out.Weg, out.WegBestaetigt = a.Weg, a.Fest
 	if a.Erzeugt {
 		out.DossierVersion = a.Version
@@ -202,9 +248,12 @@ func (d *Dienst) Detail(ctx context.Context, jobID int64) (model.VersandDetail, 
 		if v.Zustand != model.VersandEntwurf {
 			out.Datei = &model.VersandDatei{Name: v.DateiName, Groesse: v.DateiGroesse, Gross: v.DateiGroesse >= model.GrosseBewerbung, Beilagen: append([]string{}, v.Beilagen...)}
 		}
-		return out, nil
+		if v.Art != model.WegFormular || gesperrt(v.Zustand) {
+			return out, nil
+		}
+		// Beim Formular gibt es keine Mail. Der Vorschlag darunter gilt, falls der Nutzer doch per Mail schreiben will.
 	}
-	if a.Weg.Art == model.WegMail {
+	if v == nil && a.Weg.Art == model.WegMail {
 		out.Empfaenger = a.Weg.Adresse
 	}
 	if a.Version == 0 {
@@ -269,49 +318,12 @@ func (d *Dienst) Geprueft(ctx context.Context, jobID int64, empfaenger, betreff,
 	}
 	d.pruefen.Lock()
 	defer d.pruefen.Unlock()
-
-	j, err := d.Store.Job(ctx, jobID)
+	v, alt, a, err := d.unterlagen(ctx, jobID)
 	if err != nil {
 		return err
 	}
-	if !offen(j) {
-		return konflikt("Diese Stelle ist schon weiter als «Dossier bereit»")
-	}
-	alt, err := d.Store.VersandLesen(ctx, jobID)
-	if err != nil {
-		return err
-	}
-	if alt != nil && gesperrt(alt.Zustand) {
-		return konflikt("Diese Bewerbung ist schon geplant oder verschickt")
-	}
-	angaben, err := d.Store.VersandAngaben(ctx, []int64{jobID})
-	if err != nil {
-		return err
-	}
-	a := angaben[jobID]
-	if !a.Erzeugt {
-		return ungueltig("Erzeuge zuerst Word und PDF zur neuesten Version des Dossiers")
-	}
-	dos, err := d.Store.Dossier(ctx, jobID, a.Version)
-	if err != nil {
-		return err
-	}
-
-	b, err := d.Dossiers.Bewerbung(ctx, jobID, a.Version)
-	if err != nil {
-		return err
-	}
-	quelle, err := d.Dossiers.Datei(ctx, jobID, a.Version, "bewerbung-pdf")
-	if err != nil {
-		return err
-	}
-	v := model.Versand{JobID: jobID, Empfaenger: empfaenger, Betreff: betreff, Text: text, DossierVersion: a.Version, Beilagen: b.Beilagen,
-		DateiName: dateiname(name(dos)), DateiGroesse: b.Groesse, DateiHash: b.SHA256, QuelleHash: b.Quelle,
-		DateiPfad: fmt.Sprintf("versand/%d-%s/bewerbung.pdf", jobID, b.SHA256[:12])}
+	v.Art, v.Empfaenger, v.Betreff, v.Text = model.WegMail, empfaenger, betreff, text
 	v.Pruefsumme = pruefsumme(v)
-	if err := einfrieren(quelle, d.pfad(v), v.DateiHash); err != nil {
-		return err
-	}
 	weg := a.Weg
 	if weg.Art != model.WegMail || !strings.EqualFold(weg.Adresse, empfaenger) {
 		weg = model.Bewerbungsweg{Art: model.WegMail, Fundstelle: "Von dir eingetragen"}
@@ -323,10 +335,56 @@ func (d *Dienst) Geprueft(ctx context.Context, jobID int64, empfaenger, betreff,
 		}
 		return err
 	}
-	if alt != nil && alt.DateiPfad != v.DateiPfad {
-		_ = os.RemoveAll(filepath.Dir(d.pfad(*alt))) // eine nie verschickte ältere Kopie
-	}
+	d.aufraeumen(alt, v.DateiPfad)
 	return nil
+}
+
+// unterlagen baut die PDF der Bewerbung und friert sie ein. alt ist der bisherige Versand der Stelle, nil ohne.
+// Der Aufrufer hält d.pruefen.
+func (d *Dienst) unterlagen(ctx context.Context, jobID int64) (v model.Versand, alt *model.Versand, a store.VersandAngabe, err error) {
+	j, err := d.Store.Job(ctx, jobID)
+	if err != nil {
+		return v, nil, a, err
+	}
+	if !offen(j) {
+		return v, nil, a, konflikt("Diese Stelle ist schon weiter als «Dossier bereit»")
+	}
+	if alt, err = d.Store.VersandLesen(ctx, jobID); err != nil {
+		return v, nil, a, err
+	}
+	if alt != nil && gesperrt(alt.Zustand) {
+		return v, nil, a, konflikt("Diese Bewerbung ist schon geplant oder verschickt")
+	}
+	angaben, err := d.Store.VersandAngaben(ctx, []int64{jobID})
+	if err != nil {
+		return v, nil, a, err
+	}
+	a = angaben[jobID]
+	if !a.Erzeugt {
+		return v, nil, a, ungueltig("Erzeuge zuerst Word und PDF zur neuesten Version des Dossiers")
+	}
+	dos, err := d.Store.Dossier(ctx, jobID, a.Version)
+	if err != nil {
+		return v, nil, a, err
+	}
+	b, err := d.Dossiers.Bewerbung(ctx, jobID, a.Version)
+	if err != nil {
+		return v, nil, a, err
+	}
+	quelle, err := d.Dossiers.Datei(ctx, jobID, a.Version, "bewerbung-pdf")
+	if err != nil {
+		return v, nil, a, err
+	}
+	v = model.Versand{JobID: jobID, DossierVersion: a.Version, Beilagen: b.Beilagen, DateiName: dateiname(name(dos)), DateiGroesse: b.Groesse,
+		DateiHash: b.SHA256, QuelleHash: b.Quelle, DateiPfad: fmt.Sprintf("versand/%d-%s/bewerbung.pdf", jobID, b.SHA256[:12])}
+	return v, alt, a, einfrieren(quelle, d.pfad(v), v.DateiHash)
+}
+
+// aufraeumen löscht eine nie verschickte ältere Kopie samt Bildern.
+func (d *Dienst) aufraeumen(alt *model.Versand, neu string) {
+	if alt != nil && alt.DateiPfad != "" && alt.DateiPfad != neu {
+		_ = os.RemoveAll(filepath.Dir(d.pfad(*alt)))
+	}
 }
 
 func gesperrt(z string) bool {
@@ -343,7 +401,7 @@ func (d *Dienst) Freigeben(ctx context.Context, liste []model.Freigabe, datum, z
 	if d.Konfig.Modus == model.VersandAus {
 		return nil, konflikt("Der Versand ist ausgeschaltet (STELLWERK_VERSAND)")
 	}
-	if !d.eingerichtet() {
+	if !d.eingerichtet() && d.Browser == nil {
 		return nil, konflikt("Die Zugangsdaten für den Mail-Server fehlen")
 	}
 	am := d.jetzt()
@@ -393,6 +451,12 @@ func (d *Dienst) freigeben(ctx context.Context, f model.Freigabe, am time.Time) 
 	if f.Pruefsumme == "" || v.Pruefsumme != f.Pruefsumme {
 		return konflikt("Die Bewerbung hat sich seit deiner Prüfung geändert. Prüf sie nochmals")
 	}
+	if !d.kannSenden(v.Art) {
+		if v.Art == model.WegFormular {
+			return konflikt("Der Browser-Dienst ist nicht eingerichtet (STELLWERK_BROWSER_URL)")
+		}
+		return konflikt("Die Zugangsdaten für den Mail-Server fehlen")
+	}
 	err = d.Store.VersandFreigeben(ctx, f.JobID, f.Pruefsumme, d.Konfig.Modus, am)
 	if errors.Is(err, store.ErrVersandLaeuft) {
 		return konflikt("Diese Bewerbung ist schon unterwegs oder verschickt")
@@ -429,7 +493,11 @@ func (d *Dienst) Klaeren(ctx context.Context, jobID int64, verschickt bool) erro
 		return konflikt("Bei dieser Bewerbung ist nichts zu klären")
 	}
 	if verschickt {
-		err = d.Store.VersandVerschickt(ctx, *v, *v.Begonnen, "Per Mail an "+v.Empfaenger+" verschickt (von dir bestätigt)")
+		wie := "Per Mail an " + v.Empfaenger
+		if v.Art == model.WegFormular {
+			wie = "Über das Online-Formular (" + formularHost(*v) + ")"
+		}
+		err = d.Store.VersandVerschickt(ctx, *v, *v.Begonnen, wie+" verschickt (von dir bestätigt)")
 	} else {
 		err = d.Store.VersandZustand(ctx, v.ID, []string{model.VersandUnklar}, model.VersandBereit, "")
 	}
@@ -441,9 +509,13 @@ func (d *Dienst) Klaeren(ctx context.Context, jobID int64, verschickt bool) erro
 
 // --- Freigegeben ist genau das Gesehene ---
 
-// pruefsumme bindet die Freigabe an Empfänger, Betreff, Text und Datei. JSON trennt die Felder eindeutig.
+// pruefsumme bindet die Freigabe an Empfänger, Betreff, Text und Datei, beim Formular an alles, was hineinkommt. JSON trennt die Felder eindeutig.
 func pruefsumme(v model.Versand) string {
-	b, _ := json.Marshal([]string{v.Empfaenger, v.Betreff, v.Text, v.DateiName, v.DateiHash})
+	felder := []string{v.Empfaenger, v.Betreff, v.Text, v.DateiName, v.DateiHash}
+	if v.Art == model.WegFormular {
+		felder = append(felder, v.Formular) // Angaben, Antworten, alle Dateien und der Fingerabdruck
+	}
+	b, _ := json.Marshal(felder)
 	return fmt.Sprintf("%x", sha256.Sum256(b))
 }
 
@@ -541,6 +613,9 @@ func (d *Dienst) anstossen() {
 // Laufend verschickt Fälliges, bis ctx endet. Nur diese eine Schleife sendet.
 func (d *Dienst) Laufend(ctx context.Context) {
 	defer close(d.fertig)
+	if err := d.Store.FormulareAbgebrochen(ctx, d.start, "Der Server wurde beim Ausfüllen neu gestartet. Versuch es nochmals."); err != nil && ctx.Err() == nil {
+		d.Log.Error("Versand: offene Formulare beenden", "fehler", err)
+	}
 	t := time.NewTicker(takt)
 	defer t.Stop()
 	for {
@@ -554,8 +629,11 @@ func (d *Dienst) Laufend(ctx context.Context) {
 	}
 }
 
-// Warten wartet nach dem Ende von ctx, bis eine begonnene Mail fertig ist.
-func (d *Dienst) Warten() { <-d.fertig }
+// Warten wartet nach dem Ende von ctx, bis eine begonnene Bewerbung fertig ist.
+func (d *Dienst) Warten() {
+	<-d.fertig
+	d.laeufe.Wait()
+}
 
 func (d *Dienst) runde(ctx context.Context) {
 	fehler := func(was string, err error) {
@@ -598,7 +676,7 @@ func (d *Dienst) verschicken(ctx context.Context, v model.Versand) error {
 	if d.jetzt().Sub(*v.Zeitpunkt) > maxVerspaetung {
 		return d.Store.VersandZustand(ctx, v.ID, geplant, model.VersandVerpasst, "Der Server lief zur geplanten Zeit nicht oder konnte nicht senden. Gib die Bewerbung neu frei, wenn sie noch raus soll.")
 	}
-	if d.Konfig.Modus == model.VersandAus || !d.eingerichtet() {
+	if d.Konfig.Modus == model.VersandAus || !d.kannSenden(v.Art) {
 		return nil // bleibt geplant, bis es verpasst ist
 	}
 	if v.Modus != d.Konfig.Modus {
@@ -614,6 +692,9 @@ func (d *Dienst) verschicken(ctx context.Context, v model.Versand) error {
 	neu, err := d.auffrischen(ctx, v)
 	if err != nil || neu.Zustand != model.VersandGeplant {
 		return err
+	}
+	if v.Art == model.WegFormular {
+		return d.formularSenden(ctx, v)
 	}
 	pdf, err := os.ReadFile(d.pfad(v))
 	if err != nil {
@@ -676,7 +757,15 @@ func (d *Dienst) verschicken(ctx context.Context, v model.Versand) error {
 // Sonst weiss es niemand sicher, und der Nutzer entscheidet.
 func (d *Dienst) abklaeren(ctx context.Context, v model.Versand) error {
 	if v.Modus == model.VersandTest {
-		return d.Store.VersandZustand(ctx, v.ID, []string{model.VersandLaeuft}, model.VersandBereit, "Der Testversand wurde unterbrochen. Schau im eigenen Postfach nach.")
+		grund := "Der Testversand wurde unterbrochen. Schau im eigenen Postfach nach."
+		if v.Art == model.WegFormular {
+			grund = "Der Testlauf wurde unterbrochen."
+		}
+		return d.Store.VersandZustand(ctx, v.ID, []string{model.VersandLaeuft}, model.VersandBereit, grund)
+	}
+	if v.Art == model.WegFormular {
+		return d.Store.VersandZustand(ctx, v.ID, []string{model.VersandLaeuft}, model.VersandUnklar,
+			"Stellwerk wurde beim Absenden unterbrochen. Ob die Firma die Bewerbung hat, ist nicht sicher. Frag nach und entscheide.")
 	}
 	for i := range 3 {
 		if i > 0 {

@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/Sorry4Nothing/stellwerk/actions/workflows/ci.yml/badge.svg)](https://github.com/Sorry4Nothing/stellwerk/actions/workflows/ci.yml)
 
-Stellwerk sucht automatisch IT-Stellen, filtert sie grob, zeigt sie in einem Dashboard und führt Bewerbungen vom Fund bis zur Antwort. Bewerben tut immer der Mensch: Stellwerk verschickt nichts.
+Stellwerk sucht automatisch IT-Stellen, filtert sie grob, zeigt sie in einem Dashboard und führt Bewerbungen vom Fund bis zur Antwort. Bewerben tut immer der Mensch: Stellwerk verschickt nur, was er geprüft und freigegeben hat.
 
 Status: im Aufbau.
 
@@ -42,7 +42,7 @@ flowchart LR
 - Der Scheduler startet die Suche zu festen Uhrzeiten, dazu gibt es im Dashboard den Knopf «Jetzt suchen». Jede Quelle hat einen eigenen Adapter. Fällt eine aus, laufen die anderen weiter. Job-Alert-Mails liest Stellwerk selbst aus deinem Postfach (IMAP, nur lesend, ohne Sprachmodell, optional; Einrichtung in `docs/installation.md`), ohne die Links in den Mails abzurufen.
 - Der Vorfilter sortiert nur klar Unpassendes aus und nennt den Grund. Er benutzt kein Sprachmodell. Den Match in Prozent trägt Claude über den MCP-Server ein; ohne Match steht «noch nicht bewertet».
 - Das Dossier-Skript (`dossier/dossier.py`) macht aus Text und Word-Vorlage Anschreiben und Lebenslauf als Word und PDF.
-- Bewerbungen verschickt Stellwerk auf Wunsch selbst per Mail (`STELLWERK_VERSAND`, Standard aus). Raus geht nur, was du im Dashboard geprüft und freigegeben hast, sofort oder zu einem geplanten Zeitpunkt, und höchstens einmal. Siehe [Entscheid 006](docs/entscheide/006-versand-nach-freigabe.md).
+- Bewerbungen verschickt Stellwerk auf Wunsch selbst per Mail (`STELLWERK_VERSAND`, Standard aus). Raus geht nur, was du im Dashboard geprüft und freigegeben hast, sofort oder zu einem geplanten Zeitpunkt, und höchstens einmal. Hat die Firma ein Online-Formular, füllt es ein eigener Dienst mit Chromium aus und hält vor dem Absenden an (`STELLWERK_BROWSER_URL`, Standard aus, siehe [browser/](browser/README.md)). Siehe [Entscheid 006](docs/entscheide/006-versand-nach-freigabe.md).
 - Der MCP-Server ([stellwerk-mcp](https://github.com/Sorry4Nothing/stellwerk-mcp)) ist ein eigenes Repo. Er spricht nur mit der API, nie mit der Datenbank, und kann nichts löschen und nichts versenden. Über ihn holt Claude Stellen, trägt Match und Dossier-Text ein und liest Job-Mails, die Stellwerk selbst nicht liest.
 
 Nie nach aussen gehen: das Dashboard, die Datenbank, die Dossiers sowie Profil und Stammdaten. Stellwerk veröffentlicht keinen Port im Internet. Nach aussen geht höchstens der Port des MCP-Servers, mit eigener Anmeldung.
@@ -89,6 +89,8 @@ Geheimnisse und Pfade stehen in Umgebungsvariablen, Vorlage in [.env.example](.e
 | `STELLWERK_VORLAGE` | Word-Vorlage für das Dossier | `vorlage.docx` eine Ebene über `STELLWERK_DATEN` |
 | `STELLWERK_VERSAND` | Bewerbungen per Mail: `aus`, `test` (nur an die eigene Adresse) oder `ein`. Siehe [Installation](docs/installation.md#bewerbungen-verschicken-optional) | `aus` |
 | `STELLWERK_SMTP_HOST` | Mail-Server zum Verschicken, mit Port | `smtp.gmail.com:465` |
+| `STELLWERK_BROWSER_URL` | Browser-Dienst für Online-Formulare, zum Beispiel `http://browser:8090`; leer = aus. Siehe [Installation](docs/installation.md#online-formulare-optional) | leer |
+| `BROWSER_TOKEN` | Gemeinsames Geheimnis mit dem Browser-Dienst, mindestens 16 Zeichen | leer |
 | `STELLWERK_TZ` | Zeitzone der Suchzeiten, der Sicherung und des geplanten Versands | `Europe/Zurich` |
 | `STELLWERK_PORT` | Nur für `compose.yaml`: Port auf dem Host | `8080` |
 

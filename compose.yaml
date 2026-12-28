@@ -16,6 +16,8 @@ services:
       # Für den MCP-Server: API-Port mit Token (STELLWERK_TOKEN in .env, mindestens 16 Zeichen).
       # Wird nur im Docker-Netz erreichbar gemacht, nicht unter ports veröffentlichen.
       # STELLWERK_API_ADRESSE: ":8081"
+    # Das Netz «browser» teilt er nur mit dem Browser-Dienst darunter.
+    networks: [default, browser]
     ports:
       - "${STELLWERK_PORT:-8080}:8080"
     volumes:
@@ -27,3 +29,29 @@ services:
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
+
+  # Füllt Online-Formulare von Firmen aus. Startet nur mit COMPOSE_PROFILES=formulare in .env.
+  # Kennt weder Datenbank noch .env. Kein Port, keine Ordner. Einrichten: docs/installation.md, «Online-Formulare».
+  browser:
+    profiles: [formulare]
+    build: ./browser
+    image: stellwerk-browser:latest
+    restart: unless-stopped
+    init: true
+    environment:
+      BROWSER_TOKEN: ${BROWSER_TOKEN:-}
+      BROWSER_SANDBOX: ${BROWSER_SANDBOX:-an}
+    networks: [browser]
+    read_only: true
+    tmpfs:
+      - /tmp:size=512m,mode=1777
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+      - seccomp:./browser/seccomp.json
+    mem_limit: 2g
+    pids_limit: 512
+
+networks:
+  # Kein IPv6 einschalten: öffentliche Adressen von Geräten im Heimnetz erkennt der Netzfilter nicht als intern.
+  browser: {}

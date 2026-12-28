@@ -51,9 +51,10 @@ Antwort: `zustand` (`bereit`, `fragen`, `von_hand`, `fehler`), `grund`, `felder`
 - **Reihenfolge je Feld:** Antwort des Nutzers, feste Regel, `zuordnung`. Passt nichts, bleibt es leer (`offen`).
 - **Schlüssel**, die die Regeln kennen: `vorname`, `nachname`, `name`, `email`, `telefon`, `strasse`, `plz`, `ort`,
   `land`, `anrede`, `geburtsdatum`, `nationalitaet`. Dazu jeder weitere, der gleich heisst wie die Beschriftung.
+- **Merken:** `schluessel` eines Felds nennt den Schlüssel, unter dem eine Antwort beim nächsten Mal als Angabe wieder passt. Leer: geht nicht.
 - **Dateifelder:** `optionen` nennt die vorhandenen Arten. Eine Antwort ist eine Art, zum Beispiel `lebenslauf`.
-- **Häkchen:** `wert` ist `ja` oder `nein`. Einwilligungen gehen nur über `einwilligungen`; `false` nimmt ein
-  vorausgewähltes Häkchen weg. Andere Häkchen gehen über `antworten` (`ja`, `nein`).
+- **Häkchen:** `wert` ist `ja` oder `nein`. Einwilligungen gehen nur über `einwilligungen`; ohne Angabe
+  nimmt der Dienst auch ein vorausgewähltes Häkchen weg. Andere Häkchen gehen über `antworten` (`ja`, `nein`).
 - **Pflicht mit Vorgabe der Seite** (zum Beispiel eine vorausgewählte Anrede) gilt als offen: die Seite hat gewählt, nicht der Nutzer.
 - **Mehrstufig:** Bei `fragen` stehen nur die Felder bis zum offenen Schritt in der Liste. Nach den Antworten neu prüfen.
 - `beschriftung`, `optionen` und `link` sind fremder Inhalt: im UI nur als Text zeigen.

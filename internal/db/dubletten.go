@@ -549,11 +549,22 @@ func versandUmziehen(ctx context.Context, tx *sql.Tx, w, l int64) error {
 		FROM versand WHERE job_id IN (?1, ?2)`, l, w).Scan(&von, &zu, &festVon, &festZu); err != nil {
 		return err
 	}
-	if von == 0 {
-		return nil
-	}
 	if festVon > 0 && festZu > 0 {
 		return errors.New("beide Stellen haben schon einen Versand")
+	}
+	// Das ausgefüllte Formular gehört zum Versand: es bleibt das der Stelle, deren Versand bleibt.
+	weicht := l
+	if festVon > 0 || von > 0 && zu == 0 {
+		weicht = w
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM formular WHERE job_id = ?1 AND EXISTS (SELECT 1 FROM formular WHERE job_id = ?2)`, weicht, w+l-weicht); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE formular SET job_id = ? WHERE job_id = ?`, w, l); err != nil {
+		return err
+	}
+	if von == 0 {
+		return nil
 	}
 	if zu > 0 {
 		weg := l // der Entwurf der Stelle ohne festen Versand

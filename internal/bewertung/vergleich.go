@@ -106,7 +106,7 @@ func (v *Vergleich) modell(ctx context.Context, name, profil, faehig, system str
 		}
 
 		start := time.Now()
-		roh, zaehler, err := v.Client.chatMitZaehlern(ctx, name, system, neueEingabe(profil, faehig, system, j).nutzerText(), keepAliveZwischen)
+		roh, zaehler, err := v.Client.chatMitZaehlern(ctx, name, antwortSchema, system, neueEingabe(profil, faehig, system, j).nutzerText(), keepAliveZwischen)
 		z.Dauer, z.Angefragt = time.Since(start), true
 
 		if errors.Is(err, ErrNichtLadbar) && ersteAntwort {

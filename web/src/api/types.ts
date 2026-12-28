@@ -164,6 +164,8 @@ export interface FormularFeld {
   quelle: 'antwort' | 'regel' | 'zuordnung' | 'datei' | 'offen';
   einwilligung: boolean;
   link: string;
+  /** Die Antwort lässt sich für spätere Formulare merken. */
+  merkbar: boolean;
   /** Die Antwort ist für spätere Formulare gemerkt. */
   gemerkt: boolean;
 }

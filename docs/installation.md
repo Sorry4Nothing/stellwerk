@@ -265,6 +265,36 @@ Stellwerk kann eine Bewerbung per Mail verschicken, nachdem du sie im Dashboard 
 - Die verschickte Mail und die PDF liegen schreibgeschützt unter `versand/` im Ordner der Dossiers. Sie enthalten persönliche Daten. Die tägliche Sicherung umfasst nur die Datenbank, nicht diesen Ordner.
 - Eine angenommene Mail ist noch nicht zugestellt. Kommt sie zurück, siehst du das in deinem Postfach.
 
+## Online-Formulare (optional)
+
+Manche Firmen nehmen Bewerbungen nur über ein Formular auf ihrer Seite an. Dafür gibt es den Dienst `browser`: Chromium in einem eigenen Container. Er füllt das Formular aus und hält vor dem Absenden an. Du siehst im Dashboard alle Felder und ein Bild, beantwortest offene Fragen und gibst frei. Erst dann öffnet er es neu, füllt es gleich aus, vergleicht und sendet. Nach einem Update ist das aus.
+
+Es gilt auch hier `STELLWERK_VERSAND` ([oben](#bewerbungen-verschicken-optional)): bei `aus` öffnet Stellwerk kein Formular, bei `test` füllt es aus und vergleicht, sendet aber nie ab.
+
+**Einschalten** (bash auf dem Server, im Ordner mit `compose.yaml`):
+
+```bash
+grep -E '^(COMPOSE_PROFILES|STELLWERK_BROWSER_URL|BROWSER_TOKEN)=' .env   # steht schon etwas da, dort ändern statt anhängen
+cat >> .env <<EOF
+COMPOSE_PROFILES=formulare
+STELLWERK_BROWSER_URL=http://browser:8090
+BROWSER_TOKEN=$(openssl rand -hex 32)
+EOF
+docker compose up -d --build
+docker compose logs browser   # erwartet: «Browser-Dienst bereit auf Port 8090»
+```
+
+Startet er nicht und nennt die Sandbox, erlaubt der Rechner keine Namensräume (Ubuntu ab 23.10). Abhilfe und Folgen stehen in [browser/README.md](../browser/README.md). Der Dienst braucht bis 2 GB Speicher, solange er ein Formular ausfüllt.
+
+**Gut zu wissen:**
+
+- Hat ein Formular mehrere Schritte, sieht die Firma die Angaben eines Schritts, sobald der Dienst auf «Weiter» klickt, also schon beim Prüfen. Dateien gehen dabei nie mit.
+- Name, Mail, Telefon und Wohnort kommen aus deinem Profil. Alles andere fragt das Dashboard. Antworten kannst du für spätere Formulare merken, Einwilligungen nie.
+- Ist die Bewertung mit dem lokalen Modell eingerichtet, ordnet es übrige Felder einer vorhandenen Angabe zu. Es sieht nur die Beschriftungen und die Namen deiner Angaben, nicht die Werte.
+- Bei Captcha, Anmeldung oder einer Sperre hält der Dienst an, und der Stand heisst «Von Hand nötig».
+- Bestätigt die Seite den Eingang nicht klar, steht der Stand auf «Unklar». Stellwerk versucht es nie von selbst nochmals.
+- Bilder und Dateien jeder Bewerbung liegen unter `versand/` im Ordner der Dossiers und enthalten persönliche Daten.
+
 ## 8. Weitere Einträge
 
 Heimdall und RackPeek: den Dienst dort von Hand eintragen, mit der Adresse `http://<server>:<port>/`.

@@ -34,6 +34,7 @@ type Config struct {
 	AdzunaKey      string  // Adzuna-API: Schlüssel, nur aus der Umgebung, nie loggen
 	Mail           Mail    // Postfach für die Job-Mails (#87), nur aus der Umgebung
 	Versand        Versand // Bewerbungen per Mail (#132), Vorgabe aus
+	Browser        Browser // Browser-Dienst für Online-Formulare (#133), leer = aus
 	Datei          Datei   // Inhalt der config.yaml
 
 	// Lokales Modell für die Bewertung (Ollama im Heimnetz), optional. Ohne Adresse oder ohne Modelle bleibt die Bewertung aus.
@@ -110,6 +111,9 @@ func Laden(env func(string) string) (Config, error) {
 	c.Mail = mailLaden(env)
 	var err error
 	if c.Versand, err = versandLaden(env, c.Mail); err != nil {
+		return c, err
+	}
+	if c.Browser, err = browserLaden(env); err != nil {
 		return c, err
 	}
 	if c.APIAdresse != "" {

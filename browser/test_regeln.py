@@ -121,3 +121,16 @@ def test_filter_verbindet_nur_zur_geprueften_adresse():
     b"GET http://8.8.8.8/ HTTP/1.1\r\n\r\n"])
 def test_filter_sperrt(anfrage):
     assert b" 403 " in verbinden(Netzfilter(Netz(), frozenset()), anfrage)
+
+
+def test_merkschluessel_findet_die_antwort_wieder():
+    def feld(beschriftung, art="text", **mehr):
+        return {"beschriftung": beschriftung, "art": art, "name": "", "kennung": "", "autocomplete": "", "typ": "text", **mehr}
+
+    for beschriftung in ("Lohnvorstellung (CHF) *", "Verfügbar ab", "Strasse und Nummer", "Anrede"):
+        f = feld(beschriftung)
+        schluessel = regeln.merkschluessel(f, [f])
+        assert schluessel
+        assert regeln.angabe(regeln.schluessel_fuer(f, [f], {schluessel: "x"}), {schluessel: "x"}) == "x"
+    for f in (feld("Name der Referenz"), feld("Newsletter"), feld("Umzug möglich", "haken"), feld("Lebenslauf", "datei"), feld("")):
+        assert regeln.merkschluessel(f, [f]) == ""

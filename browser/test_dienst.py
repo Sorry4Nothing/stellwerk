@@ -159,7 +159,7 @@ def test_einseitig_fragen_dann_absenden(d, server, caplog):
     assert a["zustand"] == "fragen"
     assert feld(a, "Vorname") | {"id": ""} == {
         "id": "", "schritt": 1, "beschriftung": "Vorname *", "art": "text", "pflicht": True, "optionen": [],
-        "wert": "Erika", "quelle": "regel", "einwilligung": False, "link": ""}
+        "wert": "Erika", "quelle": "regel", "einwilligung": False, "link": "", "schluessel": "vorname"}
     assert feld(a, "Ihre E-Mail")["wert"] == "erika@muster.example"
     assert feld(a, "Referenzperson")["quelle"] == "offen" and feld(a, "Referenzperson")["wert"] == ""
     assert feld(a, "erfahren")["optionen"] == ["Inserat", "Empfehlung"]
@@ -167,7 +167,7 @@ def test_einseitig_fragen_dann_absenden(d, server, caplog):
     assert (feld(a, "dossier")["wert"], feld(a, "dossier")["quelle"]) == ("Bewerbung.pdf", "datei")
     ds = feld(a, "Datenschutz")
     assert ds["einwilligung"] and ds["wert"] == "nein" and ds["link"] == server.adresse("/datenschutz")
-    assert feld(a, "Newsletter")["wert"] == "ja" and feld(a, "Newsletter")["quelle"] == "offen"
+    assert feld(a, "Newsletter")["wert"] == "nein" and feld(a, "Newsletter")["quelle"] == "offen"
     assert not any("Webseite" in f["beschriftung"] for f in a["felder"]), "versteckte Falle"
     for name in ("Lohnvorstellung", "Anrede", "Datenschutz"):
         assert name in a["grund"]

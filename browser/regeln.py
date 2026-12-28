@@ -125,6 +125,14 @@ def schluessel_fuer(feld, felder, angaben):
     return ""
 
 
+def merkschluessel(feld, felder):
+    """Unter diesem Schlüssel findet `schluessel_fuer` eine gemerkte Antwort wieder, "" wenn das nicht geht."""
+    if feld["art"] in ("haken", "datei") or ist_einwilligung(feld["beschriftung"]):
+        return ""
+    eigener = re.sub(r"[\s-]", "_", _rein(feld["beschriftung"]))
+    return schluessel_fuer(feld, felder, {eigener: ""} if eigener else {})
+
+
 def angabe(schluessel, angaben):
     """Wert zu einem Schlüssel, zusammengesetzt nur aus vorhandenen Angaben."""
     teile = {"name": ("vorname", "nachname"), "plz_ort": ("plz", "ort")}.get(schluessel)

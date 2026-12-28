@@ -107,7 +107,7 @@ def fingerabdruck(auftrag, felder, ziel_host):
     inhalt = {
         "url": auftrag.url,
         "ziel": ziel_host,
-        "felder": [{k: v for k, v in f.items() if k != "quelle"} for f in felder],
+        "felder": [{k: v for k, v in f.items() if k not in ("quelle", "schluessel")} for f in felder],
         "dateien": [[d["art"], d["name"], d["typ"], hashlib.sha256(d["inhalt"]).hexdigest()] for d in auftrag.dateien],
     }
     return hashlib.sha256(json.dumps(inhalt, sort_keys=True, ensure_ascii=False).encode("utf-8", "replace")).hexdigest()
@@ -492,7 +492,8 @@ class Lauf:
             self.felder.append({
                 "id": fid, "schritt": schritt, "beschriftung": roh["beschriftung"], "art": roh["art"],
                 "pflicht": noetig and not roh["nurLesen"], "optionen": self._optionen(roh), "wert": wert,
-                "quelle": quelle, "einwilligung": roh["einwilligung"], "link": roh["link"]})
+                "quelle": quelle, "einwilligung": roh["einwilligung"], "link": roh["link"],
+                "schluessel": regeln.merkschluessel(roh, [f for _, f in g.felder])})
         return g, ", ".join(offen)
 
     def _optionen(self, roh):
@@ -508,7 +509,10 @@ class Lauf:
             return None
         if roh["einwilligung"]:
             ja = a.einwilligungen.get(fid)
-            return None if ja is None else ("antwort", ja)
+            if ja is None:
+                # Von der Seite angekreuzt ist nicht zugestimmt: wegnehmen, bis der Nutzer es bestätigt.
+                return ("offen", False) if roh["wert"] == "ja" else None
+            return "antwort", ja
         if roh["art"] == "haken":
             ja = {"ja": True, "true": True, "nein": False, "false": False, "": False}.get(regeln.normal(antwort))
             return None if antwort is None or ja is None else ("antwort", ja)

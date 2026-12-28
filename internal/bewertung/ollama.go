@@ -102,18 +102,18 @@ type Zaehler struct {
 // chat stellt eine Frage und gibt den Antworttext zurück. Das Schema erzwingt die Form der Antwort.
 // keepAlive sagt, wie lange das Modell danach geladen bleibt (z. B. «2m»).
 func (c *Client) chat(ctx context.Context, modell, system, nutzer, keepAlive string) (string, error) {
-	text, _, err := c.chatMitZaehlern(ctx, modell, system, nutzer, keepAlive)
+	text, _, err := c.chatMitZaehlern(ctx, modell, antwortSchema, system, nutzer, keepAlive)
 	return text, err
 }
 
 // chatMitZaehlern wie chat, dazu die Zähler des Servers (auch bei einer abgeschnittenen Antwort).
-func (c *Client) chatMitZaehlern(ctx context.Context, modell, system, nutzer, keepAlive string) (string, Zaehler, error) {
+func (c *Client) chatMitZaehlern(ctx context.Context, modell, schema, system, nutzer, keepAlive string) (string, Zaehler, error) {
 	var a chatAntwort
 	err := c.post(ctx, "/api/chat", chatAnfrage{
 		Model:     modell,
 		Messages:  []nachricht{{"system", system}, {"user", nutzer}},
 		Stream:    false,
-		Format:    json.RawMessage(antwortSchema),
+		Format:    json.RawMessage(schema),
 		Options:   map[string]any{"temperature": 0, "num_ctx": kontextGroesse},
 		KeepAlive: keepAlive,
 	}, &a)
