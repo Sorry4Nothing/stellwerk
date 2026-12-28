@@ -119,6 +119,8 @@ func (a *API) routen() http.Handler {
 	mux.HandleFunc("GET /api/v1/jobs", a.jobsListe)
 	mux.HandleFunc("POST /api/v1/jobs", a.jobAnlegen)
 	mux.HandleFunc("GET /api/v1/jobs/vorfilter", a.vorfilterLesen)
+	mux.HandleFunc("GET /api/v1/jobs/zahlen", a.jobsZahlen)
+	mux.HandleFunc("GET /api/v1/initiativ", a.initiativListe)
 	mux.HandleFunc("GET /api/v1/jobs/{id}", a.jobLesen)
 	mux.HandleFunc("PATCH /api/v1/jobs/{id}", a.jobAendern)
 	mux.HandleFunc("PUT /api/v1/jobs/{id}/match", a.matchSetzen)

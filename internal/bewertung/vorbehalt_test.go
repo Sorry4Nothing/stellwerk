@@ -158,3 +158,20 @@ func TestMatchBleibtBeiWechselOkVorbehalt(t *testing.T) {
 		t.Fatalf("allein der Wechsel löste eine Bewertung aus: %d Anfragen", u.fake.anzahl(""))
 	}
 }
+
+// Der passende Titel kommt vor allen anderen dran, auch wenn er älter ist.
+func TestPassenderTitelZuerst(t *testing.T) {
+	u := neu(t)
+	j, _, err := u.st.StelleSpeichern(context.Background(), model.NeueStelle{Titel: "Linux Administrator", Firma: "Beispiel AG", Ort: "Beispielstadt", PensumMax: 100, Text: "TEXT-linux"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := u.st.VorfilterSetzen(context.Background(), j.ID, model.VorfilterOK, ""); err != nil {
+		t.Fatal(err)
+	}
+	u.stelleMit("o1", model.VorfilterOK, "", 100)
+	u.durchlauf()
+	if got := u.reihenfolge(); got != "linux,o1" {
+		t.Fatalf("Reihenfolge: %s", got)
+	}
+}

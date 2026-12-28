@@ -24,7 +24,7 @@ const okZuerst = `(vorfilter = 'ok') DESC`
 const ohneText = `TRIM(text, ' ' || char(9, 10, 13)) = ''`
 
 // BewertungOffen liefert bis zu limit Stellen mit Text, die noch einen Match brauchen: zuerst alle mit
-// Vorfilter «ok», danach «vorbehalt», je neueste zuerst.
+// Vorfilter «ok», danach «vorbehalt», je neueste zuerst. limit < 0: alle.
 func (s *Store) BewertungOffen(ctx context.Context, limit int) ([]model.Job, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT `+jobSpalten+` FROM job WHERE `+zuBewerten+` AND NOT `+ohneText+`
 		ORDER BY `+okZuerst+`, erstmals_gesehen DESC, id DESC LIMIT ?`, limit)

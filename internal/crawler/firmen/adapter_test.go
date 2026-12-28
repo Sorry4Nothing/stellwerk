@@ -274,8 +274,8 @@ func TestDetailLinks(t *testing.T) {
 	}
 	sb.WriteString(`<a href="/kontakt">k</a><a href="/karriere/">Übersicht</a><a href="/karriere/team">t</a>`)
 	links := detailLinks(&crawler.Antwort{URL: basis + "/stellen", Body: []byte(sb.String())})
-	if len(links) != maxDetailseiten {
-		t.Fatalf("Links = %d, erwartet %d", len(links), maxDetailseiten)
+	if len(links) != 51 { // alle 50 Stellen und /karriere/team; die Obergrenze gilt erst beim Abrufen
+		t.Fatalf("Links = %d, erwartet 51", len(links))
 	}
 	if links[0] != basis+"/stellen/0" || links[29] != basis+"/stellen/29" {
 		t.Errorf("Reihenfolge: %q ... %q", links[0], links[29])

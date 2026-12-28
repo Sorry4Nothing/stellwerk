@@ -397,10 +397,10 @@ func TestEinstellungenAendernPruefenStellenNeu(t *testing.T) {
 		n := &vorfilter.Neupruefer{Speicher: d.Store, Pruefen: d.Vorfilter}
 		d.NeuPruefen = func(ctx context.Context) { _, _ = n.Lauf(ctx) }
 	})
-	// Ohne Text: bleibt trotz fehlendem Stichwort drin (Vorfilter ok).
+	// Ohne Text muss der Titel zum Suchprofil passen.
 	rec := u.anfrage("POST", "/api/v1/jobs", `{"titel":"Mitarbeiter","firma":"Muster AG","ort":"Musterstadt","url":"https://muster.example/1"}`)
 	j := lies[model.Job](t, rec)
-	if j.Vorfilter != model.VorfilterOK {
+	if j.Vorfilter != model.VorfilterAus || vorfilter.Art(j.VorfilterGrund) != vorfilter.ArtTitelProfil {
 		t.Fatalf("ohne Text: %+v", j)
 	}
 	// Bekannte Stelle mit nachgetragenem Text, aber ohne Stichwort: wird ausgesiebt.
