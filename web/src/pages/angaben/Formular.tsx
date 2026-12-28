@@ -14,6 +14,8 @@ interface Kontext {
   oeffnen: (liste: string, i: number | null) => void;
   /** Zählt hoch, wenn der Entwurf durch einen anderen Stand ersetzt ist: ein altes «Rückgängig» gilt dann nicht mehr. */
   epoche: RefObject<number>;
+  /** Führt etwas aus, sobald nicht mehr gespeichert wird. */
+  wennFrei: (tun: () => void) => void;
 }
 
 const FormularKontext = createContext<Kontext | null>(null);
@@ -92,7 +94,7 @@ interface ListeProps<T> {
 }
 
 export function Liste<T>({ pfad, titel, einzahl, hinweis, neu, kopf, children, ebene = 3 }: ListeProps<T>) {
-  const { wert, aendern, fehler, gesperrt, offen, oeffnen, epoche } = useFormular();
+  const { wert, aendern, fehler, gesperrt, offen, oeffnen, epoche, wennFrei } = useFormular();
   const { zeige } = useToast();
   const [ansage, setAnsage] = useState('');
   const wurzel = useRef<HTMLElement>(null);
@@ -138,13 +140,14 @@ export function Liste<T>({ pfad, titel, einzahl, hinweis, neu, kopf, children, e
       text: `${nameVon(e, i)} gelöscht.`,
       aktion: {
         label: 'Rückgängig',
-        onClick: () => {
-          if (epoche.current !== damals) return;
-          // shortcut: eine Zeile kehrt an ihren alten Platz zurück; wurde ihre Gruppe inzwischen verschoben, landet sie in der Gruppe, die jetzt dort steht. Eigene ids je Eintrag, falls das stört.
-          listeAendern((l) => [...l.slice(0, i), e, ...l.slice(i)]);
-          oeffnen(liste, null);
-          ziel.current = `[data-ziel="weg-${i}"]`;
-        },
+        onClick: () =>
+          wennFrei(() => {
+            if (epoche.current !== damals) return;
+            // shortcut: eine Zeile kehrt an ihren alten Platz zurück; wurde ihre Gruppe inzwischen verschoben, landet sie in der Gruppe, die jetzt dort steht. Eigene ids je Eintrag, falls das stört.
+            listeAendern((l) => [...l.slice(0, i), e, ...l.slice(i)]);
+            oeffnen(liste, null);
+            ziel.current = `[data-ziel="weg-${i}"]`;
+          }),
       },
     });
   }

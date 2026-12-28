@@ -1,10 +1,10 @@
 // Meine Angaben: Lebenslauf, Gerüst des Briefs und Foto. Gespeichert wird ausdrücklich und je Datei, denn jede Speicherung ist eine Fassung.
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { ApiFehler, angabenBriefSpeichern, angabenLebenslaufSpeichern, angabenLesen, useApi, type AngabenStand, type SeitenPruefung } from '../../api';
+import { ApiFehler, angabenBriefSpeichern, angabenHochladen, angabenLebenslaufSpeichern, angabenLesen, useApi, type AngabenStand, type SeitenPruefung } from '../../api';
 import { Button, ButtonLink, FehlerZustand, LeerZustand, Skeleton, UngespeichertWarnung, datumZeitCH, fehlerMeldung, useSeitentitel, useToast } from '../../ui';
 import { Brief, Person, Seite1, Seite2 } from './Abschnitte';
-import { Dateien } from './Dateien';
+import { Dateien, NichtHochgeladen } from './Dateien';
 import { FormularProvider } from './Formular';
 import { DATEI_NAMEN, ERLAUBT, TEILE, aufzaehlen, eintragVon, fehlerLesen, gleich, schluessel, setzen, teilVon, vorhanden, type Datei, type FeldFehler, type Pfad, type Teil } from './logik';
 import './angaben.css';
@@ -40,7 +40,9 @@ function Inhalt({ start }: { start: AngabenStand }) {
   const [entwurf, setEntwurf] = useState(() => nurTexte(start));
   /** Der Stand, auf dem der Entwurf beruht. Weicht der Server davon ab, wurde anderswo geändert. */
   const [basis, setBasis] = useState(() => nurTexte(start));
-  const [arbeit, setArbeit] = useState<Datei | null>(null);
+  const [arbeit, setArbeit] = useState<Datei | 'hochladen' | null>(null);
+  /** Ergebnis des letzten Hochladens. Es steht hier, damit es einen Wechsel des Reiters übersteht. */
+  const [upload, setUpload] = useState<{ fehler: string[]; meldung: string }>({ fehler: [], meldung: '' });
   const [fehler, setFehler] = useState<Partial<Record<Datei, FeldFehler[]>>>({});
   const [meldung, setMeldung] = useState('');
   const [seiten, setSeiten] = useState<SeitenPruefung | null>(null);
@@ -50,6 +52,8 @@ function Inhalt({ start }: { start: AngabenStand }) {
   const [suche, setSuche] = useSearchParams();
 
   const sperre = useRef(false);
+  /** «Rückgängig», das während des Speicherns gedrückt wurde: es kommt gleich danach dran. */
+  const danach = useRef<(() => void)[]>([]);
   const epoche = useRef(0);
   const leiste = useRef<HTMLParagraphElement>(null);
   const fehlerTitel = useRef<HTMLHeadingElement>(null);
@@ -85,7 +89,10 @@ function Inhalt({ start }: { start: AngabenStand }) {
   function ersetzen(d: Datei, wert: Entwurf[Datei]) {
     setBasis((b) => ({ ...b, [d]: wert }));
     setFehler((f) => ({ ...f, [d]: undefined }));
-    if (gleich(entwurf[d], wert)) return;
+    if (!gleich(entwurf[d], wert)) entwurfErsetzen(d, wert);
+  }
+
+  function entwurfErsetzen(d: Datei, wert: Entwurf[Datei]) {
     setEntwurf((e) => ({ ...e, [d]: wert }));
     epoche.current++;
     setEpocheNr((n) => n + 1); // Zahlenfelder halten ihren Text selbst: neu aufbauen
@@ -118,11 +125,44 @@ function Inhalt({ start }: { start: AngabenStand }) {
     setSuche({ teil: 'dateien' }, { replace: true });
   }
 
+  function beginnen(was: Datei | 'hochladen') {
+    sperre.current = true;
+    setArbeit(was);
+    setMeldung('');
+    setUpload({ fehler: [], meldung: '' });
+  }
+
+  function beenden() {
+    sperre.current = false;
+    setArbeit(null);
+    for (const tun of danach.current.splice(0)) tun();
+  }
+
+  const wennFrei = (tun: () => void) => {
+    if (sperre.current) danach.current.push(tun);
+    else tun();
+  };
+
+  async function hochladen(dateien: File[], betroffen: readonly Datei[]) {
+    if (sperre.current) return;
+    beginnen('hochladen');
+    try {
+      const neu = await angabenHochladen(dateien);
+      const text = `Hochgeladen: ${aufzaehlen(dateien.map((d) => d.name))}.`;
+      if (leer) erstesMal(neu, betroffen);
+      else hochgeladen(neu, betroffen);
+      setMeldung(text);
+      setUpload({ fehler: [], meldung: text });
+    } catch (e) {
+      setUpload({ fehler: fehlerLesen(fehlerMeldung(e, 'Der Server hat nicht geantwortet. Lade die Seite neu, bevor du es nochmals versuchst.')).map((x) => x.satz), meldung: '' });
+    } finally {
+      beenden();
+    }
+  }
+
   async function speichern(d: Datei) {
     if (sperre.current) return;
-    sperre.current = true;
-    setArbeit(d);
-    setMeldung('');
+    beginnen(d);
     setSeiten(null);
     setFehler((f) => ({ ...f, [d]: undefined }));
     const senden = (version: number) => (d === 'lebenslauf' ? angabenLebenslaufSpeichern(version, entwurf.lebenslauf!) : angabenBriefSpeichern(version, entwurf.brief!));
@@ -150,8 +190,7 @@ function Inhalt({ start }: { start: AngabenStand }) {
       setFehler((f) => ({ ...f, [d]: liste }));
       ziel.current = 'fehler';
     } finally {
-      sperre.current = false;
-      setArbeit(null);
+      beenden();
     }
   }
 
@@ -170,11 +209,13 @@ function Inhalt({ start }: { start: AngabenStand }) {
       text: `Änderungen verworfen: ${DATEI_NAMEN[d]}.`,
       aktion: {
         label: 'Rückgängig',
-        onClick: () => {
-          if (epoche.current !== damals) return;
-          ersetzen(d, vorher.entwurf);
-          setBasis((b) => ({ ...b, [d]: vorher.basis }));
-        },
+        onClick: () =>
+          wennFrei(() => {
+            if (epoche.current !== damals) return;
+            setBasis((b) => ({ ...b, [d]: vorher.basis }));
+            entwurfErsetzen(d, vorher.entwurf);
+            ziel.current = 'stand';
+          }),
       },
     });
   }
@@ -198,6 +239,18 @@ function Inhalt({ start }: { start: AngabenStand }) {
     setFehler((f) => ({ ...f, [datei]: f[datei]?.filter((x) => x.feld !== feld && !(struktur && x.feld.startsWith(`${feld}[`))) }));
   }
 
+  const dateien = (
+    <Dateien
+      stand={stand}
+      geaendert={geaendert}
+      laedt={arbeit === 'hochladen'}
+      gesperrt={arbeit !== null}
+      {...upload}
+      onHochladen={(d, b) => void hochladen(d, b)}
+      onAuswahl={(fehler) => setUpload({ fehler, meldung: '' })}
+    />
+  );
+
   if (leer) {
     return (
       <>
@@ -206,7 +259,7 @@ function Inhalt({ start }: { start: AngabenStand }) {
           <p>
             Lade deinen Lebenslauf, das Gerüst für den Brief und dein Foto einmal hoch. Danach änderst du jeden Text direkt hier. Bis alle drei Dateien da sind, nimmt Stellwerk für Dossiers die Word-Vorlage.
           </p>
-          <Dateien stand={stand} geaendert={[]} gesperrt={false} onHochgeladen={erstesMal} />
+          {dateien}
         </div>
       </>
     );
@@ -235,11 +288,13 @@ function Inhalt({ start }: { start: AngabenStand }) {
         {(datei || geaendert.length > 0) && (
           <div className="an-speichern">
             <p ref={leiste} tabIndex={-1} role="status" className={istGeaendert ? 'an-warnung' : 'an-leise'}>
-              {arbeit
-                ? 'Wird gespeichert, die Seitenlänge wird geprüft.'
-                : istGeaendert
-                  ? `${DATEI_NAMEN[datei]}: nicht gespeichert`
-                  : `${meldung} Fassung ${stand.version}${stand.aktualisiert ? ` vom ${datumZeitCH(stand.aktualisiert)}` : ''}.`.trim()}
+              {arbeit === 'hochladen'
+                ? 'Die Dateien werden hochgeladen und geprüft. So lange kannst du nichts ändern.'
+                : arbeit
+                  ? 'Wird gespeichert, die Seitenlänge wird geprüft.'
+                  : istGeaendert
+                    ? `${DATEI_NAMEN[datei]}: nicht gespeichert`
+                    : `${datei ? meldung : ''} Fassung ${stand.version}${stand.aktualisiert ? ` vom ${datumZeitCH(stand.aktualisiert)}` : ''}.`.trim()}
               {geaendert.some((d) => d !== datei) && ` Noch nicht gespeichert: ${aufzaehlen(geaendert.filter((d) => d !== datei).map((d) => DATEI_NAMEN[d]))}.`}
             </p>
             {istGeaendert && !konflikt && (
@@ -248,7 +303,7 @@ function Inhalt({ start }: { start: AngabenStand }) {
                   Änderungen verwerfen
                 </Button>
                 <Button variante="primaer" onClick={() => void speichern(datei)} disabled={arbeit !== null}>
-                  {arbeit ? 'Wird gespeichert' : `${DATEI_NAMEN[datei]} speichern`}
+                  {arbeit === datei ? 'Wird gespeichert' : `${DATEI_NAMEN[datei]} speichern`}
                 </Button>
               </div>
             )}
@@ -294,21 +349,20 @@ function Inhalt({ start }: { start: AngabenStand }) {
         </section>
       )}
 
+      {teil !== 'dateien' && (
+        <NichtHochgeladen fehler={upload.fehler}>
+          <Link to="?teil=dateien">Zu «Foto und Dateien»</Link>
+        </NichtHochgeladen>
+      )}
+
       {seiten && <Seiten s={seiten} />}
 
       {teil === 'dateien' ? (
-        <div className="an-schmal">
-          <Dateien
-            stand={stand}
-            geaendert={geaendert}
-            gesperrt={arbeit !== null}
-            onHochgeladen={hochgeladen}
-          />
-        </div>
+        <div className="an-schmal">{dateien}</div>
       ) : datei && entwurf[datei] ? (
         <FormularProvider
           key={epocheNr}
-          value={{ wert: entwurf[datei], aendern, fehler: feldFehler, gesperrt: arbeit !== null, offen, oeffnen: (l, i) => setOffen((o) => ({ ...o, [l]: i })), epoche }}
+          value={{ wert: entwurf[datei], aendern, fehler: feldFehler, gesperrt: arbeit !== null, offen, oeffnen: (l, i) => setOffen((o) => ({ ...o, [l]: i })), epoche, wennFrei }}
         >
           {teil === 'person' && <Person />}
           {teil === 'seite1' && <Seite1 />}

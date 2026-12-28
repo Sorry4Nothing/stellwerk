@@ -1,7 +1,7 @@
-import { useId, useRef, useState, type DragEvent } from 'react';
-import { angabenFotoUrl, angabenHochladen, type AngabenStand } from '../../api';
-import { Button, Dialog, DialogAktionen, fehlerMeldung } from '../../ui';
-import { DATEI_NAMEN, ERLAUBT, aufzaehlen, fehlerLesen, istZip, uploadFehler, vorhanden, type Datei, type Name } from './logik';
+import { useId, useRef, useState, type DragEvent, type ReactNode } from 'react';
+import { angabenFotoUrl, type AngabenStand } from '../../api';
+import { Button, Dialog, DialogAktionen } from '../../ui';
+import { DATEI_NAMEN, ERLAUBT, aufzaehlen, istZip, uploadFehler, vorhanden, type Datei, type Name } from './logik';
 
 const ERKLAERUNG: Record<Name, string> = {
   'lebenslauf.json': 'Person, Stationen, Projekte und Kenntnisse',
@@ -13,49 +13,33 @@ interface Props {
   stand: AngabenStand;
   /** Diese Entwürfe sind nicht gespeichert. */
   geaendert: readonly Datei[];
+  laedt: boolean;
+  /** Es wird gespeichert oder hochgeladen. */
   gesperrt: boolean;
-  onHochgeladen: (neu: AngabenStand, ersetzt: readonly Datei[]) => void;
+  fehler: readonly string[];
+  meldung: string;
+  onHochladen: (dateien: File[], betroffen: readonly Datei[]) => void;
+  /** Neue Dateien gewählt; mit Fehlern gehen sie nicht hoch. */
+  onAuswahl: (fehler: string[]) => void;
 }
 
 /** Was da ist und was fehlt, dazu Hochladen per Knopf oder Ablegen. Ersetzt wird erst nach einer Rückfrage. */
-export function Dateien({ stand, geaendert, gesperrt, onHochgeladen }: Props) {
-  const [laedt, setLaedt] = useState(false);
-  const [fehler, setFehler] = useState<string[]>([]);
-  const [meldung, setMeldung] = useState('');
+export function Dateien({ stand, geaendert, laedt, gesperrt, fehler, meldung, onHochladen, onAuswahl }: Props) {
   const [wartet, setWartet] = useState<File[] | null>(null);
   const [ziehen, setZiehen] = useState(false);
   const eingabe = useRef<HTMLInputElement>(null);
-  const sperre = useRef(false);
   const titelId = useId();
   const da = vorhanden(stand);
   const leer = !ERLAUBT.some((n) => da[n]);
 
   function gewaehlt(liste: FileList | null | undefined) {
     const dateien = [...(liste ?? [])];
-    if (dateien.length === 0 || laedt || gesperrt) return;
-    setMeldung('');
+    if (dateien.length === 0 || gesperrt) return;
     const f = uploadFehler(dateien);
-    setFehler(f ? [f] : []);
+    onAuswahl(f ? [f] : []);
     if (f) return;
     if (dateien.some((d) => (istZip(d) ? !leer : da[d.name as Name]))) setWartet(dateien);
-    else void hochladen(dateien);
-  }
-
-  async function hochladen(dateien: File[]) {
-    if (sperre.current) return;
-    sperre.current = true;
-    setWartet(null);
-    setLaedt(true);
-    try {
-      const neu = await angabenHochladen(dateien);
-      onHochgeladen(neu, betroffen(dateien));
-      setMeldung(`Hochgeladen: ${aufzaehlen(dateien.map((d) => d.name))}.`);
-    } catch (e) {
-      setFehler([...fehlerLesen(fehlerMeldung(e, 'Der Server hat nicht geantwortet. Lade die Seite neu, bevor du es nochmals versuchst.')).map((x) => x.satz)]);
-    } finally {
-      sperre.current = false;
-      setLaedt(false);
-    }
+    else onHochladen(dateien, betroffen(dateien));
   }
 
   const verloren = wartet ? geaendert.filter((d) => betroffen(wartet).includes(d)) : [];
@@ -96,7 +80,7 @@ export function Dateien({ stand, geaendert, gesperrt, onHochgeladen }: Props) {
       {stand.foto && <img className="an-foto" src={angabenFotoUrl(stand.version)} alt="Dein gespeichertes Foto" />}
 
       <div className="an-hochladen">
-        <Button variante={stand.vollstaendig ? 'sekundaer' : 'primaer'} disabled={laedt || gesperrt} onClick={() => eingabe.current?.click()}>
+        <Button variante={stand.vollstaendig ? 'sekundaer' : 'primaer'} disabled={gesperrt} onClick={() => eingabe.current?.click()}>
           {laedt ? 'Wird hochgeladen' : 'Dateien wählen'}
         </Button>
         <p className="an-leise">
@@ -107,16 +91,7 @@ export function Dateien({ stand, geaendert, gesperrt, onHochgeladen }: Props) {
       <p role="status" className="an-leise">
         {laedt ? 'Die Dateien werden geprüft. Das kann ein paar Sekunden dauern.' : meldung}
       </p>
-      {fehler.length > 0 && (
-        <div className="an-fehler" role="alert">
-          <h3>Nicht hochgeladen</h3>
-          <ul>
-            {fehler.map((f) => (
-              <li key={f}>{f}</li>
-            ))}
-          </ul>
-        </div>
-      )}
+      <NichtHochgeladen fehler={fehler} />
 
       <input
         ref={eingabe}
@@ -141,12 +116,35 @@ export function Dateien({ stand, geaendert, gesperrt, onHochgeladen }: Props) {
         {verloren.length > 0 && <p className="an-warnung">Deine ungespeicherten Änderungen gehen dabei verloren: {aufzaehlen(verloren.map((d) => DATEI_NAMEN[d]))}.</p>}
         <DialogAktionen>
           <Button onClick={() => setWartet(null)}>Abbrechen</Button>
-          <Button variante="primaer" onClick={() => wartet && void hochladen(wartet)}>
+          <Button
+            variante="primaer"
+            onClick={() => {
+              if (wartet) onHochladen(wartet, betroffen(wartet));
+              setWartet(null);
+            }}
+          >
             Hochladen und ersetzen
           </Button>
         </DialogAktionen>
       </Dialog>
     </section>
+  );
+}
+
+export function NichtHochgeladen({ fehler, children }: { fehler: readonly string[]; children?: ReactNode }) {
+  if (fehler.length === 0) return null;
+  return (
+    <div className="an-fehler" role="alert">
+      <p>
+        <strong>Nicht hochgeladen</strong>
+      </p>
+      <ul>
+        {fehler.map((f) => (
+          <li key={f}>{f}</li>
+        ))}
+      </ul>
+      {children}
+    </div>
   );
 }
 

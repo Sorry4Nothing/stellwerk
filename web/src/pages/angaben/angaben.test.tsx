@@ -133,6 +133,32 @@ describe('Meine Angaben: Laden und Dateien', () => {
     expect(screen.getByLabelText('Gruss')).toHaveValue('Neu aus Datei');
   });
 
+  it('sperrt beim Hochladen auch die anderen Reiter und zeigt dort das Ergebnis', async () => {
+    let antworten: (r: Response) => void = () => {};
+    server(stand(), (a) => (a.pfad === '/angaben/hochladen' ? (new Promise<Response>((r) => (antworten = r)) as unknown as Response) : undefined));
+    zeige('dateien');
+    const hoch = async () => {
+      await userEvent.upload(await screen.findByLabelText('Dateien mit deinen Angaben wählen'), datei('brief.json'));
+      await userEvent.click(await screen.findByRole('button', { name: 'Hochladen und ersetzen' }));
+      await userEvent.click(screen.getByRole('link', { name: 'Brief' }));
+    };
+    await hoch();
+    await userEvent.type(screen.getByLabelText('Gruss'), ' X');
+    expect(screen.getByLabelText('Gruss')).toHaveValue(BRIEF.gruss);
+    expect(screen.getByLabelText('Gruss')).toHaveAttribute('readonly');
+    expect(screen.getByText(/werden hochgeladen und geprüft/)).toBeInTheDocument();
+    antworten(json(422, { fehler: 'brief.json: gruss fehlt' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Nicht hochgeladenGruss: fehlt');
+    expect(screen.getByLabelText('Gruss')).not.toHaveAttribute('readonly');
+
+    await userEvent.click(screen.getByRole('link', { name: 'Zu «Foto und Dateien»' }));
+    await hoch();
+    antworten(json(200, stand({ version: 4, brief: { ...BRIEF, gruss: 'Neu aus Datei' } })));
+    expect(await screen.findByText(/Hochgeladen: brief\.json\. Fassung 4/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Gruss')).toHaveValue('Neu aus Datei');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('zeigt Fehler aus der Datei als Sätze', async () => {
     server(LEER, (a) => (a.pfad === '/angaben/hochladen' ? json(422, { fehler: 'lebenslauf.json: person.name fehlt · brief.json: gruss fehlt' }) : undefined));
     zeige();
@@ -164,7 +190,7 @@ describe('Meine Angaben: Bearbeiten', () => {
     expect(screen.getByText(/Lebenslauf: nicht gespeichert/)).toBeInTheDocument();
     expect(puts(s)).toHaveLength(0);
     await userEvent.dblClick(screen.getByRole('button', { name: 'Lebenslauf speichern' }));
-    expect(await screen.findByText(/Lebenslauf gespeichert\. Fassung 4/)).toHaveFocus();
+    await waitFor(() => expect(screen.getByText(/Lebenslauf gespeichert\. Fassung 4/)).toHaveFocus());
     expect(puts(s)).toHaveLength(1);
     expect(puts(s)[0]).toMatchObject({ pfad: '/angaben/lebenslauf', body: { version: 3, lebenslauf: { ...LEBENSLAUF, person: { ...LEBENSLAUF.person, name: 'Erika Beispiel' } } } });
     expect(screen.getByText('Alles passt auf die Seiten.')).toBeInTheDocument();
@@ -207,6 +233,35 @@ describe('Meine Angaben: Bearbeiten', () => {
     expect(screen.queryByRole('button', { name: 'Lebenslauf speichern' })).toBeNull();
   });
 
+  it('holt einen Eintrag auch zurück, wenn «Rückgängig» während des Speicherns kommt', async () => {
+    let antworten = () => {};
+    server(stand(), (a, s) => {
+      if (a.methode !== 'PUT') return undefined;
+      s.stand = { ...s.stand, ...(a.body as object), version: 4 };
+      return new Promise<Response>((r) => (antworten = () => r(json(200, s.stand)))) as unknown as Response;
+    });
+    zeige('seite1');
+    await userEvent.click(await screen.findByRole('button', { name: 'Station B löschen' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Lebenslauf speichern' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Rückgängig' }));
+    expect(screen.queryByRole('button', { name: 'Station B löschen' })).toBeNull();
+    antworten();
+    expect(await screen.findByRole('button', { name: 'Station B löschen' })).toBeInTheDocument();
+    expect(screen.getByText(/Lebenslauf: nicht gespeichert/)).toBeInTheDocument();
+  });
+
+  it('stellt verworfene Änderungen mit «Rückgängig» wieder her', async () => {
+    server(stand());
+    zeige();
+    await userEvent.type(await screen.findByLabelText('Name'), 'x');
+    await userEvent.click(screen.getByRole('button', { name: 'Änderungen verwerfen' }));
+    expect(screen.getByLabelText('Name')).toHaveValue('Erika Muster');
+    await userEvent.click(screen.getByRole('button', { name: 'Rückgängig' }));
+    expect(screen.getByLabelText('Name')).toHaveValue('Erika Musterx');
+    expect(screen.getByText(/Lebenslauf: nicht gespeichert/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Lebenslauf speichern' })).toBeEnabled();
+  });
+
   it('fügt Einträge und Zeilen hinzu', async () => {
     const s = server(stand());
     zeige('seite1');
@@ -242,10 +297,10 @@ describe('Meine Angaben: Bearbeiten', () => {
     zeige();
     await userEvent.type(await screen.findByLabelText('Name'), 'x');
     await userEvent.click(screen.getByRole('button', { name: 'Lebenslauf speichern' }));
-    expect(await screen.findByRole('heading', { name: 'Nicht gespeichert' })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Nicht gespeichert' })).toHaveFocus());
     await userEvent.click(screen.getByRole('button', { name: 'Berufserfahrung 2, Titel: fehlt' }));
     const feld = await screen.findByLabelText('Titel');
-    expect(feld).toHaveFocus();
+    await waitFor(() => expect(feld).toHaveFocus());
     expect(feld).toHaveAccessibleDescription(/Fehlt\./);
     await userEvent.type(feld, 'y');
     expect(screen.queryByText('Fehlt.')).toBeNull();
@@ -293,7 +348,7 @@ describe('Meine Angaben: anderswo geändert', () => {
     zeige();
     await userEvent.type(await screen.findByLabelText('Name'), 'x');
     await userEvent.click(screen.getByRole('button', { name: 'Lebenslauf speichern' }));
-    expect(await screen.findByRole('heading', { name: 'Anderswo geändert' })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Anderswo geändert' })).toHaveFocus());
     expect(screen.getByLabelText('Name')).toHaveValue('Erika Musterx');
   }
 
@@ -303,6 +358,9 @@ describe('Meine Angaben: anderswo geändert', () => {
     await userEvent.click(screen.getByRole('button', { name: /Neuen Stand laden/ }));
     expect(screen.getByLabelText('Name')).toHaveValue('Von anderswo');
     expect(screen.queryByRole('heading', { name: 'Anderswo geändert' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Rückgängig' }));
+    expect(screen.getByLabelText('Name')).toHaveValue('Erika Musterx');
+    expect(screen.getByRole('heading', { name: 'Anderswo geändert' })).toBeInTheDocument();
   });
 
   it('speichert auf Wunsch trotzdem auf die neue Fassung', async () => {
