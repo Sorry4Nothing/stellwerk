@@ -63,3 +63,6 @@
   padding: 1.75rem max(var(--seite-rand), calc((100% - var(--seite-max)) / 2)) var(--abstand-7);
 }
 .seiten-panel { position: relative; z-index: 1; min-height: 100vh; background: var(--bg); }
+
+/* Nur zum Verstecken in zu schmalen Fenstern, sonst ohne eigenen Kasten. */
+.app-huelle:not([hidden]) { display: contents; }

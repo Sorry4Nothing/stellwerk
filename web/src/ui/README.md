@@ -7,6 +7,7 @@ Alle Seiten importieren aus `../../ui` (Barrel `index.ts`, lädt auch `ui.css`).
 | `Button`, `ButtonLink` | `variante`: `sekundaer` (Standard), `primaer`, `gefaehrlich`. Beschriftung als Verb («Eintragen»). `ButtonLink` ist ein Router-Link im Button-Look. |
 | `Toggle` | Schalter, `checked`, `onChange`, `label` (zugänglicher Name). |
 | `Dialog`, `DialogAktionen` | Modal mit Fokusfalle, Escape, Klick auf Hintergrund; Fokus kehrt zurück. `offen`, `onSchliessen`, `titel`. |
+| `UngespeichertWarnung` | `aktiv`, `text`. Dialog beim Verlassen der Seite mit ungespeicherten Eingaben, auch bei «Zurück» und beim Schliessen des Tabs. Braucht einen Daten-Router: in Tests `createMemoryRouter` mit `RouterProvider` (Hilfe `zeigeRouter` in `test/router.tsx`). |
 | `ToastProvider`, `useToast()` | `zeige({ text, aktion: { label: 'Rückgängig', onClick } })`. Ein Toast zugleich, 8 s. Der Provider sitzt schon in `main.tsx`. |
 | `Skeleton` | Ladeplatzhalter, `art`: `zeile`, `karte`, `titel`; `anzahl`. |
 | `LeerZustand` | `titel`, `text`, `aktion` (nächster Schritt). |

@@ -1,0 +1,72 @@
+/* Meine Angaben. Nur Tokens, Klassen mit Präfix «an-». */
+.an-leise { color: var(--gedaempft); font-size: var(--schrift-s); }
+.an-warnung { color: var(--akzent-text); font-size: var(--schrift-s); font-weight: 650; }
+.an-schmal { max-width: 44rem; }
+.an-spalte { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--abstand-6); align-content: start; }
+.an-spalten { display: grid; grid-template-columns: minmax(0, 1fr) minmax(18rem, 24rem); gap: var(--abstand-6); align-items: start; }
+.an-paare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--abstand-4); align-items: start; }
+.an-drei { display: grid; grid-template-columns: repeat(3, minmax(0, 10rem)); gap: var(--abstand-4); }
+.an-aktionen { display: flex; flex-wrap: wrap; gap: var(--abstand-2); }
+
+/* Reiter und Speichern bleiben beim Scrollen in Sicht. */
+.an-leiste { position: sticky; top: 0; z-index: 10; margin-bottom: var(--abstand-5); background: var(--bg); border-bottom: 1px solid var(--leiste-rand); }
+.an-reiter { display: flex; flex-wrap: wrap; gap: 0 var(--abstand-5); border-bottom: 1px solid var(--leiste-rand); }
+.an-reiter a { display: inline-flex; align-items: center; min-height: var(--ziel); border-bottom: 3px solid transparent; color: var(--gedaempft); font-weight: 650; text-decoration: none; }
+.an-reiter a:hover { color: var(--text); }
+.an-reiter a[aria-current] { color: var(--text); border-bottom-color: var(--akzent); }
+.an-speichern { display: flex; align-items: center; justify-content: space-between; gap: var(--abstand-4); min-height: 3.75rem; padding: var(--abstand-2) 0; }
+.an-speichern > p:focus { outline: none; }
+.an-speichern .an-aktionen { flex: none; }
+/* Ein Feld, das den Fokus bekommt, soll nicht unter der festen Leiste liegen. */
+.an-felder :is(input, textarea), .an-spalte input, .an-spalte textarea, .an-paare input, .an-kopf, .an-zeichen { scroll-margin-block: 9rem 2rem; }
+
+.an-hinweis { margin-bottom: var(--abstand-5); padding: var(--abstand-3) var(--abstand-4); background: var(--flaeche-2); border-radius: var(--radius-m); }
+.an-zulang { display: grid; gap: var(--abstand-2); color: var(--akzent-text); }
+.an-zulang > p { color: var(--text); }
+.an-fehler { display: grid; gap: var(--abstand-2); margin-bottom: var(--abstand-5); padding: var(--abstand-4); background: var(--fehler-flaeche); color: var(--fehler-text); border-radius: var(--radius-m); }
+.an-fehler h2, .an-zulang h2 { font-size: var(--schrift-m); }
+.an-fehler h2:focus { outline: none; }
+.an-fehler ul, .an-zulang ul { margin: 0; padding-left: 1.25rem; }
+.an-fehler .an-aktionen { margin-top: var(--abstand-2); }
+.an-link { min-height: 1.5rem; padding: 0; border: 0; background: none; text-align: left; text-decoration: underline; text-underline-offset: 0.2em; }
+
+.an-block { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--abstand-4); }
+.an-block + .an-block { padding-top: var(--abstand-6); border-top: 1px solid var(--leiste-rand); }
+.an-block > h2 + .an-leise { margin-top: calc(var(--abstand-3) * -1); }
+
+/* Listen */
+.an-liste { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--abstand-2); }
+.an-liste > .btn { justify-self: start; }
+.an-liste > h2 { font-size: var(--schrift-m); }
+.an-liste h4 { margin: 0; font-size: var(--schrift-s); font-weight: 650; }
+.an-eintraege { list-style: none; margin: 0; padding: 0; }
+.an-eintraege:not(:empty) { border-top: 1px solid var(--leiste-rand); }
+.an-eintrag { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 0 var(--abstand-2); padding: var(--abstand-1) 0; border-bottom: 1px solid var(--leiste-rand); }
+.an-eintrag-flach { padding: var(--abstand-2) 0; }
+.an-kopf { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: var(--abstand-2); width: 100%; min-height: var(--ziel); padding: var(--abstand-2) 0; border: 0; background: none; text-align: left; border-radius: var(--radius-s); }
+.an-kopf:hover .an-kopf-titel { text-decoration: underline; text-underline-offset: 0.2em; }
+.an-kopf > span { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.an-kopf .an-leise { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.an-kopf-titel { font-weight: 650; }
+.an-kopf svg { width: 0.75rem; height: 0.75rem; margin-top: 0.4rem; color: var(--gedaempft); transition: transform var(--dauer-druck) var(--kurve); }
+.an-kopf[aria-expanded='true'] svg { transform: rotate(90deg); }
+.an-kopf svg, .an-zeichen svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.an-knoepfe { display: flex; }
+.an-zeichen { display: grid; place-items: center; width: 2.25rem; height: var(--ziel); padding: 0; border: 0; background: none; color: var(--gedaempft); border-radius: var(--radius-s); }
+.an-zeichen svg { width: 0.875rem; height: 0.875rem; }
+.an-zeichen:hover:not(:disabled) { color: var(--text); background: var(--flaeche-2); }
+.an-zeichen:disabled { opacity: 0.35; cursor: not-allowed; }
+.an-felder { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--abstand-3); }
+.an-felder-auf { grid-column: 1 / -1; padding: var(--abstand-2) 0 var(--abstand-4) 1.25rem; }
+
+/* Dateien */
+.an-dateien { display: grid; gap: var(--abstand-4); justify-items: start; }
+.an-dateien[data-ziehen] { outline: 2px dashed var(--fokus); outline-offset: 2px; }
+.an-dateiliste { width: 100%; list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--leiste-rand); }
+.an-dateiliste li { display: flex; align-items: center; justify-content: space-between; gap: var(--abstand-4); padding: var(--abstand-3) 0; border-bottom: 1px solid var(--leiste-rand); }
+.an-dateiliste li > span:first-child { display: grid; }
+.an-da { color: var(--gruen); font-size: var(--schrift-s); font-weight: 650; }
+.an-fehlt { color: var(--akzent-text); font-size: var(--schrift-s); font-weight: 650; }
+.an-foto { height: 9rem; max-width: 100%; border-radius: var(--radius-s); }
+.an-hochladen { display: grid; gap: var(--abstand-2); justify-items: start; }
+.an-dateien .an-fehler { width: 100%; margin: 0; }

@@ -1,5 +1,5 @@
 // Routen. Seiten laden faul: jede Seite hat ihren eigenen Ordner unter pages/.
-import { lazy } from 'react';
+import { lazy, useState } from 'react';
 import { Navigate, Route, Routes } from 'react-router';
 import { Layout } from './shell/Layout';
 import NotFound from './pages/NotFound';
@@ -8,6 +8,7 @@ import { ZuSchmal } from './shell/ZuSchmal';
 import { useBreit } from './shell/useBreit';
 
 const Einstellungen = lazy(() => import('./pages/einstellungen'));
+const Angaben = lazy(() => import('./pages/angaben'));
 const Stellen = lazy(() => import('./pages/stellen'));
 const StelleDetail = lazy(() => import('./pages/stellen/Detail'));
 const Bewerbungen = lazy(() => import('./pages/bewerbungen'));
@@ -18,12 +19,21 @@ const Profil = lazy(() => import('./pages/profil'));
 
 export function App() {
   // Nur für den Computer: schmale Fenster bekommen eine Hinweisseite statt der App.
-  return useBreit() ? (
-    <StartPruefung>
-      <Routen />
-    </StartPruefung>
-  ) : (
-    <ZuSchmal />
+  const breit = useBreit();
+  // Wird ein offenes Fenster schmal (Zoom, angedockt), bleibt die App im Hintergrund bestehen: sonst wären ungespeicherte Texte weg.
+  const [gestartet, setGestartet] = useState(breit);
+  if (breit && !gestartet) setGestartet(true);
+  return (
+    <>
+      {!breit && <ZuSchmal />}
+      {gestartet && (
+        <div className="app-huelle" hidden={!breit}>
+          <StartPruefung>
+            <Routen />
+          </StartPruefung>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -42,6 +52,7 @@ function Routen() {
         <Route path="statistik" element={<Statistik />} />
         <Route path="profil" element={<Profil />} />
         <Route path="einstellungen" element={<Einstellungen />} />
+        <Route path="einstellungen/angaben" element={<Angaben />} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>

@@ -1,5 +1,6 @@
 // Einstellungen: alles auf einer Seite, jederzeit offen, speichert automatisch. Rechts die Karte, die sofort reagiert.
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
+import { Link } from 'react-router';
 import { ablageLesen, useApi } from '../../api';
 import { Button, FehlerZustand, Segment, Skeleton, TextFeld, Toggle, UhrzeitFeld, chZuIso, datumZeitCH, istUhrzeit, isoZuCH, useSeitentitel } from '../../ui';
 import { KartenFlaeche } from '../karte/KartenFlaeche';
@@ -97,6 +98,10 @@ export default function EinstellungenSeite() {
 
         <Zeile titel="Monatsziel" mitFeld hinweis="Bewerbungen pro Monat">
           <Monatsziel start={e.monatsziel ?? 0} onChange={(n) => einst.aendern({ monatsziel: n })} />
+        </Zeile>
+
+        <Zeile titel="Meine Angaben" gruppe hinweis="Für Anschreiben und Lebenslauf">
+          <Link to="/einstellungen/angaben">Meine Angaben bearbeiten</Link>
         </Zeile>
 
         <Zeile titel="Claude" gruppe>

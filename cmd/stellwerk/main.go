@@ -15,6 +15,7 @@ import (
 	_ "time/tzdata" // Zeitzonen-Daten einbetten, damit Europe/Zurich auch im schlanken Container gefunden wird
 
 	"github.com/Sorry4Nothing/stellwerk/internal/ablage"
+	"github.com/Sorry4Nothing/stellwerk/internal/angaben"
 	"github.com/Sorry4Nothing/stellwerk/internal/api"
 	"github.com/Sorry4Nothing/stellwerk/internal/backup"
 	"github.com/Sorry4Nothing/stellwerk/internal/bewertung"
@@ -27,6 +28,7 @@ import (
 	"github.com/Sorry4Nothing/stellwerk/internal/dossier"
 	"github.com/Sorry4Nothing/stellwerk/internal/einstellungen"
 	"github.com/Sorry4Nothing/stellwerk/internal/entdecken"
+	"github.com/Sorry4Nothing/stellwerk/internal/entwurf"
 	"github.com/Sorry4Nothing/stellwerk/internal/geo"
 	"github.com/Sorry4Nothing/stellwerk/internal/importer"
 	"github.com/Sorry4Nothing/stellwerk/internal/model"
@@ -226,6 +228,7 @@ func run(log *slog.Logger) error {
 	}()
 
 	deps := api.Deps{
+		Angaben:        entwurf.Neu(entwurf.Teile{Store: st, Angaben: angaben.NeuerSpeicher(cfg.DatenOrdner)}),
 		Store:          st,
 		Log:            log,
 		Token:          cfg.Token,
