@@ -1,0 +1,4 @@
+-r requirements.txt
+pytest>=9,<10
+trustme>=1.2,<2
+pytest-xdist>=3.8,<4

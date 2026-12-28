@@ -1,0 +1,16 @@
+<!doctype html><html lang="de"><meta charset="utf-8"><title>Bewerbung</title>
+<form action="/senden" method="post" enctype="multipart/form-data" id="f">
+  <section id="s1"><h2>Schritt 1</h2>
+    <label>Vorname * <input name="vorname" required></label>
+    <label>Nachname * <input name="nachname" required></label>
+    <button type="button" onclick="zeige(2)">Weiter</button></section>
+  <section id="s2" hidden><h2>Schritt 2</h2>
+    <label>E-Mail * <input name="email" type="email" required></label>
+    <label>Lebenslauf * <input name="cv" type="file" required></label>
+    <button type="button" onclick="zeige(1)">Zurück</button>
+    <button type="button" onclick="zeige(3)">Nächster Schritt</button></section>
+  <section id="s3" hidden><h2>Übersicht</h2>
+    <button type="button" onclick="zeige(2)">Zurück</button>
+    <button type="submit">Bewerbung einreichen</button></section>
+</form>
+<script>function zeige(n){for(const i of [1,2,3])document.getElementById('s'+i).hidden=i!==n}</script></html>
