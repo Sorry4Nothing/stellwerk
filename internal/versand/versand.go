@@ -546,6 +546,10 @@ func (d *Dienst) Klaeren(ctx context.Context, jobID int64, verschickt bool) erro
 	if v.Zustand != model.VersandUnklar || v.Begonnen == nil {
 		return konflikt("Bei dieser Bewerbung ist nichts zu klären")
 	}
+	// Nach einem Neustart kann der alte Auftrag im Browser-Dienst noch absenden. Eine neue Freigabe käme dann zu früh.
+	if bis := v.Begonnen.Add(browserLimit); !verschickt && v.Art == model.WegFormular && d.jetzt().Before(bis) {
+		return konflikt("Der Browser-Dienst kann noch am Absenden sein. Entscheide das ab " + bis.Add(time.Minute).In(d.Zone).Format("15:04") + " Uhr")
+	}
 	if verschickt {
 		wie := "Per Mail an " + v.Empfaenger
 		if v.Art == model.WegFormular {

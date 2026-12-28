@@ -654,6 +654,59 @@ def test_absturz_vor_dem_klick(d, server, monkeypatch):
     assert server.gesendet == []
 
 
+@pytest.mark.parametrize("geklickt", [False, True], ids=["beim Ausfüllen", "nach dem Klick"])
+def test_auflegen_dann_neuer_auftrag_sendet_einmal(d, server, monkeypatch, geklickt):
+    """Stellwerk startet beim Absenden neu, und der Nutzer gibt die Bewerbung nochmals frei. Der alte Auftrag darf nicht mehr senden."""
+    klein(server, FUSS=SENDEN_PER_SKRIPT.format(ziel="/senden").replace("  await fetch(", "  await new Promise((r) => setTimeout(r, 3000)); await fetch("))
+    eingabe = d.eingabe("/klein", fingerabdruck=d.pruefen("/klein")["fingerabdruck"])
+    monkeypatch.setattr(formular, "WARTEN_AUF_BESTAETIGUNG", 8)
+    erreicht, aufgelegt, ergebnisse = threading.Event(), threading.Event(), []
+    stelle = "_ergebnis" if geklickt else "_texte"    # gleich nach und gleich vor dem Klick
+    echt, absenden = getattr(formular.Lauf, stelle), formular.Lauf.absenden
+
+    async def anhalten(self, *args):
+        if not erreicht.is_set():
+            erreicht.set()
+            aufgelegt.wait(30)
+        return await echt(self, *args)
+
+    async def merken(self, freigabe):
+        ergebnisse.append(await absenden(self, freigabe))
+        return ergebnisse[-1]
+
+    monkeypatch.setattr(formular.Lauf, stelle, anhalten)
+    monkeypatch.setattr(formular.Lauf, "absenden", merken)
+    alt = http.client.HTTPConnection("127.0.0.1", d.dienst.server_address[1])
+    alt.request("POST", "/absenden", json.dumps(eingabe), {"Authorization": f"Bearer {TOKEN}"})
+    assert erreicht.wait(60)
+    alt.close()
+    neu = []
+    t = threading.Thread(target=lambda: neu.append(d.roh("POST", "/absenden", eingabe)))
+    t.start()
+    aufgelegt.set()
+    t.join()
+    assert neu[0][0] == 200 and neu[0][1]["zustand"] == "verschickt", neu
+    assert (ergebnisse[0]["zustand"], ergebnisse[0]["abgesendet"]) == (("unklar", True) if geklickt else ("abgebrochen", False))
+    assert len(server.gesendet) == 1
+
+
+def test_auflegen_haelt_auch_weiter_an(d, server, monkeypatch):
+    """Auch «Weiter» schickt Angaben an die Firma, und manche Seite sendet damit schon ab."""
+    server.seiten["/stelle"] = ('<!doctype html><meta charset=utf-8><form method=post action=/schritt2>'
+                                '<label>Vorname <input name=vorname></label><label>Nachname <input name=nachname></label>'
+                                '<button>Weiter</button></form>')
+    klicks, echt = [], formular.Lauf._klick
+
+    async def klick(self, knopf):
+        self.noch_da = lambda: False
+        klicks.append(self.phase)
+        await echt(self, knopf)
+
+    monkeypatch.setattr(formular.Lauf, "_klick", klick)
+    assert d.pruefen("/stelle")["zustand"] == "abgebrochen"
+    assert klicks == ["weiter"] and server.zahl("POST", "/schritt2") == 0
+
+
 def test_zeitueberschreitung_nach_dem_klick(server):
     d = Aufrufer(server, zeitlimit=9)
     a = d.pruefen(klein(server))

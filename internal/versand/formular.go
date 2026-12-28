@@ -445,7 +445,11 @@ func (d *Dienst) formularSenden(ctx context.Context, v model.Versand) error {
 			d.Store.VersandZustand(ctx, v.ID, []string{model.VersandGeplant}, model.VersandEntwurf, grund+" Lass das Formular neu ausfüllen."))
 	}
 	_, err = d.imBrowser(func() (BrowserErgebnis, error) {
-		// Erst jetzt ist der Browser frei. Der Nutzer kann inzwischen abgebrochen haben, darum hier die Sperre.
+		// Erst jetzt ist der Browser frei, das dauert bis zu Minuten. Der Nutzer kann inzwischen etwas geändert oder
+		// abgebrochen haben, darum hier nochmals die Kontrolle und die Sperre.
+		if neu, err := d.auffrischen(ctx, v); err != nil || neu == nil || neu.Zustand != model.VersandGeplant {
+			return BrowserErgebnis{}, err
+		}
 		if err := d.Store.VersandBeginnen(ctx, v, strings.ToLower(rand.Text())); err != nil {
 			if errors.Is(err, store.ErrVersandLaeuft) {
 				err = nil

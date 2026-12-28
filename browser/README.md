@@ -42,6 +42,7 @@ frei ist, erst dann kommt 409. `/pruefen` und `/absenden` haben danach 90 s, daz
 100 s). Der Aufrufer muss länger warten als der Dienst (`browserLimit` in `internal/versand/browser.go`: 340 s), sonst
 endet `/absenden` als «unklar».
 Legt der Aufrufer beim Warten auf, fällt sein Auftrag weg: es wird nichts geöffnet, gedruckt oder abgesendet.
+Legt er beim Ausfüllen auf, klickt der Dienst nicht mehr und hält jede weitere Anfrage der Seite an.
 Nach der Anfrage darf er deshalb weder weitere Daten schicken noch seine Seite der Verbindung schliessen.
 
 ### `POST /pruefen`

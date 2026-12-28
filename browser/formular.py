@@ -119,6 +119,7 @@ class Lauf:
         self.netz = netz
         self.zeitlimit = zeitlimit
         self.sandbox = sandbox
+        self.noch_da = lambda: True     # wartet der Aufrufer noch auf die Antwort?
         self.geklickt = False
         self.sauber = True          # False: der Browser liess sich nicht beenden
         self.felder = []
@@ -264,7 +265,8 @@ class Lauf:
         art = anfrage.resource_type
         eigen = host in self.auftrag.hosts
         lesend = anfrage.method in _LESEND
-        if not host:
+        # Der Klick selbst dauert bis 5 s, und manche Seite sendet erst danach. Ohne Aufrufer geht nichts mehr hinaus.
+        if not host or not self.noch_da():
             return False
         if anfrage.is_navigation_request() and not eigen and self._ist_hauptseite(anfrage):
             self.fremdes_ziel = True
@@ -606,6 +608,9 @@ class Lauf:
             await knopf.click(trial=True)
         except BrowserFehler:
             raise Halt("von_hand", "Der Knopf ist verdeckt oder gesperrt.") from None
+        # Hat er aufgelegt, gilt die Bewerbung bei ihm als «unklar», und der Nutzer gibt sie vielleicht neu frei.
+        if not self.noch_da():
+            raise Halt("abgebrochen", "Der Aufrufer wartet nicht mehr.")
         if self.phase == "absenden":
             self.filter.scharf()
             self.geklickt = True

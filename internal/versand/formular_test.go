@@ -235,6 +235,28 @@ func TestFormularNeustart(t *testing.T) {
 	}
 }
 
+// Der Auftrag von vor dem Neustart kann noch absenden: «nicht verschickt» gilt erst, wenn er sicher zu Ende ist.
+func TestFormularNichtVerschicktErstNachDerZeitgrenze(t *testing.T) {
+	ctx := context.Background()
+	u, b := formularAufbau(t, "ein")
+	b.sendeFehl = errors.New("EOF")
+	u.freigeben(u.formularPruefen(), "", "")
+	u.runde(ctx)
+	v, err := u.Store.VersandLesen(ctx, u.job)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.uhr = v.Begonnen.Add(browserLimit - time.Second)
+	var a *Abgelehnt
+	if err := u.Klaeren(ctx, u.job, false); !errors.As(err, &a) || !a.Konflikt || u.detail().Stand != model.VersandUnklar {
+		t.Errorf("zu früh: %v", err)
+	}
+	u.uhr = v.Begonnen.Add(browserLimit)
+	if err := u.Klaeren(ctx, u.job, false); err != nil || u.detail().Stand != model.VersandBereit {
+		t.Errorf("danach: %v", err)
+	}
+}
+
 func TestFormularAenderungNachDerFreigabe(t *testing.T) {
 	ctx := context.Background()
 	for name, aendern := range map[string]func(u *umgebung){
@@ -271,6 +293,73 @@ func TestFormularAenderungNachDerFreigabe(t *testing.T) {
 			t.Errorf("Zustand %q", z)
 		}
 	})
+}
+
+// Der Browser-Dienst ist mit einem anderen Auftrag belegt. Was der Nutzer in dieser Zeit ändert, zählt noch.
+func TestFormularAenderungBeimWarten(t *testing.T) {
+	ctx := context.Background()
+	for name, aendern := range map[string]func(u *umgebung) error{
+		"nichts":   func(*umgebung) error { return nil },
+		"Beilagen": func(u *umgebung) error { u.beilagen = nil; return nil },
+		"Quelle":   func(u *umgebung) error { u.dos.quelle = "dossier:andere"; return nil },
+		"Adresse": func(u *umgebung) error {
+			return u.Store.BewerbungswegSetzen(ctx, u.job, model.Bewerbungsweg{Art: model.WegFormular, Adresse: formularURL + "2", Fundstelle: "x", AusInserat: true})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			u, b := formularAufbau(t, "ein")
+			u.freigeben(u.formularPruefen(), "", "")
+			u.zuletzt = u.uhr // ohne die regelmässige Kontrolle, gemeint ist die direkt vor dem Senden
+			geprueft := make(chan struct{}, 9)
+			u.dos.danach = func() { geprueft <- struct{}{} }
+			u.browserFrei.Lock()
+			fertig := make(chan struct{})
+			go func() { defer close(fertig); u.runde(ctx) }()
+			<-geprueft
+			time.Sleep(50 * time.Millisecond) // jetzt wartet der Versand auf den Browser
+			err := aendern(u)
+			u.browserFrei.Unlock()
+			<-fertig
+			if err != nil {
+				t.Fatal(err)
+			}
+			stand, n := model.VersandEntwurf, 0
+			if name == "nichts" {
+				stand, n = model.VersandVerschickt, 1
+			}
+			if d := u.detail(); d.Stand != stand || len(b.gesendet) != n {
+				t.Errorf("%+v, gesendet %v", d.VersandKurz, b.gesendet)
+			}
+		})
+	}
+}
+
+// Beim Herunterfahren wird das laufende Formular fertig, und nichts Neues beginnt.
+func TestFormularHerunterfahren(t *testing.T) {
+	ctx, ende := context.WithCancel(context.Background())
+	defer ende()
+	u, b := formularAufbau(t, "ein")
+	u.freigeben(u.formularPruefen(), "", "")
+	erste := u.job
+	u.job = u.stelle("Zweite AG", "bewerbung@zweite.example")
+	u.freigeben(u.pruefen(), "", "")
+	begonnen, weiter := make(chan struct{}), make(chan struct{})
+	b.beimSenden = func() { close(begonnen); <-weiter }
+	go u.Laufend(ctx)
+	<-begonnen
+	ende()
+	gewartet := make(chan struct{})
+	go func() { defer close(gewartet); u.Warten() }()
+	select {
+	case <-gewartet:
+		t.Error("nicht auf das laufende Formular gewartet")
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(weiter)
+	<-gewartet
+	u.erwarte(model.VersandGeplant, 0)
+	u.job = erste
+	u.erwarte(model.VersandVerschickt, 0)
 }
 
 func TestFormularFragen(t *testing.T) {

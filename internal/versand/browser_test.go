@@ -4,6 +4,7 @@ import (
 	"os"
 	"regexp"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -25,5 +26,21 @@ func TestBrowserLimitLaengerAlsDerDienst(t *testing.T) {
 	}
 	if browserLimit < dienst {
 		t.Errorf("browserLimit %v, der Dienst braucht bis %v", browserLimit, dienst)
+	}
+}
+
+// Docker beendet den Container sonst nach 10 s, mitten im Absenden.
+func TestContainerWartetAufDenVersand(t *testing.T) {
+	b, err := os.ReadFile("../../compose.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stellwerk, _, _ := strings.Cut(string(b), "\n  browser:")
+	m := regexp.MustCompile(`(?m)^    stop_grace_period: (\S+)`).FindStringSubmatch(stellwerk)
+	if m == nil {
+		t.Fatal("stop_grace_period fehlt")
+	}
+	if frist, err := time.ParseDuration(m[1]); err != nil || frist <= browserLimit {
+		t.Errorf("stop_grace_period %s, ein Versand dauert bis %v (%v)", m[1], browserLimit, err)
 	}
 }
