@@ -305,6 +305,7 @@ describe('Start', () => {
     fetchMock.mockRejectedValueOnce(new TypeError('x')).mockResolvedValue(antwort(200));
     zeige();
     expect(await screen.findByRole('heading', { name: 'Dein Computer hat kein Netz' })).toBeInTheDocument();
+    await act(async () => {}); // der Lauscher hängt erst nach den Effekten
     act(() => {
       window.dispatchEvent(new Event('online'));
     });
