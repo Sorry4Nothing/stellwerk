@@ -82,7 +82,7 @@
 .liste-eintrag-offen .liste-zahl:not(.liste-zahl-leer) { color: var(--akzent-text); }
 .liste-text { display: grid; gap: 1px; min-width: 0; }
 .liste-titel { font-weight: 650; overflow-wrap: anywhere; }
-.liste-firma, .liste-ort { font-size: var(--schrift-s); color: var(--gedaempft); }
+.liste-firma, .liste-ort { font-size: var(--schrift-s); color: var(--gedaempft); overflow-wrap: anywhere; }
 .liste-detail { display: grid; grid-template-rows: 1fr; animation: liste-auf var(--dauer-aufklappen) var(--kurve) backwards; }
 /* Der Rand von 4 px lässt den Fokusring der Knöpfe sichtbar, obwohl das Aufklappen den Inhalt beschneidet. */
 .liste-detail-innen {

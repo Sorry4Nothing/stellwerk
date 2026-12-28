@@ -289,7 +289,6 @@ export function verteilen(g: Geometrie, zuhause: Punkt, umkreisKm: number, treff
   return { markierungen, beschriftungen: gesetzt.slice(1) };
 }
 
-/** «Match 91 Prozent» oder «Match noch nicht bewertet», für Screenreader. */
 /** Was der Server seit der Herkunft in der Liste zusätzlich schickt; bei einem älteren Server fehlt es. */
 export type Treffer = MitHerkunft<KarteTreffer> & {
   ist_vermittler?: boolean;
@@ -303,6 +302,7 @@ export function bewertungText(t: Pick<Treffer, 'text_suche' | 'status'>): string
   return grund ? `Noch nicht bewertet: ${grund}` : 'Noch nicht bewertet';
 }
 
+/** «Match 91 Prozent» oder «Match noch nicht bewertet», für Screenreader. */
 export const matchWort = (m: number | null) => (m === null ? 'Match noch nicht bewertet' : `Match ${m} Prozent`);
 
 /** Abstand des Zeigers vom Bildpunkt `punkt` (Zuhause) in Einheiten der Zeichnung, für das Ziehen des Umkreises. */

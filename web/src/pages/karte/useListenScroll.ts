@@ -21,6 +21,18 @@ export function scrollLage(jetzt: number, soll: number, scrollTop: number, scrol
 export const ganzSichtbar = (eintrag: { top: number; bottom: number }, panel: { top: number; bottom: number }) =>
   eintrag.top >= panel.top - 1 && eintrag.bottom <= panel.bottom + 1;
 
+/** Tasten, die eine Liste scrollen. Die Leertaste auf einem Knopf drückt ihn nur. */
+const TASTEN = ['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '];
+const scrolltSelbst = (e: Event) =>
+  !(e instanceof KeyboardEvent) || (TASTEN.includes(e.key) && !(e.key === ' ' && (e.target as Element).closest('button')));
+
+/** Höhe samt Abstand der Zeilen, die gerade ausblenden: sie zählen noch zur Liste, sind aber gleich weg. */
+const gehendeHoehe = (r: Element) =>
+  [...r.querySelectorAll('.liste-eintrag-geht')].reduce((h, z) => {
+    const { top, bottom } = z.getBoundingClientRect();
+    return h + bottom - (z.previousElementSibling?.getBoundingClientRect().bottom ?? top);
+  }, 0);
+
 const zeile = (id: number) => document.getElementById(`liste-${id}`);
 
 /** Wartet, bis der Eintrag eingeblendet und aufgeklappt ist: vorher stimmt seine Höhe nicht. */
@@ -54,7 +66,7 @@ export function useListenScroll(gewaehlt: number | null) {
       r.style.setProperty('--luft-oben', `${o}px`);
       r.style.setProperty('--luft-unten', `${u}px`);
     };
-    const scrollMax = () => p.scrollHeight - p.clientHeight - unten;
+    const scrollMax = () => p.scrollHeight - p.clientHeight - unten - gehendeHoehe(r);
 
     luft(0, 0);
     const el = w && zeile(w.id);
@@ -69,23 +81,30 @@ export function useListenScroll(gewaehlt: number | null) {
     }
 
     const ende = new AbortController();
-    let gleitet = false;
-    const halt = () => (gleitet = false);
+    let ziel: number | null = null; // solange die Liste dorthin gleitet
+    // Unten nur so viel leerer Platz, wie der Scrollstand braucht: so springt nichts.
+    const nachmessen = () => luft(oben, Math.max(0, Math.max(ziel ?? 0, p.scrollTop) - scrollMax()));
+    const abbrechen = () => {
+      ende.abort();
+      if (ziel !== null) p.scrollTo({ top: p.scrollTop, behavior: 'instant' });
+      ziel = null;
+    };
     // Wer selbst scrollt, wird nicht mehr zum Eintrag gezogen.
-    if (w.herkunft === 'karte') for (const e of ['wheel', 'pointerdown'] as const) p.addEventListener(e, () => ende.abort(), { signal: ende.signal, passive: true });
-    p.addEventListener('scrollend', halt, { signal: ende.signal });
+    if (w.herkunft === 'karte')
+      for (const art of ['wheel', 'pointerdown', 'keydown'])
+        p.addEventListener(art, (e) => scrolltSelbst(e) && abbrechen(), { signal: ende.signal, passive: true });
+    p.addEventListener('scrollend', () => (ziel = null), { signal: ende.signal });
+    // Aufklappen, «Mehr laden», neue Sortierung: die Höhe der Liste ändert sich, ihr leerer Platz zählt dabei nicht mit.
+    const waechter = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(nachmessen);
+    waechter?.observe(r);
 
     void aufgeklappt(el).then(() => {
       if (ende.signal.aborted) return;
       const e = el.getBoundingClientRect();
-      if (w.herkunft !== 'karte' || gewaehlt === null || ganzSichtbar(e, sicht)) {
-        luft(oben, Math.max(0, p.scrollTop - scrollMax())); // beim Aufklappen gewachsen: weniger Platz nötig
-        return;
-      }
-      const l = scrollLage(e.top, sicht.top + RAND, p.scrollTop, scrollMax());
-      luft(0, Math.max(l.unten, p.scrollTop - scrollMax()));
-      gleitet = true;
-      p.scrollTo({ top: l.top, behavior: istReduziert() ? 'instant' : 'smooth' });
+      if (w.herkunft !== 'karte' || gewaehlt === null || ganzSichtbar(e, sicht)) return;
+      ziel = scrollLage(e.top, sicht.top + RAND, p.scrollTop, scrollMax()).top;
+      nachmessen();
+      p.scrollTo({ top: ziel, behavior: istReduziert() ? 'instant' : 'smooth' });
     });
 
     // Verlässt die Maus die Liste, braucht es den leeren Platz nicht mehr.
@@ -106,8 +125,8 @@ export function useListenScroll(gewaehlt: number | null) {
     }
 
     return () => {
-      ende.abort();
-      if (gleitet) p.scrollTo({ top: p.scrollTop, behavior: 'instant' }); // die neue Wahl gewinnt
+      abbrechen(); // die neue Wahl gewinnt
+      waechter?.disconnect();
     };
   }, [gewaehlt]);
 
