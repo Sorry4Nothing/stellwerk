@@ -1357,8 +1357,8 @@ components:
             zeiten: {type: array, maxItems: 8, items: {type: string}}
         monatsziel: {type: integer, minimum: 0, maximum: 100}
         dossiers_ab_match: {type: integer, minimum: 0, maximum: 100, description: "Dossiers selbst erzeugen ab diesem Match, 0 = aus. Ändern nur auf dem Dashboard-Port"}
-        floskeln: {type: array, maxItems: 200, items: {type: string, maxLength: 80}}
-        sperrwoerter: {type: array, maxItems: 200, items: {type: string, maxLength: 80}}
+        floskeln: {type: array, maxItems: 200, items: {type: string, maxLength: 80}, description: "Nur auf dem Dashboard-Port, sonst 403"}
+        sperrwoerter: {type: array, maxItems: 200, items: {type: string, maxLength: 80}, description: "Nur auf dem Dashboard-Port, sonst 403"}
         beilagen_standard: {type: array, maxItems: 20, items: {type: string}, description: "Nur auf dem Dashboard-Port, sonst 403"}
     Ablage:
       type: object

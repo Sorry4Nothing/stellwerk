@@ -77,3 +77,36 @@ func TestAnschreibenBeimZusammenfuehren(t *testing.T) {
 		d.Close()
 	}
 }
+
+// Ein weggelegtes oder gescheitertes Anschreiben verdrängt kein freigegebenes, und ein laufendes bleibt nicht hängen.
+func TestAnschreibenBeimZusammenfuehrenNachRang(t *testing.T) {
+	ctx := context.Background()
+	for _, f := range []struct{ w, l, zustand, text string }{
+		{"verworfen", "freigegeben", "freigegeben", "l"},
+		{"fehler", "entwurf", "entwurf", "l"},
+		{"entwurf", "freigegeben", "freigegeben", "l"},
+		{"freigegeben", "entwurf", "freigegeben", "w"},
+		{"verworfen", "laeuft", "fehler", "l"},
+	} {
+		d, err := Oeffnen(ctx, filepath.Join(t.TempDir(), "t.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ausfuehren(t, d, `INSERT INTO job (id, dedupe_key, titel, erstmals_gesehen, zuletzt_gesehen) VALUES (1, 'w', 'A', 'e', 'z'), (2, 'l', 'A', 'e', 'z')`,
+			`INSERT INTO anschreiben (job_id, zustand, teile, erstellt, geaendert) VALUES (1, '`+f.w+`', 'w', 'e', 'g'), (2, '`+f.l+`', 'l', 'e', 'g')`)
+		tx, err := d.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := stellenZusammenfuehren(ctx, tx, 1, 2); err != nil {
+			t.Fatal(err)
+		}
+		var n int
+		var zustand, text string
+		if err := tx.QueryRow(`SELECT COUNT(*), zustand, teile FROM anschreiben WHERE job_id = 1`).Scan(&n, &zustand, &text); err != nil || n != 1 || zustand != f.zustand || text != f.text {
+			t.Errorf("%s und %s: %d %q %q %v", f.w, f.l, n, zustand, text, err)
+		}
+		tx.Rollback()
+		d.Close()
+	}
+}
