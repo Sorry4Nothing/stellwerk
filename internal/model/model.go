@@ -78,6 +78,13 @@ type Job struct {
 	GespraechAm     *time.Time `json:"gespraech_am"`
 	GespraechOrt    string     `json:"gespraech_ort"`
 	Fundorte        []Fundort  `json:"fundorte,omitempty"`
+	Quellen         []Herkunft `json:"quellen,omitempty"` // nur in Listen, siehe store.HerkunftSetzen
+}
+
+// Herkunft nennt eine Quelle, aus der eine Stelle stammt.
+type Herkunft struct {
+	Name string `json:"name"`
+	Art  string `json:"art"` // portal, firma, mail oder adzuna
 }
 
 // Werte von Job.TextSuche bei Stellen ohne Text.

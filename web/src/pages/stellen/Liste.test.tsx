@@ -47,10 +47,16 @@ describe('Stellenliste', () => {
     stellenServer(SAMMLUNG);
     zeige(routen, '/stellen?status=alle&aussortierte=1&abgelaufene=1');
     expect(await screen.findByText('5 Stellen')).toBeInTheDocument();
-    expect(within(screen.getByRole('link', { name: /Software Engineer/ })).getByText('Vermittler')).toBeInTheDocument();
+    expect(within(screen.getByRole('link', { name: /Software Engineer/ })).getByText('Personalvermittler')).toBeInTheDocument();
     expect(within(screen.getByRole('link', { name: /IT-Allrounder/ })).getByText('Abgelaufen')).toBeInTheDocument();
     expect(within(screen.getByRole('link', { name: /Web-Entwickler/ })).getByText('Aussortiert')).toBeInTheDocument();
     expect(within(screen.getByRole('link', { name: /ICT-Techniker/ })).getByText('Beworben')).toBeInTheDocument();
+  });
+
+  it('nennt die Quelle einer Stelle', async () => {
+    stellenServer([{ ...stelle({ id: 1 }), quellen: [{ name: 'Tannrain Software GmbH', art: 'firma' }, { name: 'Beispielportal', art: 'portal' }] } as Job]);
+    zeige(routen, '/stellen');
+    expect(await screen.findByText('Quellen: Firmenseite, Beispielportal')).toBeInTheDocument();
   });
 
   it('zeigt den Vorbehalt mit Grund, der Filter geht an den Server', async () => {

@@ -165,7 +165,7 @@ function Inhalt({ start, quellen }: { start: JobDetail; quellen: Quelle[] }) {
         </header>
 
         <div className="stellen-marken">
-          {job.ist_vermittler && <span className="chip">Vermittler</span>}
+          {job.ist_vermittler && <span className="chip">Personalvermittler</span>}
           {job.vorfilter === 'aus' && <span className="chip">Aussortiert</span>}
           {job.abgelaufen && <span className="chip">Abgelaufen</span>}
         </div>

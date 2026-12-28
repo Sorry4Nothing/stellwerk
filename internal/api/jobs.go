@@ -105,6 +105,10 @@ func (a *API) jobsListe(w http.ResponseWriter, r *http.Request) {
 		a.intern(w, r, err)
 		return
 	}
+	if err := a.Store.HerkunftSetzen(r.Context(), jobs); err != nil {
+		a.intern(w, r, err)
+		return
+	}
 	// Die Antwort bleibt ein Array (der MCP-Server liest es), darum steht die Trefferzahl im Header.
 	w.Header().Set("X-Gesamt", strconv.Itoa(gesamt))
 	json200(w, http.StatusOK, jobs)
