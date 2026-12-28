@@ -254,6 +254,7 @@ func TestStandortImFirmennamen(t *testing.T) {
 		{"Muster AG (Zürich)", "", "Muster AG", "", false, true},
 		{"Muster AG (Zürich)", "", "Muster AG", "8000 Zürich", true, true},
 		{"Muster AG (Zürich)", "Winterthur", "Muster AG (Bern)", "Winterthur", true, true},
+		{"Pro Muster, Beratung (BE)", "", "Pro Muster, Beratung", "Zürich", false, false}, // Kanton ist kein Kürzel
 		// Bisher gleich, bleibt gleich.
 		{"Muster AG (Zürich)", "", "Muster AG (Zürich)", "Bern", true, true},
 		{"Muster AG, Zürich", "", "Muster Zürich", "", true, true},

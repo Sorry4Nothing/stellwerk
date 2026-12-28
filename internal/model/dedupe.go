@@ -90,7 +90,11 @@ func firmaTeile(firma string) (f firmenname) {
 		n := normal(teil)
 		if len(f.woerter) > 0 && gemischt && !firmaZusaetze[n] && !(rechtsform && kantone[n]) &&
 			firmaKuerzel.MatchString(strings.TrimSpace(teil)) {
-			f.kuerzel = append(f.kuerzel, n)
+			if kantone[n] { // «(BE)» nennt den Standort, auch ohne Rechtsform davor
+				f.standort = append(f.standort, n)
+			} else {
+				f.kuerzel = append(f.kuerzel, n)
+			}
 			continue
 		}
 		t := strings.Fields(n)

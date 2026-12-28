@@ -298,7 +298,7 @@ func (d *Dienst) stapel(ctx context.Context, v vorlage, aufgaben []aufgabe, lauf
 
 		ein := neueEingabe(v.profil, v.faehigkeiten, v.system, v.minPensum, j)
 		a, modell, err := d.fragen(ctx, st, ein)
-		if err == nil || errors.Is(err, ErrUnbrauchbar) {
+		if err == nil || errors.Is(err, ErrUnbrauchbar) || errors.Is(err, ErrNichtLadbar) { // HTTP 500 kann auch an dieser einen Stelle liegen
 			d.merken(j.ID, err == nil)
 		}
 		switch {
