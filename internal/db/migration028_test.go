@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -67,7 +68,8 @@ func TestNachweisBeimZusammenfuehren(t *testing.T) {
 		hand       = `INSERT INTO nachweis (job_id, von_hand_am, weg, zustand, uebertragen_am, geaendert) VALUES (?, '2026-12-04T11:00:00Z', 'brieflich', 'uebertragen', 'u', 'g')`
 		ergaenzt   = `INSERT INTO nachweis (job_id, strasse, telefon, geaendert) VALUES (?, 'Beispielweg 1', '', 'g')`
 		abgehakt   = `INSERT INTO nachweis (job_id, zustand, uebertragen_am, strasse, geaendert) VALUES (?, 'uebertragen', 'u', 'Musterweg 2', 'g')`
-		verschickt = "versand"
+		leer       = `INSERT INTO nachweis (job_id, von_hand_am, weg, strasse, geaendert) VALUES (?, '2026-12-04T11:00:00Z', 'brieflich', '', 'g')`
+		verschickt = "verschickt"
 	)
 	for name, f := range map[string]struct {
 		w, l                  []string
@@ -84,6 +86,11 @@ func TestNachweisBeimZusammenfuehren(t *testing.T) {
 		"verschickter Verlierer ohne Zeile":            {w: []string{ergaenzt}, l: []string{verschickt}, zeilen: 1, zustand: "offen", strasse: "Beispielweg 1"},
 		"beide von Hand":                               {w: []string{hand}, l: []string{hand}, fehler: true},
 		"einmal Stellwerk, einmal von Hand":            {w: []string{verschickt}, l: []string{hand}, fehler: true},
+		"geplant und von Hand":                         {w: []string{"geplant"}, l: []string{hand}, fehler: true},
+		"von Hand und laeuft":                          {w: []string{hand}, l: []string{"laeuft"}, fehler: true},
+		"unklar und von Hand":                          {w: []string{"unklar"}, l: []string{hand}, fehler: true},
+		"Entwurf und von Hand":                         {w: []string{"bereit"}, l: []string{hand}, zeilen: 1, zustand: "uebertragen", weg: "brieflich"},
+		"leerer Text verdeckt keine Angabe":            {w: []string{leer}, l: []string{ergaenzt}, zeilen: 1, zustand: "offen", weg: "brieflich", strasse: "Beispielweg 1"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			d, err := Oeffnen(ctx, filepath.Join(t.TempDir(), "t.db"))
@@ -95,8 +102,8 @@ func TestNachweisBeimZusammenfuehren(t *testing.T) {
 			for id, befehle := range map[int][]string{1: f.w, 2: f.l} {
 				for _, s := range befehle {
 					args := []any{id}
-					if s == verschickt {
-						s, args = alterVersand, []any{id, "verschickt"}
+					if !strings.HasPrefix(s, "INSERT") {
+						s, args = alterVersand, []any{id, s}
 					}
 					if _, err := d.Exec(s, args...); err != nil {
 						t.Fatal(err)

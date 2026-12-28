@@ -10,8 +10,8 @@ Wer beim RAV angemeldet ist, erfasst jede Bewerbung im Job-Room (job-room.ch). D
 
 - **Stellwerk trägt nichts ein und ruft den Job-Room nicht ab.** Es zeigt die Felder in der Reihenfolge der Maske zum Kopieren. Der Mensch meldet sich an, trägt ein und hakt ab.
 - **Gezählt wird nur, was belegt verschickt ist:** ein Versand mit Stand «Verschickt» in der Betriebsart `ein`, oder eine von Hand nachgetragene Bewerbung mit Datum und Form. Test und «Unklar» zählen nie. Eine Stelle, die nur auf «Beworben» steht, erscheint als Lücke.
-- **Höchstens einmal.** Je Stelle gibt es eine Zeile in `nachweis`. Was als übertragen abgehakt ist, lässt sich in Datum und Form erst ändern, wenn es wieder auf offen steht. Beim Zusammenführen doppelter Stellen zieht der Nachweis mit um.
-- **Fehlendes heisst «Fehlt».** Stellwerk rät weder Adresse noch Pensum noch Zuweisung.
+- **Höchstens einmal.** Je Stelle gibt es eine Zeile in `nachweis`. Was als übertragen abgehakt ist, lässt sich in Datum und Form erst ändern, wenn es wieder auf offen steht. Was von Hand eingetragen ist, lässt sich in Stellwerk weder prüfen noch freigeben noch verschicken, auch wenn die Stelle wieder auf «Gefunden» steht. Zuerst muss der Eintrag im Nachweis zurückgenommen werden. Beim Zusammenführen doppelter Stellen zieht der Nachweis mit um. Haben beide eine von Hand eingetragene, geplante, laufende, verschickte oder unklare Bewerbung, bricht das Zusammenführen ab.
+- **Fehlendes heisst «Fehlt».** Stellwerk rät weder Adresse noch Pensum noch Zuweisung. Bei einer von Hand verschickten Bewerbung gilt die gefundene Adresse der Stelle nicht als benutzte. Der Ort stammt aus dem Inserat und ist der Arbeitsort; ohne vierstellige PLZ gilt er als unvollständig.
 - **Ändern geht nur im Dashboard.** Auf dem API-Port antworten diese Routen mit 403, Lesen ist erlaubt.
 
 ## Gründe

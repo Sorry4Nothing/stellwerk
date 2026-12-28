@@ -383,6 +383,9 @@ func (d *Dienst) unterlagen(ctx context.Context, jobID int64) (v model.Versand, 
 	if !offen(j) {
 		return v, nil, a, konflikt("Diese Stelle ist schon weiter als «Dossier bereit»")
 	}
+	if err := d.nichtVonHand(ctx, jobID); err != nil {
+		return v, nil, a, err
+	}
 	if alt, err = d.Store.VersandLesen(ctx, jobID); err != nil {
 		return v, nil, a, err
 	}
@@ -422,6 +425,17 @@ func (d *Dienst) aufraeumen(alt *model.Versand, neu string) {
 	if alt != nil && alt.DateiPfad != "" && alt.DateiPfad != neu {
 		_ = os.RemoveAll(filepath.Dir(d.pfad(*alt)))
 	}
+}
+
+const grundVonHand = "Du hast diese Bewerbung im Nachweis als selbst verschickt eingetragen. Nimm das zuerst dort zurück, falls sie doch nicht raus ist."
+
+// nichtVonHand lehnt ab, was der Nutzer schon selbst verschickt hat: eine Bewerbung geht nie zweimal raus.
+func (d *Dienst) nichtVonHand(ctx context.Context, jobID int64) error {
+	ja, err := d.Store.VonHandVerschickt(ctx, jobID)
+	if ja {
+		return konflikt(grundVonHand)
+	}
+	return err
 }
 
 func gesperrt(z string) bool {
@@ -476,6 +490,9 @@ func (d *Dienst) freigeben(ctx context.Context, f model.Freigabe, am time.Time) 
 	}
 	if v == nil {
 		return konflikt("Prüf die Bewerbung zuerst")
+	}
+	if err := d.nichtVonHand(ctx, f.JobID); err != nil {
+		return err
 	}
 	if wartet(v.Zustand) {
 		if v, err = d.auffrischen(ctx, *v); err != nil {
@@ -728,6 +745,11 @@ func (d *Dienst) verschicken(ctx context.Context, v model.Versand) error {
 	}
 	if !offen(j) {
 		return d.Store.VersandZustand(ctx, v.ID, geplant, model.VersandEntwurf, "Der Status der Stelle hat sich geändert, darum ging nichts raus.")
+	}
+	if ja, err := d.Store.VonHandVerschickt(ctx, v.JobID); err != nil {
+		return err
+	} else if ja {
+		return d.Store.VersandZustand(ctx, v.ID, geplant, model.VersandEntwurf, grundVonHand)
 	}
 	neu, err := d.auffrischen(ctx, v)
 	if err != nil || neu.Zustand != model.VersandGeplant {

@@ -73,7 +73,21 @@ describe('Nachweis', () => {
     await nutzer.click(d.getByRole('radio', { name: 'Nein' }));
     await nutzer.type(d.getByLabelText('Strasse und Nr.'), 'Testgasse 2');
     await nutzer.click(d.getByRole('button', { name: 'Angaben speichern' }));
-    await waitFor(() => expect(puts(aufrufe)[0]?.[1]).toMatchObject({ zuweisung_rav: false, strasse: 'Testgasse 2', pensum: null }));
+    await waitFor(() => expect(puts(aufrufe)[0]?.[1]).toEqual({ zuweisung_rav: false, strasse: 'Testgasse 2' }));
+  });
+
+  it('schickt nur geänderte Angaben und sagt, woher der Ort kommt', async () => {
+    const nutzer = userEvent.setup();
+    const link = `https://muster.example/${'a'.repeat(300)}`;
+    const aufrufe = start([eintrag(1, { strasse: '', email: '', link, kontaktperson: 'Erika\nMuster' })]);
+    expect(await screen.findByText(/Arbeitsort aus dem Inserat/)).toBeInTheDocument();
+    await nutzer.click(screen.getByRole('button', { name: 'Angaben ergänzen' }));
+    const d = within(screen.getByRole('dialog'));
+    expect(d.getByLabelText('PLZ und Ort')).toHaveAccessibleDescription(/Arbeitsort aus dem Inserat/);
+    await nutzer.type(d.getByLabelText('Link zum Online-Formular'), 'b');
+    await nutzer.clear(d.getByLabelText('PLZ und Ort'));
+    await nutzer.click(d.getByRole('button', { name: 'Angaben speichern' }));
+    await waitFor(() => expect(puts(aufrufe)[0]?.[1]).toEqual({ link: `${link}b`, plz_ort: '' }));
   });
 
   it('trägt von Hand nach, nie mit einem Tag in der Zukunft und nie ohne Form', async () => {
@@ -92,6 +106,7 @@ describe('Nachweis', () => {
     await nutzer.click(d.getByRole('radio', { name: 'Brieflich' }));
     await nutzer.click(d.getByRole('button', { name: 'Bewerbung eintragen' }));
     await waitFor(() => expect(puts(aufrufe)).toEqual([['/jobs/7/nachweis/von-hand', { datum: '2026-12-09', form: 'brieflich' }]]));
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Noch nichts verschickt' })).toHaveFocus());
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 

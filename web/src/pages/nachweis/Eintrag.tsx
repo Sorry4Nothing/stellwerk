@@ -1,7 +1,7 @@
 import { useId, useRef, useState } from 'react';
 import type { NachweisEintrag, NachweisZustand } from '../../api';
 import { Button, isoZuCH } from '../../ui';
-import { felder, kopieren } from './logik';
+import { ORT_HINWEIS, felder, kopieren } from './logik';
 
 const KREIS = 'M10 2.5a7.5 7.5 0 1 1 0 15a7.5 7.5 0 0 1 0-15Z';
 /** Jeder Stand hat Form und Text, die Farbe ist nur Zusatz. */
@@ -64,6 +64,7 @@ export function Eintrag({ e, offen, laeuft, onUmschalten, onZustand, onFehlschla
           {e.zustand === 'fehlgeschlagen' && <p className="nw-grund">Letzter Versuch: {e.grund || 'kein Grund notiert'}</p>}
           {uebertragen && <p className="nw-grund">Steht schon im Job-Room. Trag sie nicht nochmals ein.</p>}
           <Felder e={e} />
+          {e.plz_ort && !e.strasse && <p className="nw-leise">PLZ und Ort: {ORT_HINWEIS}</p>}
           {e.fehlt.length > 0 && <p className="nw-leise">Was fehlt, weiss Stellwerk nicht sicher. Ergänze es hier oder trag es direkt im Job-Room ein.</p>}
           <div className="nw-knoepfe">
             {uebertragen ? (

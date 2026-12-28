@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/Sorry4Nothing/stellwerk/internal/model"
+	"github.com/Sorry4Nothing/stellwerk/internal/store"
 )
 
 func nachweisAufbau(t *testing.T, modus string) *umgebung {
@@ -177,6 +179,105 @@ func TestNachweisMonatsgrenzeUndFrist(t *testing.T) {
 	abgelehnt(t, u.NachweisZustand(ctx, u.job, model.NachweisUebertragen, ""), true)
 }
 
+// Was von Hand verschickt ist, geht nie ein zweites Mal raus, auch wenn die Stelle wieder auf «gefunden» steht.
+func TestVonHandGehtNieNochmalsRaus(t *testing.T) {
+	ctx := context.Background()
+	for _, art := range []string{model.WegMail, model.WegFormular} {
+		t.Run(art, func(t *testing.T) {
+			bereit := func() (*umgebung, *browser, string) {
+				if art == model.WegMail {
+					u := nachweisAufbau(t, model.VersandEin)
+					return u, &browser{}, u.pruefen()
+				}
+				u, b := formularAufbau(t, model.VersandEin)
+				u.Dienst.Nachweis = func(context.Context) bool { return true }
+				u.uhr = time.Date(2026, 12, 28, 9, 0, 0, 0, u.Zone)
+				return u, b, u.formularPruefen()
+			}
+			gesperrt := func(u *umgebung, was string, err error) {
+				t.Helper()
+				var a *Abgelehnt
+				if !errors.As(err, &a) || !strings.Contains(a.Grund, "selbst verschickt") {
+					t.Errorf("%s: %v", was, err)
+				}
+			}
+			u, _, summe := bereit()
+			v, err := u.Store.VersandLesen(ctx, u.job)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, err := range []error{u.NachweisVonHand(ctx, u.job, "2026-11-20", "elektronisch"), u.NachweisZustand(ctx, u.job, model.NachweisUebertragen, ""),
+				u.Store.StatusSetzen(ctx, u.job, model.StatusGefunden, "")} {
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			if f := u.freigeben(summe, "", ""); !strings.Contains(f, "selbst verschickt") {
+				t.Errorf("Freigabe: %q", f)
+			}
+			if art == model.WegMail {
+				gesperrt(u, "prüfen", u.Geprueft(ctx, u.job, "bewerbung@muster-ag.example", "Bewerbung", "Text"))
+			} else {
+				gesperrt(u, "ausfüllen", u.FormularPruefen(ctx, u.job, model.FormularEingabe{}))
+				gesperrt(u, "prüfen", u.FormularGeprueft(ctx, u.job, u.detail().Formular.Pruefsumme))
+			}
+			// Die Datenbank hält auch ohne die Prüfung davor dicht.
+			if err := u.Store.VersandFreigeben(ctx, u.job, summe, model.VersandEin, u.uhr); !errors.Is(err, store.ErrVersandLaeuft) {
+				t.Errorf("Store, freigeben: %v", err)
+			}
+			if err := u.Store.VersandGeprueft(ctx, *v, model.Bewerbungsweg{Art: art, Adresse: v.Empfaenger, Fundstelle: "Test"}); !errors.Is(err, store.ErrVersandLaeuft) {
+				t.Errorf("Store, prüfen: %v", err)
+			}
+			u.zaehlt("2026-11", 1, 1)
+			u.zaehlt("2026-12", 0, 0)
+
+			// Schon geplant und trotzdem von Hand eingetragen: es geht nichts raus.
+			u, b, summe := bereit()
+			if f := u.freigeben(summe, "", ""); f != "" {
+				t.Fatal(f)
+			}
+			if _, err := u.conn.Exec(`INSERT INTO nachweis (job_id, von_hand_am, weg, geaendert) VALUES (?, '2026-11-20T11:00:00Z', 'brieflich', 'g')`, u.job); err != nil {
+				t.Fatal(err)
+			}
+			if v, err = u.Store.VersandLesen(ctx, u.job); err != nil {
+				t.Fatal(err)
+			}
+			if err := u.Store.VersandBeginnen(ctx, *v, "id"); !errors.Is(err, store.ErrVersandLaeuft) {
+				t.Errorf("Store, beginnen: %v", err)
+			}
+			u.runde(ctx)
+			if v, _ = u.Store.VersandLesen(ctx, u.job); v.Zustand != model.VersandEntwurf || !strings.Contains(v.Grund, "selbst verschickt") || len(u.post)+len(b.gesendet) != 0 {
+				t.Errorf("%s %q, %d Mails, %d Formulare", v.Zustand, v.Grund, len(u.post), len(b.gesendet))
+			}
+		})
+	}
+}
+
+// Stellwerk behauptet nichts: weder eine benutzte Adresse noch eine Kontaktperson noch eine vollständige PLZ.
+func TestNachweisRaetNicht(t *testing.T) {
+	u := nachweisAufbau(t, model.VersandAus)
+	if err := u.NachweisVonHand(context.Background(), u.job, "2026-12-03", "elektronisch"); err != nil {
+		t.Fatal(err)
+	}
+	if e := u.monat("").Eintraege[0]; e.Email != "" || e.Link != "" || !slices.Contains(e.Fehlt, "email") {
+		t.Errorf("gefundene Adresse gilt als benutzt: %+v", e)
+	}
+	for kontakt, soll := range map[string]string{
+		"Erika Muster": "Erika Muster", "Dr. Erika Muster, HR": "Dr. Erika Muster, HR", "Dr.Muster": "Dr.Muster", "Erika Muster, Büro 12": "Erika Muster, Büro 12",
+		"jobs@muster.example": "", "Erika Muster, jobs@muster.example": "", "https://muster.example/kontakt": "", "www.muster.example": "", "muster.example/jobs": "",
+		"+41 00 000 00 00": "", "000 000 00 00": "", "Tel. 000/000.00.00": "", "+41 (0)00 000 00 00": "",
+	} {
+		if e := nachweisEintrag(model.NachweisZeile{Kontakt: kontakt}, time.UTC); e.Kontaktperson != soll {
+			t.Errorf("%q: Kontaktperson %q", kontakt, e.Kontaktperson)
+		}
+	}
+	for ort, fehlt := range map[string]bool{"Zürich 5": true, "Zürich": true, "": true, "8005 Zürich": false, "CH-8005 Zürich": false} {
+		if e := nachweisEintrag(model.NachweisZeile{Ort: ort}, time.UTC); slices.Contains(e.Fehlt, "plz_ort") != fehlt {
+			t.Errorf("%q: %v", ort, e.Fehlt)
+		}
+	}
+}
+
 func TestNachweisErgaenzen(t *testing.T) {
 	ctx := context.Background()
 	u := nachweisAufbau(t, model.VersandAus)
@@ -194,6 +295,19 @@ func TestNachweisErgaenzen(t *testing.T) {
 	e := u.monat("").Eintraege[0]
 	if e.Strasse != "Beispielweg 1" || e.Email != "" || e.Link == "" || e.ZuweisungRAV == nil || !*e.ZuweisungRAV || e.Pensum != "teilzeit" || !slices.Equal(e.Fehlt, []string{"plz_ort"}) {
 		t.Errorf("%+v", e)
+	}
+	// Was nicht mitkommt, bleibt; leerer Text leert. Ein Link darf länger sein als die übrigen Felder.
+	lang := "https://muster.example/" + strings.Repeat("a", 1900)
+	if err := u.NachweisErgaenzen(ctx, u.job, model.NachweisAngaben{Strasse: p(""), Link: &lang}); err != nil {
+		t.Fatal(err)
+	}
+	if e := u.monat("").Eintraege[0]; e.Strasse != "" || e.Link != lang || e.ZuweisungRAV == nil || e.Pensum != "teilzeit" {
+		t.Errorf("%+v", e)
+	}
+	for name, a := range map[string]model.NachweisAngaben{"Telefonnummer": {Telefon: p(strings.Repeat("0", 201))}, "Link zum Online-Formular": {Link: p(lang + strings.Repeat("a", 100))}, "PLZ und Ort": {PlzOrt: p("a\nb")}} {
+		if err := u.NachweisErgaenzen(ctx, u.job, a); err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 	if err := u.Store.StatusSetzen(ctx, u.job, model.StatusAbsage, ""); err != nil {
 		t.Fatal(err)

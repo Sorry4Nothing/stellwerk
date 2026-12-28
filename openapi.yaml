@@ -982,13 +982,13 @@ components:
     NachweisAngaben:
       type: object
       additionalProperties: false
-      description: Ersetzt alle Angaben. null oder weggelassen = nichts gesagt, dann gilt, was die Stelle hergibt.
+      description: Nur was sich ändert. null oder weggelassen = unverändert, leerer Text = bewusst leer.
       properties:
         strasse: {type: string, nullable: true, maxLength: 200}
         plz_ort: {type: string, nullable: true, maxLength: 200}
         kontaktperson: {type: string, nullable: true, maxLength: 200}
         email: {type: string, nullable: true, maxLength: 200}
-        link: {type: string, nullable: true, maxLength: 200}
+        link: {type: string, nullable: true, maxLength: 2000}
         telefon: {type: string, nullable: true, maxLength: 200}
         zuweisung_rav: {type: boolean, nullable: true}
         pensum: {type: string, nullable: true, enum: [vollzeit, teilzeit, null]}

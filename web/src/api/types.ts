@@ -284,17 +284,17 @@ export interface NachweisMonat extends NachweisStand {
   ungezaehlte: { job_id: number; titel: string; firma: string; datum: string }[];
 }
 
-/** null = nichts gesagt */
+/** Nur was sich ändert: null oder weggelassen = unverändert, leerer Text = bewusst leer. */
 export interface NachweisAngaben {
-  strasse: string | null;
-  plz_ort: string | null;
-  kontaktperson: string | null;
-  email: string | null;
-  link: string | null;
-  telefon: string | null;
-  zuweisung_rav: boolean | null;
-  pensum: 'vollzeit' | 'teilzeit' | null;
-  absagegrund: string | null;
+  strasse?: string | null;
+  plz_ort?: string | null;
+  kontaktperson?: string | null;
+  email?: string | null;
+  link?: string | null;
+  telefon?: string | null;
+  zuweisung_rav?: boolean | null;
+  pensum?: 'vollzeit' | 'teilzeit' | null;
+  absagegrund?: string | null;
 }
 
 export type QuellenArt = 'portal' | 'firma' | 'mail' | 'adzuna';

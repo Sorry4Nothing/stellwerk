@@ -14,6 +14,9 @@ import (
 // ErrVersandLaeuft: der Versand ist schon geplant, unterwegs, verschickt oder unklar, oder sein Zustand hat sich inzwischen geändert.
 var ErrVersandLaeuft = errors.New("Versand lässt sich in diesem Zustand nicht ändern")
 
+// nichtVonHand: der Nutzer hat die Bewerbung nicht als selbst verschickt eingetragen. Sonst ginge sie ein zweites Mal raus.
+const nichtVonHand = `NOT EXISTS (SELECT 1 FROM nachweis n WHERE n.job_id = versand.job_id AND n.von_hand_am IS NOT NULL)`
+
 const versandSpalten = `id, job_id, zustand, grund, empfaenger, betreff, text, dossier_version, beilagen, datei_name, datei_pfad,
 	datei_groesse, datei_hash, quelle_hash, pruefsumme, art, formular, modus, zeitpunkt, message_id, begonnen, verschickt_am, test_am`
 
@@ -70,7 +73,7 @@ func (s *Store) VersandListe(ctx context.Context, zustaende ...string) ([]model.
 }
 
 // VersandGeprueft speichert, was der Nutzer geprüft hat, und bestätigt damit den Empfänger. Frühere Freigaben
-// gelten nicht mehr. Ist die Bewerbung geplant, unterwegs, verschickt oder unklar, ändert sich nichts (ErrVersandLaeuft).
+// gelten nicht mehr. Ist die Bewerbung geplant, unterwegs, verschickt, unklar oder von Hand verschickt, ändert sich nichts (ErrVersandLaeuft).
 func (s *Store) VersandGeprueft(ctx context.Context, v model.Versand, weg model.Bewerbungsweg) error {
 	if err := wegPruefen(weg); err != nil {
 		return err
@@ -88,6 +91,7 @@ func (s *Store) VersandGeprueft(ctx context.Context, v model.Versand, weg model.
 			datei_pfad, datei_groesse, datei_hash, quelle_hash, pruefsumme, geaendert, art, formular)
 		SELECT ?1, 'bereit', ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15
 			WHERE EXISTS (SELECT 1 FROM job WHERE id = ?1 AND status IN ('gefunden', 'dossier_bereit'))
+				AND NOT EXISTS (SELECT 1 FROM nachweis WHERE job_id = ?1 AND von_hand_am IS NOT NULL)
 		ON CONFLICT (job_id) DO UPDATE SET zustand = 'bereit', grund = '', empfaenger = ?2, betreff = ?3, text = ?4, dossier_version = ?5,
 			beilagen = ?6, datei_name = ?7, datei_pfad = ?8, datei_groesse = ?9, datei_hash = ?10, quelle_hash = ?11, pruefsumme = ?12,
 			modus = '', zeitpunkt = NULL, message_id = '', begonnen = NULL, geaendert = ?13, art = ?14, formular = ?15
@@ -108,7 +112,7 @@ func (s *Store) VersandGeprueft(ctx context.Context, v model.Versand, weg model.
 // Eine schon geplante bekommt so eine neue Zeit.
 func (s *Store) VersandFreigeben(ctx context.Context, jobID int64, pruefsumme, modus string, zeitpunkt time.Time) error {
 	res, err := s.db.ExecContext(ctx, `UPDATE versand SET zustand = 'geplant', grund = '', modus = ?, zeitpunkt = ?, message_id = '', begonnen = NULL, geaendert = ?
-		WHERE job_id = ? AND pruefsumme = ? AND zustand IN ('bereit', 'geplant', 'fehlgeschlagen', 'verpasst')
+		WHERE job_id = ? AND pruefsumme = ? AND zustand IN ('bereit', 'geplant', 'fehlgeschlagen', 'verpasst') AND `+nichtVonHand+`
 			AND EXISTS (SELECT 1 FROM job WHERE id = versand.job_id AND status IN ('gefunden', 'dossier_bereit'))`,
 		modus, zeitText(zeitpunkt), zeitText(s.jetzt()), jobID, pruefsumme)
 	return genauEine(res, err)
@@ -118,7 +122,7 @@ func (s *Store) VersandFreigeben(ctx context.Context, jobID int64, pruefsumme, m
 // senden, und nur solange das Dossier noch das geprüfte und freigegebene ist. Die Message-ID steht danach fest in der Datenbank, bevor die Mail rausgeht.
 func (s *Store) VersandBeginnen(ctx context.Context, v model.Versand, messageID string) error {
 	res, err := s.db.ExecContext(ctx, `UPDATE versand SET zustand = 'laeuft', message_id = ?1, begonnen = ?2, geaendert = ?2
-		WHERE id = ?3 AND zustand = 'geplant' AND pruefsumme = ?4 AND zeitpunkt = ?5
+		WHERE id = ?3 AND zustand = 'geplant' AND pruefsumme = ?4 AND zeitpunkt = ?5 AND `+nichtVonHand+`
 			AND EXISTS (SELECT 1 FROM job WHERE id = versand.job_id AND status IN ('gefunden', 'dossier_bereit'))
 			AND EXISTS (SELECT 1 FROM dossier d WHERE d.job_id = versand.job_id AND d.version = versand.dossier_version
 				AND d.version = (SELECT MAX(version) FROM dossier WHERE job_id = d.job_id) AND NOT `+dossierNichtFrei+`)`,

@@ -407,6 +407,9 @@ func (d *Dienst) FormularGeprueft(ctx context.Context, jobID int64, summe string
 	if summe == "" || summe != formularSumme(*f) {
 		return konflikt("Das Formular wurde inzwischen neu ausgefüllt. Prüf es nochmals")
 	}
+	if err := d.nichtVonHand(ctx, jobID); err != nil {
+		return err
+	}
 	v, err := formularVersand(*f)
 	if err != nil {
 		return err

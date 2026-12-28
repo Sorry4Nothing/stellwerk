@@ -633,13 +633,15 @@ func kuerzelUmziehen(ctx context.Context, tx *sql.Tx, w, l int64) error {
 	return err
 }
 
+// versandFest: ein Versand, der nicht verloren gehen darf.
+const versandFest = `zustand IN ('geplant', 'laeuft', 'verschickt', 'unklar')`
+
 // versandUmziehen hängt den Versand von l an w. Ein geplanter, laufender, verschickter oder unklarer geht vor einem
 // Entwurf. Haben beide Stellen so einen, wird nicht zusammengefasst: keiner davon darf verloren gehen.
 func versandUmziehen(ctx context.Context, tx *sql.Tx, w, l int64) error {
-	const fest = `zustand IN ('geplant', 'laeuft', 'verschickt', 'unklar')`
 	var von, zu, festVon, festZu int
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FILTER (WHERE job_id = ?1), COUNT(*) FILTER (WHERE job_id = ?2),
-		COUNT(*) FILTER (WHERE job_id = ?1 AND `+fest+`), COUNT(*) FILTER (WHERE job_id = ?2 AND `+fest+`)
+		COUNT(*) FILTER (WHERE job_id = ?1 AND `+versandFest+`), COUNT(*) FILTER (WHERE job_id = ?2 AND `+versandFest+`)
 		FROM versand WHERE job_id IN (?1, ?2)`, l, w).Scan(&von, &zu, &festVon, &festZu); err != nil {
 		return err
 	}
@@ -673,25 +675,28 @@ func versandUmziehen(ctx context.Context, tx *sql.Tx, w, l int64) error {
 	return err
 }
 
-// nachweisUmziehen hängt den Nachweis von l an w. Datum, Weg und Stand kommen von der Stelle, deren Bewerbung verschickt
-// ist, leere Angaben füllt die andere auf. Sind beide verschickt, wird nicht zusammengefasst: eine ginge verloren.
+// nachweisUmziehen hängt den Nachweis von l an w. Datum, Weg und Stand kommen von der Stelle mit dem festen Versand
+// (siehe versandUmziehen) oder der von Hand verschickten Bewerbung, leere Angaben füllt die andere auf. Haben beide so
+// etwas, wird nicht zusammengefasst: eine ginge verloren oder ein zweites Mal raus.
 func nachweisUmziehen(ctx context.Context, tx *sql.Tx, w, l int64) error {
-	const zaehlt = `(EXISTS (SELECT 1 FROM versand WHERE job_id = ? AND zustand = 'verschickt') OR EXISTS (SELECT 1 FROM nachweis WHERE job_id = ? AND von_hand_am IS NOT NULL))`
+	const zaehlt = `(EXISTS (SELECT 1 FROM versand WHERE job_id = ? AND ` + versandFest + `) OR EXISTS (SELECT 1 FROM nachweis WHERE job_id = ? AND von_hand_am IS NOT NULL))`
 	var wZaehlt, lZaehlt bool
 	if err := tx.QueryRowContext(ctx, `SELECT `+zaehlt+`, `+zaehlt, w, w, l, l).Scan(&wZaehlt, &lZaehlt); err != nil {
 		return err
 	}
 	if wZaehlt && lZaehlt {
-		return errors.New("beide Stellen haben schon eine verschickte Bewerbung")
+		return errors.New("beide Stellen haben schon eine geplante oder verschickte Bewerbung")
 	}
 	bleibt, weicht := w, l
 	if lZaehlt {
 		bleibt, weicht = l, w
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE nachweis SET strasse = COALESCE(nachweis.strasse, x.strasse), plz_ort = COALESCE(nachweis.plz_ort, x.plz_ort),
-		kontaktperson = COALESCE(nachweis.kontaktperson, x.kontaktperson), email = COALESCE(nachweis.email, x.email), link = COALESCE(nachweis.link, x.link),
-		telefon = COALESCE(nachweis.telefon, x.telefon), zuweisung_rav = COALESCE(nachweis.zuweisung_rav, x.zuweisung_rav),
-		pensum = COALESCE(nachweis.pensum, x.pensum), absagegrund = COALESCE(nachweis.absagegrund, x.absagegrund)
+	if _, err := tx.ExecContext(ctx, `UPDATE nachweis SET strasse = COALESCE(NULLIF(nachweis.strasse, ''), x.strasse, nachweis.strasse),
+		plz_ort = COALESCE(NULLIF(nachweis.plz_ort, ''), x.plz_ort, nachweis.plz_ort),
+		kontaktperson = COALESCE(NULLIF(nachweis.kontaktperson, ''), x.kontaktperson, nachweis.kontaktperson),
+		email = COALESCE(NULLIF(nachweis.email, ''), x.email, nachweis.email), link = COALESCE(NULLIF(nachweis.link, ''), x.link, nachweis.link),
+		telefon = COALESCE(NULLIF(nachweis.telefon, ''), x.telefon, nachweis.telefon), zuweisung_rav = COALESCE(nachweis.zuweisung_rav, x.zuweisung_rav),
+		pensum = COALESCE(nachweis.pensum, x.pensum), absagegrund = COALESCE(NULLIF(nachweis.absagegrund, ''), x.absagegrund, nachweis.absagegrund)
 		FROM nachweis AS x WHERE nachweis.job_id = ?1 AND x.job_id = ?2`, bleibt, weicht); err != nil {
 		return err
 	}

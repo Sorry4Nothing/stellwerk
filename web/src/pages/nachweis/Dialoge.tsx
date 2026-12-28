@@ -1,7 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { nachweisErgaenzen, nachweisVonHand, nachweisZustand, type Bewerbungsform, type NachweisEintrag } from '../../api';
 import { Button, DatumFeld, Dialog, DialogAktionen, Segment, TextFeld, chZuIso, fehlerMeldung, isoZuCH, schweizerZeit, useToast } from '../../ui';
-import { FORMEN, alsAngaben } from './logik';
+import { FORMEN, ORT_HINWEIS, alsAngaben, geaendert } from './logik';
 import './nachweis.css';
 
 interface Basis {
@@ -90,8 +90,8 @@ const PENSUM = [
 export function AngabenDialog({ e, ...basis }: Basis & { e: NachweisEintrag }) {
   const toast = useToast();
   const [a, setA] = useState(() => alsAngaben(e));
-  const text = (feld: 'strasse' | 'plz_ort' | 'kontaktperson' | 'email' | 'link' | 'telefon' | 'absagegrund', label: string, typ = 'text') => (
-    <TextFeld label={label} type={typ} maxLength={200} autoComplete="off" value={a[feld] ?? ''} onChange={(ev) => setA({ ...a, [feld]: ev.target.value })} />
+  const text = (feld: 'strasse' | 'plz_ort' | 'kontaktperson' | 'email' | 'link' | 'telefon' | 'absagegrund', label: string, typ = 'text', mehr: { maxLength?: number; hinweis?: string } = {}) => (
+    <TextFeld label={label} type={typ} maxLength={200} {...mehr} autoComplete="off" value={a[feld] ?? ''} onChange={(ev) => setA({ ...a, [feld]: ev.target.value })} />
   );
   return (
     <Formular
@@ -99,7 +99,7 @@ export function AngabenDialog({ e, ...basis }: Basis & { e: NachweisEintrag }) {
       knopf="Angaben speichern"
       onSchliessen={basis.onSchliessen}
       speichern={() =>
-        nachweisErgaenzen(basis.jobId, a).then(() => {
+        nachweisErgaenzen(basis.jobId, geaendert(alsAngaben(e), a)).then(() => {
           toast.zeige({ text: `Angaben zu ${basis.name} gespeichert.` });
           basis.onGespeichert();
           basis.onSchliessen();
@@ -110,14 +110,14 @@ export function AngabenDialog({ e, ...basis }: Basis & { e: NachweisEintrag }) {
       <Segment legende="Für welches Pensum hast du dich beworben?" wert={(a.pensum ?? '') as 'vollzeit'} optionen={PENSUM} onChange={(pensum: 'vollzeit' | 'teilzeit') => setA({ ...a, pensum })} />
       <div className="nw-paar">
         {text('strasse', 'Strasse und Nr.')}
-        {text('plz_ort', 'PLZ und Ort')}
+        {text('plz_ort', 'PLZ und Ort', 'text', { hinweis: ORT_HINWEIS })}
       </div>
       {text('kontaktperson', 'Kontaktperson (optional)')}
       <div className="nw-paar">
         {text('email', 'E-Mail', 'email')}
         {text('telefon', 'Telefonnummer', 'tel')}
       </div>
-      {text('link', 'Link zum Online-Formular', 'url')}
+      {text('link', 'Link zum Online-Formular', 'url', { maxLength: 2000 })}
       {e.ergebnis === 'absage' && text('absagegrund', 'Absagegrund (optional)')}
     </Formular>
   );

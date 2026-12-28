@@ -34,7 +34,7 @@ func (s *Store) VersandZaehlen(ctx context.Context, von, bis time.Time) (verschi
 // NachweisListe liefert die wirklich verschickten Bewerbungen des Zeitraums, die ältesten zuerst.
 func (s *Store) NachweisListe(ctx context.Context, von, bis time.Time) ([]model.NachweisZeile, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT j.id, j.titel, j.firma, j.ort, j.kontakt, j.status, j.pensum_min, j.pensum_max, x.am, x.von_hand,
-			COALESCE(n.weg, ''), COALESCE(x.art, j.weg_art), COALESCE(x.empfaenger, j.weg_adresse), x.zustand, COALESCE(n.grund, ''), n.uebertragen_am,
+			COALESCE(n.weg, ''), COALESCE(x.art, ''), COALESCE(x.empfaenger, ''), x.zustand, COALESCE(n.grund, ''), n.uebertragen_am,
 			n.strasse, n.plz_ort, n.kontaktperson, n.email, n.link, n.telefon, n.zuweisung_rav, n.pensum, n.absagegrund
 		FROM `+verschickte+` x JOIN job j ON j.id = x.job_id LEFT JOIN nachweis n ON n.job_id = j.id
 		WHERE x.am >= ? AND x.am < ? ORDER BY x.am, j.id`, zeitText(von), zeitText(bis))
@@ -82,6 +82,12 @@ func (s *Store) NachweisUngezaehlte(ctx context.Context, von, bis time.Time) ([]
 		out = append(out, j)
 	}
 	return out, rows.Err()
+}
+
+// VonHandVerschickt sagt, ob der Nutzer die Bewerbung als selbst verschickt eingetragen hat.
+func (s *Store) VonHandVerschickt(ctx context.Context, jobID int64) (ja bool, err error) {
+	err = s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM nachweis WHERE job_id = ? AND von_hand_am IS NOT NULL)`, jobID).Scan(&ja)
+	return ja, err
 }
 
 func jobDa(ctx context.Context, tx *sql.Tx, id int64) (status model.Status, err error) {
@@ -135,7 +141,7 @@ func (s *Store) NachweisVonHand(ctx context.Context, jobID int64, am *time.Time,
 	return tx.Commit()
 }
 
-// NachweisErgaenzen speichert die Angaben, die nur der Nutzer kennt.
+// NachweisErgaenzen speichert die Angaben, die nur der Nutzer kennt. nil lässt eine Angabe, wie sie ist.
 func (s *Store) NachweisErgaenzen(ctx context.Context, jobID int64, a model.NachweisAngaben) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -147,8 +153,9 @@ func (s *Store) NachweisErgaenzen(ctx context.Context, jobID int64, a model.Nach
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO nachweis (job_id, strasse, plz_ort, kontaktperson, email, link, telefon, zuweisung_rav, pensum, absagegrund, geaendert)
 		VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
-		ON CONFLICT (job_id) DO UPDATE SET strasse = ?2, plz_ort = ?3, kontaktperson = ?4, email = ?5, link = ?6, telefon = ?7,
-			zuweisung_rav = ?8, pensum = ?9, absagegrund = ?10, geaendert = ?11`,
+		ON CONFLICT (job_id) DO UPDATE SET strasse = COALESCE(?2, strasse), plz_ort = COALESCE(?3, plz_ort), kontaktperson = COALESCE(?4, kontaktperson),
+			email = COALESCE(?5, email), link = COALESCE(?6, link), telefon = COALESCE(?7, telefon), zuweisung_rav = COALESCE(?8, zuweisung_rav),
+			pensum = COALESCE(?9, pensum), absagegrund = COALESCE(?10, absagegrund), geaendert = ?11`,
 		jobID, a.Strasse, a.PlzOrt, a.Kontaktperson, a.Email, a.Link, a.Telefon, a.ZuweisungRAV, a.Pensum, a.Absagegrund, zeitText(s.jetzt())); err != nil {
 		return err
 	}

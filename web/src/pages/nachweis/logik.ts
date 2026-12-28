@@ -60,7 +60,9 @@ export function felder(e: NachweisEintrag): Feld[] {
   return alle.map((f) => ({ ...f, fehlt: e.fehlt.includes(f.schluessel) })).filter((f) => f.wert || f.fehlt);
 }
 
-export const alsAngaben = (e: NachweisEintrag): NachweisAngaben => ({
+export const ORT_HINWEIS = 'Ohne deine Angabe steht hier der Arbeitsort aus dem Inserat. Die Adresse der Firma kann abweichen.';
+
+export const alsAngaben = (e: NachweisEintrag): Required<NachweisAngaben> => ({
   strasse: e.strasse,
   plz_ort: e.plz_ort,
   kontaktperson: e.kontaktperson,
@@ -71,6 +73,10 @@ export const alsAngaben = (e: NachweisEintrag): NachweisAngaben => ({
   pensum: e.pensum || null,
   absagegrund: e.absagegrund,
 });
+
+/** Nur was der Nutzer geändert hat: sonst würden Werte aus der Stelle zu seinen Angaben. */
+export const geaendert = (vorher: NachweisAngaben, a: NachweisAngaben): NachweisAngaben =>
+  Object.fromEntries(Object.entries(a).filter(([k, wert]) => wert !== vorher[k as keyof NachweisAngaben]));
 
 /** Nachtragen geht, solange die Bewerbung offen ist und Stellwerk sie nicht selbst verschickt oder verschicken wird. */
 export const kannVonHand = (b: Bewerbung) =>

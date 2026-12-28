@@ -17,7 +17,7 @@ const (
 	FormTelefonisch  = "telefonisch"
 )
 
-// NachweisAngaben ergänzt der Nutzer. nil = nichts gesagt.
+// NachweisAngaben ergänzt der Nutzer. nil = nichts gesagt, beim Speichern: unverändert. Leerer Text = bewusst leer.
 type NachweisAngaben struct {
 	Strasse       *string `json:"strasse"`
 	PlzOrt        *string `json:"plz_ort"`
@@ -40,7 +40,7 @@ type NachweisZeile struct {
 	Am                   time.Time
 	VonHand              bool
 	Form                 string        // nur von Hand
-	Weg                  Bewerbungsweg // Art und Adresse: beim Versand die verwendete, sonst die der Stelle
+	Weg                  Bewerbungsweg // Art und Adresse, die der Versand verwendet hat; leer bei von Hand
 	Zustand, Grund       string
 	UebertragenAm        *time.Time
 	Angaben              NachweisAngaben

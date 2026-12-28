@@ -3,7 +3,9 @@ package versand
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 	"unicode"
@@ -20,7 +22,16 @@ import (
 // auf ein Wochenende, verlängert das Gesetz bis zum nächsten Werktag. Der Job-Room übermittelt aber immer am 5.
 const nachweisFrist = 5
 
-const maxNachweisFeld = 200
+const (
+	maxNachweisFeld = 200
+	maxNachweisLink = 2000
+)
+
+var (
+	// keinePerson: Mail, Webadresse oder Telefonnummer. Im Kontakt einer Stelle steht oft so etwas statt eines Namens.
+	keinePerson = regexp.MustCompile(`@|://|(?i:www\.)|[\pL\d-]\.[a-z]{2,}|\d(?:[\s\p{Z}./()'–-]*\d){5,}`)
+	plz         = regexp.MustCompile(`\d{4}`)
+)
 
 var formNamen = map[string]string{
 	model.FormElektronisch: "elektronisch", model.FormBrieflich: "brieflich",
@@ -79,9 +90,13 @@ func nachweisEintrag(z model.NachweisZeile, zone *time.Location) model.NachweisE
 		}
 		return sonst
 	}
+	person := z.Kontakt
+	if keinePerson.MatchString(person) {
+		person = ""
+	}
 	e := model.NachweisEintrag{
 		JobID: z.JobID, Datum: z.Am.In(zone).Format(time.DateOnly), VonHand: z.VonHand, Form: z.Form, Firma: z.Firma, Titel: z.Titel,
-		Strasse: oder(a.Strasse, ""), PlzOrt: oder(a.PlzOrt, z.Ort), Kontaktperson: oder(a.Kontaktperson, z.Kontakt), Telefon: oder(a.Telefon, ""),
+		Strasse: oder(a.Strasse, ""), PlzOrt: oder(a.PlzOrt, z.Ort), Kontaktperson: oder(a.Kontaktperson, person), Telefon: oder(a.Telefon, ""),
 		ZuweisungRAV: a.ZuweisungRAV, Pensum: oder(a.Pensum, pensumArt(z.PensumMin, z.PensumMax)), Ergebnis: "offen",
 		Absagegrund: oder(a.Absagegrund, ""), Fehlt: []string{}, Zustand: z.Zustand, Grund: z.Grund, UebertragenAm: z.UebertragenAm,
 	}
@@ -89,13 +104,11 @@ func nachweisEintrag(z model.NachweisZeile, zone *time.Location) model.NachweisE
 		e.Form = model.FormElektronisch
 	}
 	var email, link string
-	if e.Form == model.FormElektronisch {
-		switch z.Weg.Art {
-		case model.WegMail:
-			email = z.Weg.Adresse
-		case model.WegFormular:
-			link = z.Weg.Adresse
-		}
+	switch z.Weg.Art {
+	case model.WegMail:
+		email = z.Weg.Adresse
+	case model.WegFormular:
+		link = z.Weg.Adresse
 	}
 	e.Email, e.Link = oder(a.Email, email), oder(a.Link, link)
 	switch z.Status {
@@ -110,7 +123,7 @@ func nachweisEintrag(z model.NachweisZeile, zone *time.Location) model.NachweisE
 		name  string
 		fehlt bool
 	}{
-		{"firma", e.Firma == ""}, {"strasse", e.Strasse == ""}, {"plz_ort", !strings.ContainsAny(e.PlzOrt, "0123456789")},
+		{"firma", e.Firma == ""}, {"strasse", e.Strasse == ""}, {"plz_ort", !plz.MatchString(e.PlzOrt)},
 		{"email", e.Form == model.FormElektronisch && e.Email == "" && e.Link == ""},
 		{"telefon", e.Form == model.FormTelefonisch && e.Telefon == ""},
 		{"zuweisung_rav", e.ZuweisungRAV == nil}, {"pensum", e.Pensum == ""},
@@ -173,15 +186,27 @@ func (d *Dienst) NachweisVonHand(ctx context.Context, jobID int64, datum, form s
 	})
 }
 
-// NachweisErgaenzen speichert die Angaben, die Stellwerk nicht kennt.
+// NachweisErgaenzen speichert die Angaben, die Stellwerk nicht kennt. Was nil ist, bleibt.
 func (d *Dienst) NachweisErgaenzen(ctx context.Context, jobID int64, a model.NachweisAngaben) error {
 	return d.nachweisFehler(ctx, func() error {
-		for _, f := range []*string{a.Strasse, a.PlzOrt, a.Kontaktperson, a.Email, a.Link, a.Telefon, a.Absagegrund} {
-			if f == nil {
+		for _, f := range []struct {
+			name string
+			wert *string
+			max  int
+		}{
+			{"Strasse und Nr.", a.Strasse, maxNachweisFeld}, {"PLZ und Ort", a.PlzOrt, maxNachweisFeld}, {"Kontaktperson", a.Kontaktperson, maxNachweisFeld},
+			{"E-Mail", a.Email, maxNachweisFeld}, {"Link zum Online-Formular", a.Link, maxNachweisLink}, {"Telefonnummer", a.Telefon, maxNachweisFeld},
+			{"Absagegrund", a.Absagegrund, maxNachweisFeld},
+		} {
+			if f.wert == nil {
 				continue
 			}
-			if *f = strings.TrimSpace(*f); utf8.RuneCountInString(*f) > maxNachweisFeld || strings.ContainsFunc(*f, unicode.IsControl) {
-				return ungueltig("Eine Angabe ist zu lang (höchstens 200 Zeichen) oder enthält ungültige Zeichen")
+			*f.wert = strings.TrimSpace(*f.wert)
+			if utf8.RuneCountInString(*f.wert) > f.max {
+				return ungueltig(fmt.Sprintf("«%s» ist zu lang, höchstens %d Zeichen", f.name, f.max))
+			}
+			if strings.ContainsFunc(*f.wert, unicode.IsControl) {
+				return ungueltig(fmt.Sprintf("«%s» darf keine Zeilenumbrüche oder Steuerzeichen enthalten", f.name))
 			}
 		}
 		if a.Email != nil && *a.Email != "" && !model.MailGueltig(*a.Email) {

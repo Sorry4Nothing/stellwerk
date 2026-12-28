@@ -1,5 +1,6 @@
 // Nachweis der Arbeitsbemühungen: alle Felder zum Kopieren in den Job-Room. Stellwerk überträgt nichts selbst.
 import { useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useSearchParams } from 'react-router';
 import { nachweisLesen, nachweisVonHand, nachweisZustand, useApi, type NachweisEintrag, type NachweisMonat, type NachweisZustand } from '../../api';
 import { Button, ButtonLink, FehlerZustand, LeerZustand, Skeleton, fehlerMeldung, isoZuCH, schweizerZeit, useSeitentitel, useToast, zahl } from '../../ui';
@@ -116,6 +117,12 @@ function Monat({ m, neuLaden, uhr }: { m: NachweisMonat; neuLaden: () => void; u
     />
   );
   const basis = dialog && { jobId: dialog.e.job_id, name: eintragName(dialog.e), onSchliessen: () => setDialog(null), onGespeichert: neuLaden };
+  /** Die Zeile mit dem Knopf wandert weg. Erst den Dialog schliessen: er gibt den Fokus sonst danach an sie zurück. */
+  function nachgetragen() {
+    neuLaden();
+    flushSync(() => setDialog(null));
+    titel.current?.focus();
+  }
 
   return (
     <div className="nw-seite">
@@ -175,8 +182,8 @@ function Monat({ m, neuLaden, uhr }: { m: NachweisMonat; neuLaden: () => void; u
 
       {basis && dialog.art === 'angaben' && <AngabenDialog {...basis} e={dialog.e} />}
       {basis && dialog.art === 'fehlschlag' && <FehlschlagDialog {...basis} />}
-      {basis && dialog.art === 'von-hand' && <VonHandDialog {...basis} start={dialog.e} uhr={uhr} />}
-      {basis && dialog.art === 'nachtragen' && <VonHandDialog {...basis} uhr={uhr} />}
+      {basis && dialog.art === 'von-hand' && <VonHandDialog {...basis} onGespeichert={nachgetragen} start={dialog.e} uhr={uhr} />}
+      {basis && dialog.art === 'nachtragen' && <VonHandDialog {...basis} onGespeichert={nachgetragen} uhr={uhr} />}
     </div>
   );
 }
