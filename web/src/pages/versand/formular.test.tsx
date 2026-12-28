@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FormularEingabe, VersandDetail } from '../../api';
@@ -62,7 +62,7 @@ describe('Formular ausfüllen', () => {
       los.click();
       los.click();
     });
-    expect(await screen.findByRole('heading', { name: 'Formular wird ausgefüllt' })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Formular wird ausgefüllt' })).toHaveFocus());
     expect(schreibend(aufrufe)).toEqual([['POST', '/jobs/1/formular/pruefen', LEER]]);
   });
 
@@ -231,7 +231,7 @@ describe('Ausgefülltes Formular', () => {
       speichern.click();
       speichern.click();
     });
-    expect(await screen.findByRole('heading', { name: 'Freigeben' })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Freigeben' })).toHaveFocus());
     expect(schreibend(aufrufe)).toEqual([['POST', '/jobs/1/formular/geprueft', { pruefsumme: 'formular-1' }]]);
   });
 

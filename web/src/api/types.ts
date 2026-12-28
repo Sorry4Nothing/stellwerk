@@ -72,6 +72,8 @@ export interface Dossier {
   version: number;
   json: string;
   erstellt: string;
+  /** false: aus der eigenen Vorlage, es gibt nur PDF. Fehlt bei älteren Antworten. */
+  word?: boolean;
 }
 
 export interface JobDetail extends Job {
@@ -540,6 +542,11 @@ export interface Einstellungen {
   beilagen_standard: string[];
   /** Bewerbungen pro Monat, 0 = kein Ziel */
   monatsziel: number;
+  /** Dossiers selbst erzeugen ab diesem Match (1 bis 100). 0 = aus. */
+  dossiers_ab_match: number;
+  /** Wendungen und Wörter, die im Anschreiben nicht vorkommen dürfen. */
+  floskeln: string[];
+  sperrwoerter: string[];
   claude: { port_aktiv: boolean; zuletzt: string | null };
 }
 
@@ -553,6 +560,9 @@ export interface EinstellungenPatch {
   beilagen_standard?: string[];
   /** 0 bis 100 */
   monatsziel?: number;
+  dossiers_ab_match?: number;
+  floskeln?: string[];
+  sperrwoerter?: string[];
 }
 
 export interface Beilage {
@@ -617,4 +627,170 @@ export interface Karte {
   /** Orte, die der Server noch nachschlägt: nach ein paar Sekunden nochmals laden. */
   ortungen_offen: number;
   treffer: KarteTreffer[];
+}
+
+// --- Meine Angaben (nur Dashboard) ---
+
+export interface AngabenEintrag {
+  zeit: string;
+  firma: string;
+  titel: string;
+  text: string;
+  technik: string;
+}
+/** Abschnitt am Rand des Lebenslaufs. Jede Zeile: Bezeichnung und Text. */
+export interface AngabenGruppe {
+  titel: string;
+  zeilen: [string, string][];
+}
+/** Inhalt von lebenslauf.json */
+export interface AngabenLebenslauf {
+  person: {
+    name: string;
+    beruf: string;
+    schwerpunkt: string;
+    strasse: string;
+    ort: string;
+    telefon: string;
+    mail: string;
+    web: string;
+    geboren: string;
+  };
+  lebenslauf: {
+    rand_1: AngabenGruppe[];
+    projekte: AngabenEintrag[];
+    beruf: AngabenEintrag[];
+    abschluss: string;
+    ausbildung: AngabenEintrag[];
+    rand_2: AngabenGruppe[];
+    homelab_text: string;
+    homelab: AngabenEintrag[];
+    weitere_projekte: AngabenEintrag[];
+    freizeit: AngabenEintrag[];
+  };
+}
+export interface BriefAuftrag {
+  von: string;
+  auftrag: string;
+  muster: string[];
+}
+export interface BriefBeispiel {
+  id: string;
+  wann: string;
+  text: string;
+}
+/** Inhalt von brief.json: das feste Gerüst des Anschreibens */
+export interface AngabenBrief {
+  regeln: { woerter_max: number; einstieg_woerter_max: number; firmensatz_woerter_max: number };
+  aufbau: string[];
+  einstieg: BriefAuftrag;
+  beispiele: BriefBeispiel[];
+  /** text enthält die Lücken {technik} und {firmensatz} */
+  werdegang: { text: string; technik_erlaubt: string[]; firmensatz: BriefAuftrag };
+  schluss: { du: string; sie: string };
+  gruss: string;
+}
+export interface AngabenStand {
+  /** 0 = noch nichts hochgeladen */
+  version: number;
+  aktualisiert: string | null;
+  lebenslauf: AngabenLebenslauf | null;
+  brief: AngabenBrief | null;
+  foto: boolean;
+  /** Alle drei Dateien da: Stellwerk nimmt die eigene Vorlage statt Word. */
+  vollstaendig: boolean;
+  /** Nur nach dem Speichern oder Hochladen gesetzt, sonst null. */
+  seiten: SeitenPruefung | null;
+}
+export interface SeitenPruefung {
+  /** false: nicht geprüft, der Grund steht in `grund` (z. B. Browser-Dienst nicht erreichbar) */
+  geprueft: boolean;
+  grund: string;
+  /** Fertige Sätze, z. B. «Lebenslauf, Seite 1: Der Hauptteil ist zu lang». Leer = alles passt. */
+  zu_lang: string[];
+}
+
+// --- Anschreiben ---
+
+export type AnschreibenZustand = 'laeuft' | 'entwurf' | 'fehler' | 'freigegeben' | 'verworfen';
+export type Anredeform = 'du' | 'sie';
+export interface BriefTeil {
+  text: string;
+  /** Wörtliche Textstelle aus dem Inserat. Fremder Text. */
+  beleg: string;
+  /** '' = der Teil fehlt */
+  von: '' | 'modell' | 'mcp' | 'hand';
+  /** Warum der Teil fehlt */
+  hinweis: string;
+}
+export interface AnschreibenKurz {
+  job_id: number;
+  firma: string;
+  titel: string;
+  ort: string;
+  match: number | null;
+  /** '' = für diese Stelle gibt es noch kein Anschreiben */
+  zustand: '' | AnschreibenZustand;
+  grund: string;
+  /** Kurze Sätze, die eine Freigabe verhindern, z. B. «Einstieg fehlt», «Startdatum ist vorbei». */
+  sperren: string[];
+  veraltet: boolean;
+  automatisch: boolean;
+  /** 0 = noch kein PDF */
+  dossier_version: number;
+  geaendert: string | null;
+}
+export interface AnschreibenUebersicht {
+  /** Angaben vollständig und Browser-Dienst eingerichtet */
+  bereit: boolean;
+  /** Was fehlt, als Satz. Leer, wenn bereit. */
+  fehlt: string;
+  /** Lokales Modell eingerichtet. Ohne schreibt nur der Nutzer selbst (oder der MCP-Weg). */
+  modell: boolean;
+  heute: number;
+  hoechstens: number;
+  stellen: AnschreibenKurz[];
+}
+export interface AnschreibenDetail extends AnschreibenKurz {
+  bereit: boolean;
+  fehlt: string;
+  modell: boolean;
+  /** Originaltext vorhanden. false: «Inserat-Text fehlt», Feld zum Einfügen zeigen. */
+  inserat_ok: boolean;
+  inserat: string;
+  form: Anredeform;
+  empfaenger: string[];
+  betreff: string;
+  anrede: string;
+  beispiel: string;
+  beispiele: BriefBeispiel[];
+  technik: string;
+  technik_erlaubt: string[];
+  einstieg: BriefTeil;
+  firmensatz: BriefTeil;
+  regeln: { woerter_max: number; einstieg_woerter_max: number; firmensatz_woerter_max: number };
+  /** Der fertige Text, Absatz für Absatz (Vorlesen, Kopieren). */
+  absaetze: string[];
+  /** Zur Freigabe zurückschicken. Leer, solange es nichts freizugeben gibt. */
+  pruefsumme: string;
+  /** Was das Inserat an Beilagen verlangt. Nur ein Vorschlag: gewählt wird mit PUT /jobs/{id}/beilagen. */
+  beilagen: {
+    verlangt: boolean;
+    /** Wörtliche Textstelle aus dem Inserat. Fremder Text. Leer = nichts verlangt. */
+    stelle: string;
+    /** Passende Dateien aus der Ablage, die noch nicht gewählt sind. */
+    vorschlag: string[];
+  };
+  freigegeben_am: string | null;
+}
+/** Nur geänderte Felder mitschicken. */
+export interface AnschreibenAenderung {
+  form?: Anredeform;
+  empfaenger?: string[];
+  betreff?: string;
+  anrede?: string;
+  beispiel?: string;
+  technik?: string;
+  einstieg?: string;
+  firmensatz?: string;
 }

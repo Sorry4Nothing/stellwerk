@@ -69,7 +69,7 @@ describe('Prüfen und freigeben', () => {
     expect(dialog).toHaveTextContent('Tannrain Software GmbH, jobs@tannrain.example');
     expect(schreibend(aufrufe)).toHaveLength(1); // die Rückfrage löst noch nichts aus
     await nutzer.click(within(dialog).getByRole('button', { name: 'Bewerbung verschicken' }));
-    expect(await screen.findByRole('heading', { name: 'Wird verschickt' })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Wird verschickt' })).toHaveFocus());
     expect(schreibend(aufrufe)).toEqual([
       ['PUT', '/jobs/1/versand', { empfaenger: 'jobs@tannrain.example', betreff: 'Bewerbung als Junior Softwareentwickler', text: 'Guten Tag\n\nAnbei meine Bewerbung.' }],
       ['POST', '/versand/freigabe', { eintraege: [{ job_id: 1, pruefsumme: 'summe-neu' }], datum: null, zeit: null }],

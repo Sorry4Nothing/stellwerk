@@ -185,6 +185,7 @@ type Dossier struct {
 	DocxPfad string    `json:"-"`
 	PDFPfad  string    `json:"-"`
 	Erstellt time.Time `json:"erstellt"`
+	Word     bool      `json:"word"` // false: aus der eigenen Vorlage, es gibt nur PDF
 }
 
 var (

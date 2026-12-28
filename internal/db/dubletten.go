@@ -524,6 +524,9 @@ func stellenZusammenfuehren(ctx context.Context, tx *sql.Tx, w, l int64) (verwor
 	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(version), 0) FROM dossier WHERE job_id = ?`, w).Scan(&version); err != nil {
 		return 0, err
 	}
+	if err := anschreibenUmziehen(ctx, tx, w, l, version, ids); err != nil {
+		return 0, err
+	}
 	for _, id := range ids {
 		version++
 		if _, err := tx.ExecContext(ctx, `UPDATE dossier SET job_id = ?, version = ? WHERE id = ?`, w, version, id); err != nil {
@@ -537,6 +540,29 @@ func stellenZusammenfuehren(ctx context.Context, tx *sql.Tx, w, l int64) (verwor
 		return 0, err
 	}
 	return verworfen, nil
+}
+
+// anschreibenUmziehen läuft vor dem Umnummerieren: dossiers sind die von l, basis ist die höchste Version von w.
+// Haben beide ein Anschreiben, bleibt das weiter gediehene, bei Gleichstand das von w. Eines, das gerade geschrieben
+// wird, gilt danach als unterbrochen: das Ergebnis fände seine Stelle nicht mehr. Kommen neue Versionen dahinter, ist seine Fassung nicht mehr die neueste
+// und die Freigabe verfällt.
+func anschreibenUmziehen(ctx context.Context, tx *sql.Tx, w, l int64, basis int, dossiers []int64) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM anschreiben WHERE job_id IN (?1, ?2) AND job_id != (SELECT job_id FROM anschreiben WHERE job_id IN (?1, ?2)
+		ORDER BY CASE zustand WHEN 'freigegeben' THEN 0 WHEN 'entwurf' THEN 1 WHEN 'verworfen' THEN 3 ELSE 2 END, job_id != ?1 LIMIT 1)`, w, l); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE anschreiben SET zustand = CASE WHEN dossier_version > 0 THEN 'entwurf' ELSE 'fehler' END,
+		grund = 'Das Schreiben wurde unterbrochen. Starte es nochmals.' WHERE job_id = ? AND zustand = 'laeuft'`, l); err != nil {
+		return err
+	}
+	if len(dossiers) > 0 {
+		if _, err := tx.ExecContext(ctx, `UPDATE anschreiben SET zustand = 'entwurf', freigegeben = NULL WHERE job_id = ? AND zustand = 'freigegeben'`, w); err != nil {
+			return err
+		}
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE anschreiben SET job_id = ?1, dossier_version = CASE WHEN dossier_version = 0 THEN 0 ELSE
+		?3 + (SELECT COUNT(*) FROM dossier d WHERE d.job_id = ?2 AND d.version <= anschreiben.dossier_version) END WHERE job_id = ?2`, w, l, basis)
+	return err
 }
 
 // versandUmziehen hängt den Versand von l an w. Ein geplanter, laufender, verschickter oder unklarer geht vor einem

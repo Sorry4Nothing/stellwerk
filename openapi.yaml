@@ -153,7 +153,8 @@ paths:
     parameters:
       - {$ref: "#/components/parameters/Id"}
       - {name: version, in: path, required: true, schema: {type: integer, minimum: 1}}
-      - {name: format, in: path, required: true, schema: {type: string, enum: [docx, pdf, anschreiben-docx, anschreiben-pdf, lebenslauf-docx, lebenslauf-pdf, gesamt-pdf, bewerbung-pdf], description: "docx = anschreiben-docx, pdf = gesamt-pdf (Anschreiben und Lebenslauf in einer Datei), bewerbung-pdf = mit Beilagen, nur auf dem Dashboard-Port und erst nach POST /jobs/{id}/bewerbung"}}
+      - {name: format, in: path, required: true, schema: {type: string, enum: [docx, pdf, anschreiben-docx, anschreiben-pdf, lebenslauf-docx, lebenslauf-pdf, gesamt-pdf, bewerbung-pdf, einspaltig-pdf], description: "einspaltig-pdf und fehlendes Word nur aus der eigenen Vorlage. docx = anschreiben-docx, pdf = gesamt-pdf (Anschreiben und Lebenslauf in einer Datei), bewerbung-pdf = mit Beilagen, nur auf dem Dashboard-Port und erst nach POST /jobs/{id}/bewerbung"}}
+      - {name: ansicht, in: query, schema: {type: string, enum: ["1"]}, description: "PDF im Rahmen zeigen statt herunterladen"}
     get:
       summary: Datei einer Dossier-Version laden
       operationId: dossierDatei
@@ -161,6 +162,175 @@ paths:
         "200": {description: Datei, content: {application/pdf: {}, "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {}}}
         "403": {$ref: "#/components/responses/Fehler"}  # bewerbung-pdf auf dem API-Port
         "404": {$ref: "#/components/responses/Fehler"}
+  /angaben:
+    get:
+      tags: [anschreiben]
+      summary: Eigene Angaben für Anschreiben und Lebenslauf (nur auf dem Dashboard-Port, sonst 403)
+      operationId: angabenLesen
+      responses:
+        "200": {description: Neueste Fassung, content: {application/json: {schema: {$ref: "#/components/schemas/AngabenStand"}}}}
+        "403": {$ref: "#/components/responses/Fehler"}
+        "501": {$ref: "#/components/responses/Fehler"}
+  /angaben/hochladen:
+    post:
+      tags: [anschreiben]
+      summary: lebenslauf.json, brief.json und foto.png hochladen, einzeln oder als ein ZIP (nur auf dem Dashboard-Port, sonst 403)
+      operationId: angabenHochladen
+      requestBody:
+        required: true
+        content: {multipart/form-data: {schema: {type: object, required: [datei], properties: {datei: {type: array, maxItems: 3, items: {type: string, format: binary}}}}}}
+      responses:
+        "200": {description: Neue Fassung mit Prüfung der Seiten, content: {application/json: {schema: {$ref: "#/components/schemas/AngabenStand"}}}}
+        "400": {$ref: "#/components/responses/Fehler"}
+        "403": {$ref: "#/components/responses/Fehler"}
+        "413": {$ref: "#/components/responses/Fehler"}
+        "422": {$ref: "#/components/responses/Fehler"}
+        "501": {$ref: "#/components/responses/Fehler"}
+  /angaben/lebenslauf:
+    put:
+      tags: [anschreiben]
+      summary: Lebenslauf ändern, die vorherige Fassung bleibt (nur auf dem Dashboard-Port, sonst 403)
+      operationId: angabenLebenslauf
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, additionalProperties: false, required: [version, lebenslauf], properties: {version: {type: integer, description: "Fassung, von der die Änderung ausgeht"}, lebenslauf: {type: object, description: "Aufbau wie lebenslauf.json"}}}}}
+      responses:
+        "200": {description: Neue Fassung mit Prüfung der Seiten, content: {application/json: {schema: {$ref: "#/components/schemas/AngabenStand"}}}}
+        "403": {$ref: "#/components/responses/Fehler"}
+        "409": {$ref: "#/components/responses/Fehler"}
+        "422": {$ref: "#/components/responses/Fehler"}
+        "501": {$ref: "#/components/responses/Fehler"}
+  /angaben/brief:
+    put:
+      tags: [anschreiben]
+      summary: Gerüst des Anschreibens ändern, die vorherige Fassung bleibt (nur auf dem Dashboard-Port, sonst 403)
+      operationId: angabenBrief
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, additionalProperties: false, required: [version, brief], properties: {version: {type: integer, description: "Fassung, von der die Änderung ausgeht"}, brief: {type: object, description: "Aufbau wie brief.json"}}}}}
+      responses:
+        "200": {description: Neue Fassung mit Prüfung der Seiten, content: {application/json: {schema: {$ref: "#/components/schemas/AngabenStand"}}}}
+        "403": {$ref: "#/components/responses/Fehler"}
+        "409": {$ref: "#/components/responses/Fehler"}
+        "422": {$ref: "#/components/responses/Fehler"}
+        "501": {$ref: "#/components/responses/Fehler"}
+  /angaben/foto:
+    get:
+      tags: [anschreiben]
+      summary: Foto einer Fassung (nur auf dem Dashboard-Port, sonst 403)
+      operationId: angabenFoto
+      parameters:
+        - {name: v, in: query, required: true, schema: {type: integer, minimum: 1}, description: Fassung}
+      responses:
+        "200": {description: PNG, content: {image/png: {schema: {type: string, format: binary}}}}
+        "403": {$ref: "#/components/responses/Fehler"}
+        "404": {$ref: "#/components/responses/Fehler"}
+        "501": {$ref: "#/components/responses/Fehler"}
+  /anschreiben:
+    get:
+      tags: [anschreiben]
+      summary: Anschreiben zu Stellen, die noch nicht beworben sind
+      operationId: anschreibenListe
+      responses:
+        "200": {description: Übersicht, content: {application/json: {schema: {$ref: "#/components/schemas/AnschreibenUebersicht"}}}}
+        "501": {$ref: "#/components/responses/Fehler"}
+  /jobs/{id}/anschreiben:
+    parameters: [{$ref: "#/components/parameters/Id"}]
+    get:
+      tags: [anschreiben]
+      summary: Anschreiben einer Stelle mit Texten, Belegen und Regeln
+      operationId: anschreibenLesen
+      responses:
+        "200": {description: Stand, content: {application/json: {schema: {$ref: "#/components/schemas/AnschreibenDetail"}}}}
+        "404": {$ref: "#/components/responses/Fehler"}
+        "501": {$ref: "#/components/responses/Fehler"}
+    put:
+      tags: [anschreiben]
+      summary: Texte ändern und das PDF neu erzeugen. Hebt eine Freigabe auf (nur auf dem Dashboard-Port, sonst 403)
+      operationId: anschreibenAendern
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/AnschreibenAenderung"}}}
+      responses:
+        "200": {description: Stand, content: {application/json: {schema: {$ref: "#/components/schemas/AnschreibenDetail"}}}}
+        "403": {$ref: "#/components/responses/Fehler"}
+        "404": {$ref: "#/components/responses/Fehler"}
+        "409": {$ref: "#/components/responses/Fehler"}
+        "422": {$ref: "#/components/responses/Fehler"}
+        "501": {$ref: "#/components/responses/Fehler"}
+  /jobs/{id}/anschreiben/teile:
+    parameters: [{$ref: "#/components/parameters/Id"}]
+    put:
+      tags: [anschreiben]
+      summary: Einstieg und Firmensatz vorschlagen, zum Beispiel über den MCP-Server. Gleiche Prüfungen wie für das Modell, freigegeben wird nur im Dashboard
+      operationId: anschreibenTeile
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, additionalProperties: false, properties: {einstieg: {$ref: "#/components/schemas/AnschreibenVorschlag"}, firmensatz: {$ref: "#/components/schemas/AnschreibenVorschlag"}}}}}
+      responses:
+        "200": {description: Stand, content: {application/json: {schema: {$ref: "#/components/schemas/AnschreibenDetail"}}}}
+        "404": {$ref: "#/components/responses/Fehler"}
+        "409": {$ref: "#/components/responses/Fehler"}
+        "422": {$ref: "#/components/responses/Fehler"}
+        "501": {$ref: "#/components/responses/Fehler"}
+  /jobs/{id}/anschreiben/schreiben:
+    parameters: [{$ref: "#/components/parameters/Id"}]
+    post:
+      tags: [anschreiben]
+      summary: Vom lokalen Modell im Hintergrund schreiben lassen (nur auf dem Dashboard-Port, sonst 403)
+      operationId: anschreibenSchreiben
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, additionalProperties: false, properties: {teil: {type: string, enum: ["", einstieg, firmensatz], description: "leer = alles ausser Texten von Hand"}}}}}
+      responses:
+        "200": {description: Gestartet, content: {application/json: {schema: {$ref: "#/components/schemas/AnschreibenDetail"}}}}
+        "403": {$ref: "#/components/responses/Fehler"}
+        "404": {$ref: "#/components/responses/Fehler"}
+        "409": {$ref: "#/components/responses/Fehler"}
+        "422": {$ref: "#/components/responses/Fehler"}
+        "501": {$ref: "#/components/responses/Fehler"}
+  /jobs/{id}/anschreiben/freigeben:
+    parameters: [{$ref: "#/components/parameters/Id"}]
+    post:
+      tags: [anschreiben]
+      summary: Genau diese Fassung für den Versand freigeben (nur auf dem Dashboard-Port, sonst 403)
+      operationId: anschreibenFreigeben
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, additionalProperties: false, required: [pruefsumme], properties: {pruefsumme: {type: string}}}}}
+      responses:
+        "200": {description: Stand, content: {application/json: {schema: {$ref: "#/components/schemas/AnschreibenDetail"}}}}
+        "403": {$ref: "#/components/responses/Fehler"}
+        "404": {$ref: "#/components/responses/Fehler"}
+        "409": {$ref: "#/components/responses/Fehler"}
+        "501": {$ref: "#/components/responses/Fehler"}
+  /jobs/{id}/anschreiben/verwerfen:
+    parameters: [{$ref: "#/components/parameters/Id"}]
+    post:
+      tags: [anschreiben]
+      summary: Anschreiben weglegen, die Texte bleiben (nur auf dem Dashboard-Port, sonst 403)
+      operationId: anschreibenVerwerfen
+      responses:
+        "200": {description: Stand, content: {application/json: {schema: {$ref: "#/components/schemas/AnschreibenDetail"}}}}
+        "403": {$ref: "#/components/responses/Fehler"}
+        "404": {$ref: "#/components/responses/Fehler"}
+        "409": {$ref: "#/components/responses/Fehler"}
+        "501": {$ref: "#/components/responses/Fehler"}
+  /jobs/{id}/inserat-text:
+    parameters: [{$ref: "#/components/parameters/Id"}]
+    put:
+      tags: [anschreiben]
+      summary: Originaltext des Inserats einfügen (nur auf dem Dashboard-Port, sonst 403)
+      operationId: inseratText
+      requestBody:
+        required: true
+        content: {application/json: {schema: {type: object, additionalProperties: false, required: [text], properties: {text: {type: string, minLength: 100, maxLength: 50000}}}}}
+      responses:
+        "200": {description: Stand, content: {application/json: {schema: {$ref: "#/components/schemas/AnschreibenDetail"}}}}
+        "403": {$ref: "#/components/responses/Fehler"}
+        "404": {$ref: "#/components/responses/Fehler"}
+        "422": {$ref: "#/components/responses/Fehler"}
+        "501": {$ref: "#/components/responses/Fehler"}
   /ablage:
     get:
       summary: Zustand der Ablage (STELLWERK_ABLAGE) und wählbare Beilagen
@@ -740,7 +910,107 @@ components:
         job_id: {type: integer, format: int64}
         version: {type: integer}
         json: {type: string}
+        word: {type: boolean, description: "false = aus der eigenen Vorlage, es gibt nur PDF"}
         erstellt: {type: string, format: date-time}
+    AngabenStand:
+      type: object
+      properties:
+        version: {type: integer, description: "0 = noch nichts hochgeladen"}
+        aktualisiert: {type: string, format: date-time, nullable: true}
+        lebenslauf: {type: object, nullable: true, description: "Aufbau wie lebenslauf.json"}
+        brief: {type: object, nullable: true, description: "Aufbau wie brief.json"}
+        foto: {type: boolean}
+        vollstaendig: {type: boolean, description: "Alle drei Teile da: Stellwerk nimmt die eigene Vorlage statt Word"}
+        seiten:
+          type: object
+          nullable: true
+          description: Nur nach einer Änderung
+          properties:
+            geprueft: {type: boolean}
+            grund: {type: string, description: "Warum nicht geprüft"}
+            zu_lang: {type: array, items: {type: string}, description: "Welche Seite zu lang ist, leer = alles passt"}
+    AnschreibenTeil:
+      type: object
+      properties:
+        text: {type: string}
+        beleg: {type: string, description: "Wörtliche Textstelle aus dem Inserat (fremder Inhalt)"}
+        von: {type: string, enum: ["", modell, mcp, hand]}
+        hinweis: {type: string, description: "Warum der Teil fehlt"}
+    AnschreibenVorschlag:
+      type: object
+      additionalProperties: false
+      required: [text, beleg]
+      properties:
+        text: {type: string}
+        beleg: {type: string, description: "Muss wörtlich im Inserat stehen"}
+    AnschreibenKurz:
+      type: object
+      properties:
+        job_id: {type: integer, format: int64}
+        firma: {type: string}
+        titel: {type: string}
+        ort: {type: string}
+        match: {type: integer, nullable: true}
+        zustand: {type: string, enum: ["", laeuft, entwurf, fehler, freigegeben, verworfen]}
+        grund: {type: string}
+        sperren: {type: array, items: {type: string}, description: "Was die Freigabe verhindert"}
+        veraltet: {type: boolean, description: "Die Angaben haben sich seither geändert"}
+        automatisch: {type: boolean}
+        dossier_version: {type: integer, description: "0 = kein PDF"}
+        geaendert: {type: string, format: date-time, nullable: true}
+    AnschreibenUebersicht:
+      type: object
+      properties:
+        bereit: {type: boolean}
+        fehlt: {type: string}
+        modell: {type: boolean}
+        heute: {type: integer, description: Heute selbst erzeugt}
+        hoechstens: {type: integer}
+        stellen: {type: array, items: {$ref: "#/components/schemas/AnschreibenKurz"}}
+    AnschreibenDetail:
+      allOf:
+        - {$ref: "#/components/schemas/AnschreibenKurz"}
+        - type: object
+          properties:
+            bereit: {type: boolean}
+            fehlt: {type: string}
+            modell: {type: boolean}
+            inserat_ok: {type: boolean, description: "false = Originaltext fehlt, es wird nichts geschrieben"}
+            inserat: {type: string, description: Fremder Inhalt}
+            form: {type: string, enum: [du, sie]}
+            empfaenger: {type: array, items: {type: string}}
+            betreff: {type: string}
+            anrede: {type: string}
+            beispiel: {type: string}
+            beispiele: {type: array, items: {type: object, properties: {id: {type: string}, wann: {type: string}, text: {type: string}}}}
+            technik: {type: string}
+            technik_erlaubt: {type: array, items: {type: string}}
+            einstieg: {$ref: "#/components/schemas/AnschreibenTeil"}
+            firmensatz: {$ref: "#/components/schemas/AnschreibenTeil"}
+            regeln: {type: object, properties: {woerter_max: {type: integer}, einstieg_woerter_max: {type: integer}, firmensatz_woerter_max: {type: integer}}}
+            absaetze: {type: array, items: {type: string}}
+            pruefsumme: {type: string, description: "Zur Freigabe zurückschicken, leer = nichts freizugeben"}
+            beilagen:
+              type: object
+              description: Was das Inserat verlangt. Stellwerk wählt nie selbst.
+              properties:
+                verlangt: {type: boolean}
+                stelle: {type: string, description: "Wörtliche Textstelle (fremder Inhalt)"}
+                vorschlag: {type: array, items: {type: string}}
+            freigegeben_am: {type: string, format: date-time, nullable: true}
+    AnschreibenAenderung:
+      type: object
+      additionalProperties: false
+      description: Nur geänderte Felder. Ohne Feld entsteht das PDF mit den heutigen Angaben neu.
+      properties:
+        form: {type: string, enum: [du, sie]}
+        empfaenger: {type: array, maxItems: 6, items: {type: string, maxLength: 200}}
+        betreff: {type: string, maxLength: 200}
+        anrede: {type: string, maxLength: 200}
+        beispiel: {type: string}
+        technik: {type: string}
+        einstieg: {type: string}
+        firmensatz: {type: string}
     FirmenFortschritt:
       type: object
       properties:
@@ -1060,6 +1330,9 @@ components:
             aktiv: {type: boolean}
             zeiten: {type: array, maxItems: 8, items: {type: string, pattern: "^[0-2][0-9]:[0-5][0-9]$"}}
         monatsziel: {type: integer, minimum: 0, maximum: 100, description: "Bewerbungen pro Monat, Vorgabe 8, 0 = keines"}
+        dossiers_ab_match: {type: integer, minimum: 0, maximum: 100, description: "Dossiers selbst erzeugen ab diesem Match, 0 = aus. Ändern nur auf dem Dashboard-Port"}
+        floskeln: {type: array, maxItems: 200, items: {type: string, maxLength: 80}}
+        sperrwoerter: {type: array, maxItems: 200, items: {type: string, maxLength: 80}}
         beilagen_standard: {type: array, items: {type: string}, description: "Beilagen für IT-Stellen, solange bei der Bewerbung nichts gewählt ist"}
         claude:
           type: object
@@ -1083,6 +1356,9 @@ components:
             aktiv: {type: boolean}
             zeiten: {type: array, maxItems: 8, items: {type: string}}
         monatsziel: {type: integer, minimum: 0, maximum: 100}
+        dossiers_ab_match: {type: integer, minimum: 0, maximum: 100, description: "Dossiers selbst erzeugen ab diesem Match, 0 = aus. Ändern nur auf dem Dashboard-Port"}
+        floskeln: {type: array, maxItems: 200, items: {type: string, maxLength: 80}, description: "Nur auf dem Dashboard-Port, sonst 403"}
+        sperrwoerter: {type: array, maxItems: 200, items: {type: string, maxLength: 80}, description: "Nur auf dem Dashboard-Port, sonst 403"}
         beilagen_standard: {type: array, maxItems: 20, items: {type: string}, description: "Nur auf dem Dashboard-Port, sonst 403"}
     Ablage:
       type: object
