@@ -1,0 +1,54 @@
+name: Browser
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    paths:
+      - "browser/**"
+      - ".github/workflows/browser.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    name: Browser-Dienst (Python-Tests mit Chromium)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: browser/requirements*.txt
+      - name: Python-Pakete und Chromium installieren
+        run: |
+          pip install -r browser/requirements-test.txt
+          playwright install --with-deps --only-shell chromium
+      # Ubuntu sperrt Namensräume für Programme ohne AppArmor-Profil. Die Chromium-Sandbox braucht sie.
+      - name: Namensräume erlauben
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Tests
+        run: pytest browser -n 2
+
+  docker:
+    name: Browser-Image (Bau und Start gehärtet)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t stellwerk-browser browser
+      - name: Namensräume erlauben
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # /health antwortet erst, wenn Chromium mit Sandbox einmal gestartet ist.
+      - name: Start wie im Betrieb
+        run: |
+          docker run -d --name browser --init --read-only --cap-drop ALL \
+            --security-opt no-new-privileges:true --security-opt seccomp=browser/seccomp.json \
+            --tmpfs /tmp:size=512m,mode=1777 -e BROWSER_TOKEN="$(openssl rand -hex 32)" stellwerk-browser
+          for _ in $(seq 30); do
+            docker exec browser python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/health')" 2>/dev/null && exit 0
+            sleep 1
+          done
+          docker logs browser
+          exit 1
