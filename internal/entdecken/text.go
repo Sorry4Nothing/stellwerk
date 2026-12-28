@@ -11,18 +11,23 @@ import (
 	"github.com/Sorry4Nothing/stellwerk/internal/crawler/firmen"
 	"github.com/Sorry4Nothing/stellwerk/internal/model"
 	"github.com/Sorry4Nothing/stellwerk/internal/store"
+	"github.com/Sorry4Nothing/stellwerk/internal/vorfilter"
 )
 
 const (
 	// textFrist: pro Stelle versuchen wir höchstens einmal in dieser Zeit, den Text zu holen.
 	textFrist = 7 * 24 * time.Hour
+	// eigeneFrist gilt, wenn die Seite der Stelle bei der Firma bekannt ist: ein Abruf genügt.
+	eigeneFrist = 24 * time.Hour
 	// textMax: so viele Stellen mit bekannter Firma je Durchgang.
 	textMax = 20
+	// eigeneMax: so viele bekannte Stellenseiten je Durchgang.
+	eigeneMax = 60
 )
 
 // TextSpeicher ist, was TextErgaenzer von der Datenbank braucht (store.Store).
 type TextSpeicher interface {
-	JobsOhneText(ctx context.Context, vor time.Time) ([]model.Job, error)
+	JobsOhneText(ctx context.Context, vor, vorEigene time.Time) ([]model.Job, error)
 	Job(ctx context.Context, id int64) (model.Job, error)
 	TextVersuchVermerken(ctx context.Context, id int64) error
 	FirmenBekannt(ctx context.Context) ([]store.FirmaSeite, error)
@@ -34,8 +39,8 @@ type TextSpeicher interface {
 	WegeAusTextNachtragen(ctx context.Context) (int, error)
 }
 
-// TextErgaenzer holt den fehlenden Inserat-Text von Stellen (meist aus Job-Mails)
-// bei der Firma und bestimmt, wohin die Bewerbung geht. Gesucht wird nur bei Firmen,
+// TextErgaenzer holt den fehlenden Inserat-Text von Stellen bei der Firma: zuerst von der Seite der Stelle,
+// wenn eine Firmen-Quelle sie nennt, sonst über die Karriereseite (Stellen aus Job-Mails). Er bestimmt, wohin die Bewerbung geht. Gesucht wird nur bei Firmen,
 // die Stellwerk schon kennt (Firmenliste aus OpenStreetMap oder Firmen-Quelle); eine
 // Websuche oder geratene Adressen gibt es nicht, und der Link aus der Mail wird nie
 // abgerufen. Abgerufen wird nur über Client.
@@ -60,7 +65,7 @@ type firmenseite struct {
 }
 
 // Ergaenzen geht die Stellen ohne Text durch, bei denen die letzte Suche mehr als
-// sieben Tage her ist. Eine Stelle bekommt nur dann Text, wenn auf der Karriereseite
+// sieben Tage her ist (mit bekannter Stellenseite: ein Tag). Eine Stelle bekommt nur dann Text, wenn auf der Karriereseite
 // der Firma genau ein Text zu einer Stelle mit ähnlichem Titel gehört (model.Merkmale.GleicheStelle);
 // im Zweifel bleibt sie, wie sie ist. Der Text der Firmenseite hat Rang 3 und ersetzt nach den Regeln aus
 // model.TextErsetzt. Ohne Treffer wird eine allgemeine Adresse der Firma vorgeschlagen, sonst gilt der Weg
@@ -69,15 +74,21 @@ func (t *TextErgaenzer) Ergaenzen(ctx context.Context) {
 	if _, err := t.Speicher.WegeAusTextNachtragen(ctx); err != nil && ctx.Err() == nil {
 		t.Log.Warn("Bewerbungswege aus Texten bestimmen fehlgeschlagen", "fehler", err)
 	}
-	jobs, err := t.Speicher.JobsOhneText(ctx, t.jetzt().Add(-textFrist))
+	jobs, err := t.Speicher.JobsOhneText(ctx, t.jetzt().Add(-textFrist), t.jetzt().Add(-eigeneFrist))
 	if err != nil || len(jobs) == 0 {
 		if err != nil && ctx.Err() == nil {
 			t.Log.Warn("Stellen ohne Text lesen fehlgeschlagen", "fehler", err)
 		}
 		return
 	}
-	jobs = textReihenfolge(jobs, t.Passt)
-	bekannt, err := t.firmenseiten(ctx)
+	quellen, err := t.Speicher.Quellen(ctx)
+	if err != nil {
+		t.Log.Warn("Quellen lesen fehlgeschlagen", "fehler", err)
+		return
+	}
+	eigene := eigeneQuellen(quellen)
+	jobs = textReihenfolge(jobs, t.Passt, func(j model.Job) bool { return len(eigeneSeiten(j, eigene)) > 0 })
+	bekannt, err := t.firmenseiten(ctx, quellen)
 	if err != nil {
 		t.Log.Warn("Firmenseiten lesen fehlgeschlagen", "fehler", err)
 		return
@@ -86,11 +97,30 @@ func (t *TextErgaenzer) Ergaenzen(ctx context.Context) {
 	if grenze <= 0 {
 		grenze = textMax
 	}
-	h := &merker{h: t.Client, seiten: map[string]gemerkt{}}
-	versucht, ergaenzt := 0, 0
+	h := &merker{h: t.Client, seiten: map[string]gemerkt{}, zu: map[string]error{}}
+	versucht, ergaenzt, gelesen := 0, 0, 0
 	for _, j := range jobs {
 		if ctx.Err() != nil {
 			break
+		}
+		if seiten := eigeneSeiten(j, eigene); len(seiten) > 0 {
+			if gelesen >= eigeneMax {
+				continue
+			}
+			gelesen++
+			fertig := t.eigeneLesen(ctx, h, j, seiten)
+			if ctx.Err() != nil {
+				return
+			}
+			if fertig {
+				ergaenzt++
+				t.vermerken(ctx, j.ID)
+				continue
+			}
+		}
+		if j.Vorfilter == model.VorfilterAus && vorfilter.Art(j.VorfilterGrund) != vorfilter.ArtTitelProfil {
+			t.vermerken(ctx, j.ID) // aussortiert: die eigene Seite genügt, gesucht wird nicht
+			continue
 		}
 		kandidaten := bekannt[model.FirmaKey(j.Firma, j.Ort)]
 		// Firma unbekannt oder gesperrt: nichts abrufen, nichts raten. Das zählt nicht zur Obergrenze.
@@ -118,13 +148,83 @@ func (t *TextErgaenzer) Ergaenzen(ctx context.Context) {
 		} else if err := t.wegFesthalten(ctx, j.ID, weg); err != nil {
 			t.Log.Error("Bewerbungsweg speichern", "stelle", j.ID, "fehler", err)
 		}
-		if err := t.Speicher.TextVersuchVermerken(ctx, j.ID); err != nil {
-			t.Log.Error("Versuch vermerken", "stelle", j.ID, "fehler", err)
+		t.vermerken(ctx, j.ID)
+	}
+	if versucht+gelesen > 0 {
+		t.Log.Info("Fehlende Inserat-Texte gesucht", "versucht", versucht, "stellenseiten", gelesen, "ergaenzt", ergaenzt)
+	}
+}
+
+func (t *TextErgaenzer) vermerken(ctx context.Context, id int64) {
+	if err := t.Speicher.TextVersuchVermerken(ctx, id); err != nil {
+		t.Log.Error("Versuch vermerken", "stelle", id, "fehler", err)
+	}
+}
+
+// eigeneQuellen sind die Firmen-Quellen, die abgerufen werden dürfen.
+func eigeneQuellen(quellen []model.Quelle) map[int64]*firmenseite {
+	aus := map[int64]*firmenseite{}
+	for _, q := range quellen {
+		if q.Art == model.ArtFirma && q.Aktiv && q.Zustand != model.ZustandAngehalten {
+			aus[q.ID] = &firmenseite{name: q.Name, host: hostSchluessel(q.Adresse), karriere: q.Adresse, quelleID: q.ID}
 		}
 	}
-	if versucht > 0 {
-		t.Log.Info("Fehlende Inserat-Texte gesucht", "versucht", versucht, "ergaenzt", ergaenzt)
+	return aus
+}
+
+type eigeneSeite struct {
+	*firmenseite
+	adresse string
+}
+
+// eigeneSeiten sind die Seiten der Stelle selbst, die eine Firmen-Quelle genannt hat. Links aus Mails und
+// gesperrte Portale gehören nie dazu.
+func eigeneSeiten(j model.Job, quellen map[int64]*firmenseite) (aus []eigeneSeite) {
+	for _, f := range j.Fundorte {
+		if s := quellen[f.QuelleID]; s != nil && !s.gesperrt && f.URL != "" && f.URL != s.karriere && !model.PortalGesperrt(f.URL) {
+			aus = append(aus, eigeneSeite{s, f.URL})
+		}
 	}
+	return aus
+}
+
+// eigeneLesen holt den Text von der Seite der Stelle. Gehört die Seite zu keiner Stelle, wird ihr Text ebenfalls
+// gespeichert: daran erkennt der Vorfilter sie als «Keine ausgeschriebene Stelle», auch in späteren Läufen.
+func (t *TextErgaenzer) eigeneLesen(ctx context.Context, h firmen.Holer, j model.Job, seiten []eigeneSeite) bool {
+	for _, s := range seiten {
+		if s.gesperrt {
+			continue
+		}
+		n, keine, err := firmen.Stellenseite(ctx, h, model.Quelle{ID: s.quelleID, Name: s.name, Adresse: s.karriere}, s.adresse, j.Titel)
+		if ctx.Err() != nil {
+			return false
+		}
+		if hart(err) {
+			t.sperren(ctx, s.firmenseite, err)
+			continue
+		}
+		if err != nil {
+			t.Log.Debug("Stellenseite nicht lesbar", "stelle", j.ID, "fehler", err)
+			continue
+		}
+		if n.Text == "" {
+			continue
+		}
+		neu := model.NeueStelle{Titel: j.Titel, Firma: j.Firma, Ort: j.Ort, Text: n.Text, TextRang: model.TextRangFirmenseite,
+			URL: s.adresse, QuelleID: s.quelleID}
+		if !keine {
+			neu.Weg = n.Weg
+		}
+		if _, _, err := t.Speicher.StelleSpeichern(ctx, neu); err != nil {
+			t.Log.Error("Text speichern", "stelle", j.ID, "fehler", err)
+			return false
+		}
+		if t.NachText != nil {
+			t.NachText(ctx, j.ID)
+		}
+		return true
+	}
+	return false
 }
 
 // wegFesthalten speichert den Vorschlag. Ohne Vorschlag gilt «keiner», mit dem Link der Stelle als Fundstelle,
@@ -301,11 +401,7 @@ func (t *TextErgaenzer) lesen(ctx context.Context, h firmen.Holer, j model.Job, 
 
 // firmenseiten ordnet die bekannten Firmen ihrem Namen zu (nach model.FirmaKey): die Firmen der Prüfung und
 // die Firmen-Quellen. Ist eine Quelle angehalten oder abgeschaltet, wird bei dieser Firma nichts abgerufen.
-func (t *TextErgaenzer) firmenseiten(ctx context.Context) (map[string][]*firmenseite, error) {
-	quellen, err := t.Speicher.Quellen(ctx)
-	if err != nil {
-		return nil, err
-	}
+func (t *TextErgaenzer) firmenseiten(ctx context.Context, quellen []model.Quelle) (map[string][]*firmenseite, error) {
 	liste, err := t.Speicher.FirmenBekannt(ctx)
 	if err != nil {
 		return nil, err
@@ -382,6 +478,7 @@ func (t *TextErgaenzer) jetzt() time.Time {
 type merker struct {
 	h      firmen.Holer
 	seiten map[string]gemerkt
+	zu     map[string]error // Hosts, die in diesem Durchgang gesperrt haben: dort fragt nichts mehr an
 	bytes  int
 }
 
@@ -396,7 +493,14 @@ func (m *merker) Holen(ctx context.Context, adresse string) (*crawler.Antwort, e
 	if g, ok := m.seiten[adresse]; ok {
 		return g.a, g.err
 	}
+	host := hostSchluessel(adresse)
+	if err := m.zu[host]; err != nil {
+		return nil, err
+	}
 	a, err := m.h.Holen(ctx, adresse)
+	if errors.Is(err, crawler.ErrGesperrt) {
+		m.zu[host] = err
+	}
 	if a != nil {
 		m.bytes += len(a.Body)
 	}

@@ -176,6 +176,7 @@ func lesbar(seite *crawler.Antwort) *xhtml.Node {
 		return nil
 	}
 	ohneSkripte(doc, 0)
+	linksMitBase(doc, seite.URL)
 	return doc
 }
 

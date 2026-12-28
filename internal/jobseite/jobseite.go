@@ -21,10 +21,16 @@ var (
 
 	// navigation: Titel, die nie eine Stelle nennen, egal was sonst darin steht.
 	navigation = regexp.MustCompile(`(?i)^/|^(?:so (?:sind wir|profitierst|arbeiten wir|bewirbst|funktioniert|machst)|(?:details|stellen?|jobs?) (?:anzeigen|ansehen)$|(?:alle|all|offene|aktuelle|neue|weitere|unsere|our|open|current) (?:jobs?|stellen|stellenangebote|jobangebote|vakanzen|bewerbungstipps|positions|vacancies)\b` +
-		`|(?:search|explore|view|see|look for|find|browse) .*\bjobs?\b|job offers?$|schnellbewerbung$|online[- ]?bewerbungsformular$|stellenangebote? (?:bei|der|des)\b|karrieremöglichkeiten$|karriere[- ]podcast|nutzungsbestimmung|einverständniserklärung|(?:unser |der )?bewerbungsprozess|deine ansprechperson)`)
+		`|(?:search|explore|view|see|look for|find|browse) .*\bjobs?\b|job offers?$|schnellbewerbung$|online[- ]?bewerbungsformular$|stellenangebote? (?:bei|der|des)\b|karrieremöglichkeiten$|karriere[- ]podcast|nutzungsbestimmung|einverständniserklärung|(?:unser |der )?bewerbungsprozess|deine ansprechperson|lehrstellen(?:datenbank|börse|verzeichnis)|verzeichnis offener )|^(?:was|wie|warum|wieso|weshalb|what|how|why)\b.*\?$`)
 	// jobseitenTitel gelten nur ohne Berufsbezeichnung im Titel.
 	jobseitenTitel = regexp.MustCompile(`(?i)\bteil (?:unseres|des|eines|vom|von unserem) .*\bteams?\b|\b(?:komm|join|bereichere|verstärke) .*\bteam\b|\bjoin us\b|\b(?:jobs?|karriere|careers?|stellen)\s*(?:&|\+|und|and|\|)|(?:&|\+|und|and|\|)\s*(?:jobs?|karriere|careers?|stellen)\b` +
-		`|^(?:jobs?|karriere|careers?|stellen)\b(?:\s*$|\s*[:|–-]|\s+(?:für|bei|in|im|der|des|weltweit|for|at)\b)|\bkarriere bei\b|\bentdecken? .*\bjobs?\b|\bauswahl an .*\bjobs?\b|^arbeiten (?:bei|in|im)\b|\bals arbeitgeber(?:in)?\b|^(?:berufseinstieg|einstiegsmöglichkeiten)\b|\bkarrierechancen\b|^was wir bieten|^jetzt bewerben\b`)
+		`|^(?:jobs?|karriere|careers?|stellen)\b(?:\s*$|\s*[:|–-]|\s+(?:für|bei|in|im|der|des|weltweit|for|at)\b)|\bkarriere bei\b|\bentdecken? .*\bjobs?\b|\bauswahl an .*\bjobs?\b|^arbeiten (?:bei|in|im)\b|\bals arbeitgeber(?:in)?\b|^(?:berufseinstieg|einstiegsmöglichkeiten)\b|\bkarrierechancen\b|^was wir bieten|^jetzt bewerben\b` +
+		// Kurse und Fachstellen.
+		`|\b(?:weiterbildung(?:en)?|kurse?|lehrg[aä]nge?|seminare?|webinare?)\b|^fachstelle\b`)
+
+	// bereichTitel nennen nur einen Bereich der Firma. Als Linktext können sie trotzdem zu einer Stelle führen,
+	// darum zählen sie erst, wenn die Seite dahinter gelesen ist (AndereSeite).
+	bereichTitel = regexp.MustCompile(`(?i)^(?:informatik|ict|it|software(?: |-)?(?:development|entwicklung|engineering)|engineering|marketing|finanzen|finance|human resources|hr|verkauf|sales|customer care|support|administration|produktion|logistik)$`)
 
 	berufszusatz = regexp.MustCompile(`(?i)\b[mwfda]\s*/\s*[mwfdxa]\b|\(\s*a\s*\)|\b\d{1,3}\s*%`)
 
@@ -39,7 +45,10 @@ var (
 		`|\b(?:aucun|pas de)\s+(?:poste|offre)|\bnessuna\s+(?:posizione|offerta)`)
 
 	aufgabenKopf     = regexp.MustCompile(`(?i)^(?:(?:ihre|deine|dein|ihr|unsere|your|die|das|key|main|hauptsächliche)\s+)*(?:aufgaben|aufgabengebiet|aufgabenbereich|tätigkeiten|verantwortung|herausforderung|stellenbeschrieb|einsatzbeschreibung|responsibilities|tasks|role|about the role|the role|what you(?:'|’)?ll do|what you will do|das erwartet (?:dich|sie)|das machst du|das bewegst du|was (?:dich|sie) erwartet|darum geht(?:'|’)?s)(?:\s+(?:&|und|and)\s+\p{L}+)?\s*[:?]?$`)
-	anforderungsKopf = regexp.MustCompile(`(?i)^(?:(?:ihre|deine|dein|ihr|unsere|your|die|das)\s+)*(?:anforderungen|anforderungsprofil|profil|qualifikation(?:en)?|voraussetzungen|requirements|qualifications|skills|about you|who you are|what you bring|what we(?:'|’)?re looking for|das bringst du mit|das bringen sie mit|du bringst mit|sie bringen mit|was du mitbringst|was sie mitbringen|wir erwarten|das zeichnet (?:dich|sie) aus)(?:\s+(?:&|und|and)\s+\p{L}+)?\s*[:?]?$`)
+	anforderungsKopf = regexp.MustCompile(`(?i)^(?:(?:ihre|deine|dein|ihr|unsere|your|die|das)\s+)*(?:anforderung(?:en)?|anforderungsprofil|profile?|qualifikation(?:en)?|voraussetzungen|requirements|qualifications|skills|about you|who you are|what you bring|what we(?:'|’)?re looking for|das bringst du mit|das bringen sie mit|du bringst mit|sie bringen mit|was du mitbringst|was sie mitbringen|wir erwarten|das zeichnet (?:dich|sie) aus)(?:\s+(?:&|und|and)\s+\p{L}+)?\s*[:?]?$`)
+
+	// stellenHinweis: Wendungen, die auf der Seite einer einzelnen Stelle stehen, nicht auf Produkt- oder Kursseiten.
+	stellenHinweis = regexp.MustCompile(`(?i)\bwir suchen\b|\bsuchen wir\b|\bwe are looking for\b|\bwe(?:'|’)re looking for\b|\b(?:arbeits|einsatz)ort\b|\bpensum\b|\bstellenantritt\b|\bbewerbungsunterlagen\b|\bper sofort\b|\bnach vereinbarung\b|\bapply now\b|\b(?:freuen uns auf|sende uns|senden sie uns) (?:deine|ihre) (?:vollständige |online-?)?bewerbung|\b[mwfd]\s*/\s*[mwfd]\s*/\s*[mwfdxa]\b`)
 
 	entwicklerBereich = regexp.MustCompile(`(?i)software|informatik|programmier|\bdeveloper|\bfront-?end\b|\bback-?end\b|\bfull-?stack\b|\bdevops\b|\bcloud\b|\bsystem(?:s)? engineer|\b(?:web|app|applikations|anwendungs)-?entwickl|\bIT[- ](?:jobs?|karriere|team|spezialist)`)
 	mailAdresse       = regexp.MustCompile(`[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}`)
@@ -52,8 +61,11 @@ var berufswoerter = strings.Fields(`entwickler engineer ingenieur developer mana
 	informatiker programmierer supporter tester designer scientist monteur mechaniker verkäufer lehrer dozent arzt ärztin pfleg
 	praktikum praktikant lernende lehrstelle koordinator controller buchhalter chauffeur koch köchin betreuer therapeut officer expert partner director owner`)
 
+// beideFormen: «Masseur/In», «Bauleiter:in», «Mitarbeiter*innen».
+var beideFormen = regexp.MustCompile(`(?i)\p{L}(?:[:*_]|/-?|\()in(?:nen)?\b`)
+
 func hatBeruf(titel string) bool {
-	if berufszusatz.MatchString(titel) {
+	if berufszusatz.MatchString(titel) || beideFormen.MatchString(titel) {
 		return true
 	}
 	t := strings.ToLower(titel)
@@ -88,7 +100,11 @@ func IstInitiativ(titel, adresse string) bool {
 
 // EigenerInhalt: der Text hat je einen Abschnitt mit Aufgaben und mit Anforderungen, wie ein Inserat.
 func EigenerInhalt(text string) bool {
-	aufgaben, anforderungen := false, false
+	aufgaben, anforderungen := koepfe(text)
+	return aufgaben && anforderungen
+}
+
+func koepfe(text string) (aufgaben, anforderungen bool) {
 	for _, z := range strings.Split(text, "\n") {
 		if z = strings.TrimSpace(z); utf8.RuneCountInString(z) > 60 {
 			continue
@@ -96,7 +112,31 @@ func EigenerInhalt(text string) bool {
 		aufgaben = aufgaben || aufgabenKopf.MatchString(z)
 		anforderungen = anforderungen || anforderungsKopf.MatchString(z)
 	}
-	return aufgaben && anforderungen
+	return aufgaben, anforderungen
+}
+
+// WieInserat: die Seite, deren Überschrift zum Titel passt, liest sich wie die Ausschreibung dieser Stelle.
+// Ein Abschnitt mit Aufgaben oder Anforderungen genügt, sonst braucht es eine Berufsbezeichnung und einen Hinweis im Text.
+func WieInserat(titel, text string) bool {
+	if KeineStelle(titel, text) || (SagtKeineOffene(text) && !EigenerInhalt(text)) {
+		return false
+	}
+	aufgaben, anforderungen := koepfe(text)
+	return aufgaben || anforderungen || (hatBeruf(titel) && (berufszusatz.MatchString(titel) || stellenHinweis.MatchString(text)))
+}
+
+// seiteMin: kürzere Seiten bauen ihren Inhalt oft erst mit JavaScript auf und sagen nichts aus.
+const seiteMin = 600
+
+// AndereSeite: text ist der ganze Text der Seite hinter dem Eintrag, und nichts darin spricht für eine Stelle
+// (Produktseite, Kurs, Fachartikel, Übersicht einer Abteilung). Nur für Seiten, die Stellwerk selbst gelesen hat:
+// bei Auszügen aus Mails oder Portalen fehlen die Abschnitte oft.
+func AndereSeite(titel, text string) bool {
+	if hatBeruf(titel) || utf8.RuneCountInString(text) < seiteMin {
+		return false
+	}
+	aufgaben, anforderungen := koepfe(text)
+	return !aufgaben && !anforderungen && (bereichTitel.MatchString(sauber(titel)) || !stellenHinweis.MatchString(text))
 }
 
 // SagtKeineOffene: irgendwo im Text steht, dass gerade keine Stelle offen ist.
