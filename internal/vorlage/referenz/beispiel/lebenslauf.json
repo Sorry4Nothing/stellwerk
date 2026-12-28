@@ -1,0 +1,244 @@
+{
+ "person": {
+  "name": "Erika Muster",
+  "beruf": "Beispielfachfrau EFZ",
+  "schwerpunkt": "Beispielschwerpunkt",
+  "strasse": "Hauptstrasse 1",
+  "ort": "0000 Musterdorf",
+  "telefon": "000 000 00 00",
+  "mail": "erika@example.org",
+  "web": "example.org/erika",
+  "geboren": "1.1.2000"
+ },
+ "lebenslauf": {
+  "rand_1": [
+   {
+    "titel": "Kenntnisse",
+    "zeilen": [
+     [
+      "Bereich 1",
+      "Beispiel A, Beispiel B, Beispiel C"
+     ],
+     [
+      "Bereich 2",
+      "Beispiel A, Beispiel B, Beispiel C"
+     ],
+     [
+      "Bereich 3",
+      "Beispiel A, Beispiel B, Beispiel C"
+     ]
+    ]
+   },
+   {
+    "titel": "Sprachen",
+    "zeilen": [
+     [
+      "Bereich 1",
+      "Beispiel A, Beispiel B, Beispiel C"
+     ],
+     [
+      "Bereich 2",
+      "Beispiel A, Beispiel B, Beispiel C"
+     ],
+     [
+      "Bereich 3",
+      "Beispiel A, Beispiel B, Beispiel C"
+     ]
+    ]
+   }
+  ],
+  "projekte": [
+   {
+    "zeit": "",
+    "firma": "",
+    "titel": "Beispieltitel",
+    "text": "Kurzer Beispielsatz über diese Station.",
+    "technik": "Beispiel A, Beispiel B"
+   },
+   {
+    "zeit": "",
+    "firma": "",
+    "titel": "Beispieltitel",
+    "text": "Kurzer Beispielsatz über diese Station.",
+    "technik": "Beispiel A, Beispiel B"
+   },
+   {
+    "zeit": "",
+    "firma": "",
+    "titel": "Beispieltitel",
+    "text": "Kurzer Beispielsatz über diese Station.",
+    "technik": "Beispiel A, Beispiel B"
+   }
+  ],
+  "beruf": [
+   {
+    "zeit": "01/2020 – 12/2020",
+    "titel": "Beispieltitel",
+    "firma": "Muster GmbH, Musterdorf",
+    "text": "Kurzer Beispielsatz über diese Station.",
+    "technik": "Beispiel A, Beispiel B"
+   },
+   {
+    "zeit": "01/2020 – 12/2020",
+    "titel": "Beispieltitel",
+    "firma": "Muster GmbH, Musterdorf",
+    "text": "Kurzer Beispielsatz über diese Station.",
+    "technik": ""
+   },
+   {
+    "zeit": "01/2020 – 12/2020",
+    "titel": "Beispieltitel",
+    "firma": "Muster GmbH, Musterdorf",
+    "text": "Kurzer Beispielsatz über diese Station.",
+    "technik": ""
+   }
+  ],
+  "abschluss": "Beispielfachfrau EFZ",
+  "ausbildung": [
+   {
+    "zeit": "01/2020 – 12/2020",
+    "titel": "Beispieltitel",
+    "firma": "",
+    "text": "Kurzer Beispielsatz über diese Station.",
+    "technik": "Beispiel A, Beispiel B"
+   },
+   {
+    "zeit": "01/2020 – 12/2020",
+    "titel": "Beispieltitel",
+    "firma": "",
+    "text": "Kurzer Beispielsatz über diese Station.",
+    "technik": "Beispiel A, Beispiel B"
+   },
+   {
+    "zeit": "01/2020 – 12/2020",
+    "titel": "Beispieltitel",
+    "firma": "",
+    "text": "Kurzer Beispielsatz über diese Station.",
+    "technik": "Beispiel A, Beispiel B"
+   }
+  ],
+  "rand_2": [
+   {
+    "titel": "Betrieb",
+    "zeilen": [
+     [
+      "Bereich 1",
+      "Beispiel A, Beispiel B, Beispiel C"
+     ],
+     [
+      "Bereich 2",
+      "Beispiel A, Beispiel B, Beispiel C"
+     ],
+     [
+      "Bereich 3",
+      "Beispiel A, Beispiel B, Beispiel C"
+     ]
+    ]
+   },
+   {
+    "titel": "Werkzeuge",
+    "zeilen": [
+     [
+      "Bereich 1",
+      "Beispiel A, Beispiel B, Beispiel C"
+     ],
+     [
+      "Bereich 2",
+      "Beispiel A, Beispiel B, Beispiel C"
+     ],
+     [
+      "Bereich 3",
+      "Beispiel A, Beispiel B, Beispiel C"
+     ]
+    ]
+   },
+   {
+    "titel": "Methoden",
+    "zeilen": [
+     [
+      "Bereich 1",
+      "Beispiel A, Beispiel B, Beispiel C"
+     ],
+     [
+      "Bereich 2",
+      "Beispiel A, Beispiel B, Beispiel C"
+     ],
+     [
+      "Bereich 3",
+      "Beispiel A, Beispiel B, Beispiel C"
+     ]
+    ]
+   }
+  ],
+  "homelab_text": "Kurzer Beispielsatz als Einleitung.",
+  "homelab": [
+   {
+    "zeit": "",
+    "firma": "",
+    "titel": "Beispieltitel",
+    "text": "Kurzer Beispielsatz über diese Station.",
+    "technik": "Beispiel A, Beispiel B"
+   },
+   {
+    "zeit": "",
+    "firma": "",
+    "titel": "Beispieltitel",
+    "text": "Kurzer Beispielsatz über diese Station.",
+    "technik": "Beispiel A, Beispiel B"
+   },
+   {
+    "zeit": "",
+    "firma": "",
+    "titel": "Beispieltitel",
+    "text": "Kurzer Beispielsatz über diese Station.",
+    "technik": "Beispiel A, Beispiel B"
+   }
+  ],
+  "weitere_projekte": [
+   {
+    "zeit": "",
+    "firma": "",
+    "titel": "Beispieltitel",
+    "text": "Kurzer Beispielsatz über diese Station.",
+    "technik": "Beispiel A, Beispiel B"
+   },
+   {
+    "zeit": "",
+    "firma": "",
+    "titel": "Beispieltitel",
+    "text": "Kurzer Beispielsatz über diese Station.",
+    "technik": "Beispiel A, Beispiel B"
+   },
+   {
+    "zeit": "",
+    "firma": "",
+    "titel": "Beispieltitel",
+    "text": "Kurzer Beispielsatz über diese Station.",
+    "technik": "Beispiel A, Beispiel B"
+   }
+  ],
+  "freizeit": [
+   {
+    "zeit": "01/2020 – 12/2020",
+    "titel": "Beispieltitel",
+    "firma": "",
+    "text": "Kurzer Beispielsatz über diese Station.",
+    "technik": ""
+   },
+   {
+    "zeit": "01/2020 – 12/2020",
+    "titel": "Beispieltitel",
+    "firma": "",
+    "text": "Kurzer Beispielsatz über diese Station.",
+    "technik": ""
+   },
+   {
+    "zeit": "01/2020 – 12/2020",
+    "titel": "Beispieltitel",
+    "firma": "",
+    "text": "Kurzer Beispielsatz über diese Station.",
+    "technik": ""
+   }
+  ]
+ }
+}
