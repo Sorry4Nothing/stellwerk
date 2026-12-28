@@ -53,9 +53,10 @@ var (
 	kannMuster  = wortgrenze(`ich (?:\p{L}+ )?kann|kann ich`)
 	kannErlaubt = wortgrenze(`(?:dazu|kennen)?lernen|dazuzulernen|mitarbeiten|mitgestalten|mitwirken|mitentwickeln|vorstellen`)
 	habeMuster  = wortgrenze(`ich (?:\p{L}+ )?habe|habe ich|ich bin|bin ich`)
-	habeErlaubt = wortgrenze(`gelesen|gesehen|gefunden|freude|lust|interesse|gespannt|neugierig|überzeugt|interessiert|begeistert`)
+	habeErlaubt = wortgrenze(`gelesen|gesehen|gefunden|freude|lust|interesse|gespannt|neugierig|überzeugt|interessiert|begeistert|offen`)
 	koennen     = wortgrenze(`(?:ich (?:\p{L}+ )?(?:` + verbenIch + `)|(?:` + verbenIch + `) ich` +
 		`|mein(?:e|en|em|er|es)? (?:\p{L}+ )?(?:\p{L}*erfahrung(?:en)?|\p{L}*kenntnisse?n?|\p{L}*fähigkeit(?:en)?|stärken?|kompetenz(?:en)?|expertise|\p{L}*wissen|können|know how)` +
+		`|mein(?:e|en|em|er|es)? (?:letzt|bisherig|früher|aktuell|jetzig|heutig)\p{L}*` +
 		`|als (?:erfahren|versiert|langjährig|ausgewiesen|qualifiziert|gelernt|ausgebildet|diplomiert|zertifiziert)\p{L}*` +
 		`|(?:fällt|fallen|liegt|liegen) mir|vertraut mit|jahrelang\p{L}*|seit (?:\p{L}+ |\d+ )?jahren)`)
 )
