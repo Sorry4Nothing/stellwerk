@@ -78,6 +78,9 @@ func TestVormerkungMachtStelleZumKandidaten(t *testing.T) {
 	if err := s.MatchSetzen(ctx, j.ID, 65, "p", "f"); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE job SET bewertet_von = 'altes-modell' WHERE id = ?`, j.ID); err != nil {
+		t.Fatal(err)
+	}
 	if k := neukandidaten(t, s, false); len(k) != 0 {
 		t.Fatalf("ohne Vormerkung kein Kandidat: %+v", k)
 	}
@@ -102,5 +105,11 @@ func TestVormerkungMachtStelleZumKandidaten(t *testing.T) {
 	}
 	if neuBewerten(t, s, j.ID) != 0 {
 		t.Fatal("Match von aussen müsste die Vormerkung zurücksetzen")
+	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE job SET neu_bewerten = 1 WHERE id = ?`, j.ID); err != nil {
+		t.Fatal(err)
+	}
+	if k := neukandidaten(t, s, false); len(k) != 0 {
+		t.Fatalf("von aussen gesetzt, trotz Vormerkung kein Kandidat: %+v", k)
 	}
 }

@@ -757,7 +757,7 @@ components:
         match: {type: integer, nullable: true, minimum: 0, maximum: 100, description: "null = noch nicht bewertet"}
         passt: {type: string}
         fehlt: {type: string, description: "Bei fehlendem Inserat-Text steht hier «Inserat-Text fehlt», dann gibt es keinen Match"}
-        bewertet_von: {type: string, description: "Modell, das den Match gesetzt hat; «extern» = über die API; leer = unbekannt"}
+        bewertet_von: {type: string, description: "Modell, das den Match gesetzt hat; «extern» = von aussen (API, MCP, Import); leer = aus der Zeit vor dem lokalen Modell. «extern» und leer überschreibt das Modell nur mit STELLWERK_LLM_ALTE_NEU=alle"}
         bewertet_am: {type: string, format: date-time, nullable: true}
         status: {$ref: "#/components/schemas/Status"}
         notizen: {type: string}
@@ -1042,7 +1042,7 @@ components:
         laeuft: {type: boolean}
         offen: {type: integer, description: "Stellen mit Vorfilter ok, Text und ohne Match: warten auf das Modell"}
         ohne_text: {type: integer, description: "Stellen, denen der Inserat-Text fehlt: werden nicht bewertet"}
-        neu_bewerten: {type: integer, description: "Stellen mit Match im Status gefunden oder dossier_bereit, die neu bewertet werden: Suchprofil, Fähigkeiten, Prompt oder Inserat haben sich geändert (Stellen ohne Fingerabdruck nur mit STELLWERK_LLM_ALTE_NEU=ja)"}
+        neu_bewerten: {type: integer, description: "Stellen mit Match im Status gefunden oder dossier_bereit, die neu bewertet werden: Suchprofil, Fähigkeiten, Prompt, Inserat oder das Ergebnis der Pensum-Prüfung haben sich geändert (Modell-Bewertungen ohne Fingerabdruck nur mit STELLWERK_LLM_ALTE_NEU=ja oder alle, von aussen gesetzte nur mit alle)"}
         letzter_lauf:
           nullable: true
           type: object

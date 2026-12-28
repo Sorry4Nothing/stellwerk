@@ -121,6 +121,7 @@ type fix struct {
 	erstmals   string
 	neu        int
 	bwb        any // match_bei_bewerbung
+	extern     any // bewertet_von ohne Fingerabdruck: Bewertung von aussen («extern» oder leer)
 }
 
 // Regeln für Text und Bewertung bei zusammengefassten Dubletten: Text, Rang, Match, passt, fehlt,
@@ -196,6 +197,14 @@ func TestDublettenTextUndBewertungRegeln(t *testing.T) {
 			a:      fix{id: 1, rang: 2, text: "Text a", match: 60, bewertetAm: frueh, erstmals: frueh},
 			b:      fix{id: 2, rang: 2, text: "Text b", match: 70, bewertetAm: spaet, erstmals: frueh, neu: 1},
 			bleibt: 1, von: 2},
+		{name: "von aussen gesetzt: gilt trotz besserem Text und neuerer Bewertung des Modells",
+			a:      fix{id: 1, rang: 1, text: "Zusammenfassung", match: 65, bewertetAm: frueh, erstmals: frueh, extern: "extern"},
+			b:      fix{id: 2, rang: 3, text: "Originaltext", match: 78, bewertetAm: spaet, erstmals: spaet},
+			bleibt: 1, von: 2, bewVon: 1},
+		{name: "von aussen gesetzt beim Verlierer, Herkunft leer",
+			a:      fix{id: 1, rang: 3, text: "Originaltext", match: 60, bewertetAm: spaet, erstmals: spaet},
+			b:      fix{id: 2, rang: 1, text: "Zusammenfassung", match: 90, erstmals: frueh, extern: ""},
+			bleibt: 1, von: 1, bewVon: 2},
 		{name: "beworben bleibt, Text und Bewertung vom besseren Text, match_bei_bewerbung unberührt",
 			a:      fix{id: 1, status: "beworben", rang: 1, text: "Zusammenfassung", match: 80, bewertetAm: frueh, erstmals: frueh, bwb: 42},
 			b:      fix{id: 2, rang: 3, text: "Originaltext", match: 55, bewertetAm: spaet, erstmals: spaet, bwb: 99},
@@ -214,7 +223,7 @@ func TestDublettenTextUndBewertungRegeln(t *testing.T) {
 		}
 	}
 	// Jeder Fall hat eine eigene Firma (und Zeilen mit eigenen ids), damit sich die Fälle nicht vermischen.
-	firmen := []string{"Alpha", "Beta", "Gamma", "Delta", "Epsilon", "Zeta", "Eta", "Theta", "Iota", "Kappa", "Lambda", "My", "Ny", "Xi", "Omikron", "Pi", "Rho"}
+	firmen := []string{"Alpha", "Beta", "Gamma", "Delta", "Epsilon", "Zeta", "Eta", "Theta", "Iota", "Kappa", "Lambda", "My", "Ny", "Xi", "Omikron", "Pi", "Rho", "Sigma", "Tau"}
 	stelle := func(i int, f fix, schub int) int {
 		t.Helper()
 		id := f.id + schub
@@ -225,8 +234,8 @@ func TestDublettenTextUndBewertungRegeln(t *testing.T) {
 			bewertet_von, bewertet_am, bewertung_hash, bewertung_teile, neu_bewerten, match_bei_bewerbung, erstmals_gesehen, zuletzt_gesehen)
 			VALUES (?, ?, '', 'Koch', ?, 'Bern', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			id, fmt.Sprintf("k%d", id), firmen[i]+" AG", f.status, f.text, f.rang, f.match,
-			fmt.Sprintf("passt %d", f.id), fmt.Sprintf("fehlt %d", f.id), fmt.Sprintf("modell %d", f.id), f.bewertetAm,
-			hashVon(f.match, f.id), hashVon(f.match, f.id), f.neu, f.bwb, f.erstmals, f.erstmals)
+			fmt.Sprintf("passt %d", f.id), fmt.Sprintf("fehlt %d", f.id), vonVon(f), f.bewertetAm,
+			hashVon(f), hashVon(f), f.neu, f.bwb, f.erstmals, f.erstmals)
 		return id
 	}
 	for i, c := range faelle {
@@ -287,8 +296,8 @@ func TestDublettenTextUndBewertungRegeln(t *testing.T) {
 				fehler("Match", match.String, wantMatch)
 			}
 			if bew.match != nil {
-				if passt != fmt.Sprintf("passt %d", bew.id) || fehlt != fmt.Sprintf("fehlt %d", bew.id) || von != fmt.Sprintf("modell %d", bew.id) ||
-					hash.String != hashVon(bew.match, bew.id) {
+				if passt != fmt.Sprintf("passt %d", bew.id) || fehlt != fmt.Sprintf("fehlt %d", bew.id) || von != vonVon(bew) ||
+					(hashVon(bew) == nil) == hash.Valid || (hash.Valid && hash.String != hashVon(bew)) {
 					fehler("Bewertung (passt, fehlt, von, Hash)", []any{passt, fehlt, von, hash.String}, bew.id)
 				}
 				if got, want := bewertetAm.String, fmt.Sprint(bew.bewertetAm); bew.bewertetAm != nil && got != want {
@@ -318,9 +327,16 @@ func TestDublettenTextUndBewertungRegeln(t *testing.T) {
 	pruefen("zweiter Start")
 }
 
-func hashVon(match any, id int) any {
-	if match == nil {
+func hashVon(f fix) any {
+	if f.match == nil || f.extern != nil {
 		return nil
 	}
-	return fmt.Sprintf("hash%d", id)
+	return fmt.Sprintf("hash%d", f.id)
+}
+
+func vonVon(f fix) string {
+	if f.extern != nil {
+		return f.extern.(string)
+	}
+	return fmt.Sprintf("modell %d", f.id)
 }

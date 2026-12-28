@@ -70,9 +70,9 @@ const profilKenntnisse = `{"name":"Erika Beispiel","titel":"Beispielberuf","kenn
 
 func TestFingerabdruckAendertSichNurMitDemTeil(t *testing.T) {
 	j := model.Job{Titel: "Webentwickler", Firma: "Muster AG", Ort: "Beispielstadt", PensumMin: 80, PensumMax: 100, Text: "Text A"}
-	basis := neueEingabe("Profil A", "- Beispielsprache (Gut)", "Prompt A", j)
+	basis := neueEingabe("Profil A", "- Beispielsprache (Gut)", "Prompt A", 80, j)
 	f := basis.fingerabdruck()
-	if g := neueEingabe("Profil A", "- Beispielsprache (Gut)", "Prompt A", j).fingerabdruck(); g != f {
+	if g := neueEingabe("Profil A", "- Beispielsprache (Gut)", "Prompt A", 80, j).fingerabdruck(); g != f {
 		t.Fatal("gleiche Eingaben, anderer Fingerabdruck")
 	}
 	j2 := j
@@ -86,10 +86,10 @@ func TestFingerabdruckAendertSichNurMitDemTeil(t *testing.T) {
 		prompt  bool
 		inserat bool
 	}{
-		{name: "Profil", e: neueEingabe("Profil B", "- Beispielsprache (Gut)", "Prompt A", j), profil: true},
-		{name: "Fähigkeiten", e: neueEingabe("Profil A", "- Beispielsprache (Grundlagen)", "Prompt A", j), faehig: true},
-		{name: "Prompt", e: neueEingabe("Profil A", "- Beispielsprache (Gut)", "Prompt B", j), prompt: true},
-		{name: "Text", e: neueEingabe("Profil A", "- Beispielsprache (Gut)", "Prompt A", j2), inserat: true},
+		{name: "Profil", e: neueEingabe("Profil B", "- Beispielsprache (Gut)", "Prompt A", 80, j), profil: true},
+		{name: "Fähigkeiten", e: neueEingabe("Profil A", "- Beispielsprache (Grundlagen)", "Prompt A", 80, j), faehig: true},
+		{name: "Prompt", e: neueEingabe("Profil A", "- Beispielsprache (Gut)", "Prompt B", 80, j), prompt: true},
+		{name: "Text", e: neueEingabe("Profil A", "- Beispielsprache (Gut)", "Prompt A", 80, j2), inserat: true},
 	}
 	for _, c := range faelle {
 		g := c.e.fingerabdruck()
@@ -101,6 +101,21 @@ func TestFingerabdruckAendertSichNurMitDemTeil(t *testing.T) {
 			t.Errorf("%s: falsche Teile geändert: %+v gegen %+v", c.name, g, f)
 		}
 	}
+	// Das Mindestpensum zählt nur über das Ergebnis der Prüfung.
+	if neueEingabe("Profil A", "- Beispielsprache (Gut)", "Prompt A", 60, j).fingerabdruck() != f {
+		t.Error("Pensum passt weiterhin, anderer Fingerabdruck")
+	}
+	hoch := j
+	hoch.PensumMax = 90
+	passt, tief := neueEingabe("p", "", "s", 90, hoch).fingerabdruck(), neueEingabe("p", "", "s", 100, hoch).fingerabdruck()
+	if passt.Pensum == tief.Pensum || passt.Gesamt == tief.Gesamt || passt.Inserat != tief.Inserat {
+		t.Error("Pensum-Prüfung ändert ihren Teil nicht")
+	}
+	halb := j
+	halb.PensumMin, halb.PensumMax = 40, 60
+	if neueEingabe("p", "", "s", 80, halb).fingerabdruck() != neueEingabe("p", "", "s", 100, halb).fingerabdruck() {
+		t.Error("Pensum weiterhin zu tief, anderer Fingerabdruck")
+	}
 	// Inhalt rutscht nicht in den Nachbarteil.
 	a := eingabe{profil: "ab", faehigkeiten: "", system: "s", inserat: "i"}.fingerabdruck()
 	b := eingabe{profil: "a", faehigkeiten: "b", system: "s", inserat: "i"}.fingerabdruck()
@@ -111,7 +126,7 @@ func TestFingerabdruckAendertSichNurMitDemTeil(t *testing.T) {
 	lang := strings.Repeat("x", maxInserat)
 	j3, j4 := j, j
 	j3.Text, j4.Text = lang+"A", lang+"B"
-	if neueEingabe("p", "", "s", j3).fingerabdruck() != neueEingabe("p", "", "s", j4).fingerabdruck() {
+	if neueEingabe("p", "", "s", 80, j3).fingerabdruck() != neueEingabe("p", "", "s", 80, j4).fingerabdruck() {
 		t.Fatal("Text hinter dem Kürzen darf nichts ändern")
 	}
 }
@@ -401,7 +416,7 @@ func TestStellenOhneFingerabdruckNurMitFreigabe(t *testing.T) {
 		t.Fatalf("extern angefasst: %+v", s)
 	}
 
-	u.d.AlteNeu = true
+	u.d.AlteNeu, u.d.ExternNeu = true, true
 	if n := u.d.Vorgemerkt(ctx); n != 2 {
 		t.Fatalf("vorgemerkt mit Freigabe: %d", n)
 	}

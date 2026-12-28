@@ -28,7 +28,7 @@ func bewertet(t *testing.T, s *Store, titel string, match int, f Fingerabdruck) 
 
 func neukandidaten(t *testing.T, s *Store, alteNeu bool) []NeuKandidat {
 	t.Helper()
-	k, err := s.BewertungNeuKandidaten(context.Background(), alteNeu, -1, alle)
+	k, err := s.BewertungNeuKandidaten(context.Background(), alteNeu, alteNeu, -1, alle)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,12 +177,12 @@ func TestBewertungNeuKandidatenAuswahlReihenfolgeLimit(t *testing.T) {
 	if k := neukandidaten(t, s, true); len(k) != 5 || k[3].Job.ID != extern.ID || k[3].Alt.Gesamt != "" {
 		t.Fatalf("mit Freigabe: %v", ids(k))
 	}
-	got, err := s.BewertungNeuKandidaten(ctx, false, 2, alle)
+	got, err := s.BewertungNeuKandidaten(ctx, false, false, 2, alle)
 	if err != nil || len(got) != 2 || got[0].Job.ID != frueh.ID {
 		t.Fatalf("Limit: %v %v", ids(got), err)
 	}
 	// Das Limit zählt nur, was behalten wird.
-	got, _ = s.BewertungNeuKandidaten(ctx, false, 1, func(k NeuKandidat) bool { return k.Job.ID == spaet.ID })
+	got, _ = s.BewertungNeuKandidaten(ctx, false, false, 1, func(k NeuKandidat) bool { return k.Job.ID == spaet.ID })
 	if len(got) != 1 || got[0].Job.ID != spaet.ID {
 		t.Fatalf("Filter vor Limit: %v", ids(got))
 	}
