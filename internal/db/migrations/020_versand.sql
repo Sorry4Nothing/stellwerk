@@ -3,7 +3,7 @@
 CREATE TABLE versand (
     id              INTEGER PRIMARY KEY,
     job_id          INTEGER NOT NULL UNIQUE REFERENCES job (id),
-    zustand         TEXT NOT NULL CHECK (zustand IN ('entwurf', 'bereit', 'geplant', 'laeuft', 'verschickt', 'fehlgeschlagen', 'unklar', 'verpasst')),
+    zustand         TEXT NOT NULL CHECK (zustand IN ('entwurf', 'frage_offen', 'von_hand', 'bereit', 'geplant', 'laeuft', 'verschickt', 'fehlgeschlagen', 'unklar', 'verpasst')),
     grund           TEXT NOT NULL DEFAULT '',
     empfaenger      TEXT NOT NULL,
     betreff         TEXT NOT NULL,
