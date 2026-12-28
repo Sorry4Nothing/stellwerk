@@ -117,6 +117,13 @@ func (s *Store) NachweisVonHand(ctx context.Context, jobID int64, am *time.Time,
 	if laeuft > 0 && am != nil {
 		return ErrVersandLaeuft
 	}
+	if am == nil { // zurückgenommen: das eingetragene Datum ist nicht mehr belegt, es gilt wieder der Statuswechsel
+		if _, err := tx.ExecContext(ctx, `UPDATE job SET beworben_am = (SELECT MAX(zeit) FROM status_verlauf WHERE job_id = ?1 AND nach = ?2)
+			WHERE id = ?1 AND EXISTS (SELECT 1 FROM nachweis WHERE job_id = ?1 AND von_hand_am IS NOT NULL)
+				AND EXISTS (SELECT 1 FROM status_verlauf WHERE job_id = ?1 AND nach = ?2)`, jobID, model.StatusBeworben); err != nil {
+			return err
+		}
+	}
 	res, err := tx.ExecContext(ctx, `INSERT INTO nachweis (job_id, von_hand_am, weg, geaendert) VALUES (?1, ?2, ?3, ?4)
 		ON CONFLICT (job_id) DO UPDATE SET von_hand_am = ?2, weg = ?3, geaendert = ?4,
 			zustand = CASE WHEN ?2 IS NULL THEN 'offen' ELSE nachweis.zustand END, grund = CASE WHEN ?2 IS NULL THEN '' ELSE nachweis.grund END

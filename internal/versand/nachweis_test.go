@@ -98,7 +98,14 @@ func TestNachweisVonHand(t *testing.T) {
 		t.Fatal(err)
 	}
 	u.zaehlt("2026-11", 0, 0)
-	if m := u.monat("2026-11"); len(m.Ungezaehlte) != 1 || m.Ungezaehlte[0].Datum != "2026-11-30" {
+	// Das zurückgenommene Datum gilt nicht mehr, nur noch der Statuswechsel.
+	if j, _ := u.Store.Job(ctx, u.job); j.BeworbenAm == nil || j.BeworbenAm.In(u.Zone).Format(time.DateOnly) == "2026-11-30" {
+		t.Errorf("beworben am %v", j.BeworbenAm)
+	}
+	if n := len(u.monat("2026-11").Ungezaehlte); n != 0 {
+		t.Errorf("November zeigt noch %d", n)
+	}
+	if m := u.monat("2026-12"); len(m.Ungezaehlte) != 1 || m.Ungezaehlte[0].Datum != "2026-12-28" {
 		t.Errorf("zurückgenommen, aber nirgends mehr zu sehen: %+v", m.Ungezaehlte)
 	}
 }

@@ -427,7 +427,7 @@ func (d *Dienst) aufraeumen(alt *model.Versand, neu string) {
 	}
 }
 
-const grundVonHand = "Du hast diese Bewerbung im Nachweis als selbst verschickt eingetragen. Nimm das zuerst dort zurück, falls sie doch nicht raus ist."
+const grundVonHand = "Du hast diese Bewerbung im Nachweis als selbst verschickt eingetragen. Ist sie doch nicht raus, nimm das dort zurück und stell die Stelle wieder auf «Dossier bereit»."
 
 // nichtVonHand lehnt ab, was der Nutzer schon selbst verschickt hat: eine Bewerbung geht nie zweimal raus.
 func (d *Dienst) nichtVonHand(ctx context.Context, jobID int64) error {
