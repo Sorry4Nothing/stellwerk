@@ -37,6 +37,7 @@ import (
 	"github.com/Sorry4Nothing/stellwerk/internal/store"
 	"github.com/Sorry4Nothing/stellwerk/internal/versand"
 	"github.com/Sorry4Nothing/stellwerk/internal/vorfilter"
+	"github.com/Sorry4Nothing/stellwerk/internal/vorlage"
 	"github.com/Sorry4Nothing/stellwerk/internal/web"
 )
 
@@ -227,8 +228,13 @@ func run(log *slog.Logger) error {
 		versender.Warten()
 	}()
 
+	teile := entwurf.Teile{Store: st, Angaben: angaben.NeuerSpeicher(cfg.DatenOrdner), Log: log}
+	if druck := vorlage.NeuerDrucker(cfg.Browser); druck != nil { // ohne Browser-Dienst gibt es kein PDF
+		teile.Drucker = druck
+	}
+
 	deps := api.Deps{
-		Angaben:        entwurf.Neu(entwurf.Teile{Store: st, Angaben: angaben.NeuerSpeicher(cfg.DatenOrdner)}),
+		Angaben:        entwurf.Neu(teile),
 		Store:          st,
 		Log:            log,
 		Token:          cfg.Token,

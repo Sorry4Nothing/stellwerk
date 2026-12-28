@@ -44,11 +44,12 @@ _EINWILLIGUNG = re.compile(
     r"newsletter|talent ?pool", re.I)
 _FREIWILLIG = re.compile(r"newsletter|talent|\bpool\b|werbung|marketing|optional|freiwillig|informier|facultatif", re.I)
 
+_NACHWEIS = r"zeugnis|diplom|zertifikat|abschluss|abschlüsse|nachweis|certificate|transcript|testimonial"
 DATEI_ARTEN = ("gesamt", "anschreiben", "lebenslauf", "beilage")
 _DATEI = {
     "lebenslauf": re.compile(r"lebenslauf|\bcv\b|curriculum|resume|résumé", re.I),
     "anschreiben": re.compile(r"anschreiben|motivation|begleitschreiben|begleitbrief|bewerbungsbrief|bewerbungsschreiben|cover ?letter", re.I),
-    "beilage": re.compile(r"zeugnis|diplom|zertifikat|beilage|weitere|anhang|anhänge|certificate|attachment|other documents", re.I),
+    "beilage": re.compile(_NACHWEIS + r"|beilage|weitere|anhang|anhänge|attachment|other documents", re.I),
     "gesamt": re.compile(r"bewerbungsdossier|dossier|bewerbungsunterlagen|unterlagen|komplett|gesamt|vollständige bewerbung", re.I),
 }
 
@@ -168,6 +169,11 @@ def datei_art(feld, anzahl_dateifelder):
     if arten:
         return arten[0]
     return "gesamt" if anzahl_dateifelder == 1 else ""
+
+
+def verlangt_nachweis(feld):
+    """Pflichtfeld, das Zeugnisse oder Diplome nennt, allein oder mit anderen Unterlagen zusammen."""
+    return feld["pflicht"] and bool(re.search(_NACHWEIS, feld["beschriftung"], re.I))
 
 
 def datei_passt(datei, annahme):

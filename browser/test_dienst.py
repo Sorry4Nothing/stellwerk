@@ -230,6 +230,43 @@ def test_nicht_bedienbares_feld(d, server):
     assert a["zustand"] == "von_hand" and "bedient" in a["grund"]
 
 
+def _datei(art, name):
+    return {"art": art, "name": name, "typ": "application/pdf", "inhalt": base64.b64encode(PDF).decode()}
+
+
+@pytest.mark.parametrize("beschriftung,mit_beilage", [
+    ("Zeugnisse", "Zeugnis.pdf"), ("Diplome", "Zeugnis.pdf"), ("Abschlüsse", "Zeugnis.pdf"),
+    ("Unterlagen (Zeugnisse, Diplome)", "Bewerbung.pdf"), ("Lebenslauf und Zeugnisse", "Bewerbung.pdf"),
+])
+@pytest.mark.parametrize("einziges", [True, False])
+def test_pflichtfeld_fuer_beilagen_fragt(d, server, beschriftung, mit_beilage, einziges):
+    """Ohne gewählte Beilage bleibt das Feld offen, nie steht dort still der Lebenslauf oder die Bewerbung."""
+    feld_html = f'<label>{beschriftung} * <input name="datei2" type="file" required></label>'
+    if einziges:
+        klein(server, **{'<label>Dossier * <input name="dossier" type="file" required></label>': feld_html})
+    else:
+        klein(server, MEHR=feld_html)
+    dateien = [_datei("gesamt", "Bewerbung.pdf"), _datei("lebenslauf", "Lebenslauf.pdf"), _datei("anschreiben", "Anschreiben.pdf")]
+    a = d.pruefen("/klein", dateien=dateien)
+    f = feld(a, beschriftung)
+    assert a["zustand"] == "fragen" and beschriftung in a["grund"]
+    assert (f["quelle"], f["wert"], f["pflicht"], f["art"]) == ("offen", "", True, "datei")
+    b = d.absenden("/klein", a["fingerabdruck"], dateien=dateien)
+    assert b["zustand"] == "abgebrochen" and not b["abgesendet"] and server.gesendet == []
+
+    dateien.append(_datei("beilage", "Zeugnis.pdf"))
+    a = d.pruefen("/klein", dateien=dateien)
+    assert a["zustand"] == "bereit", a["grund"]
+    assert (feld(a, beschriftung)["quelle"], feld(a, beschriftung)["wert"]) == ("datei", mit_beilage)
+
+
+def test_nutzer_waehlt_datei_statt_beilage(d, server):
+    klein(server, MEHR='<label>Zeugnisse * <input name="z" type="file" required></label>')
+    fid = feld(d.pruefen("/klein"), "Zeugnisse")["id"]
+    a = d.pruefen("/klein", antworten={fid: "gesamt"})
+    assert a["zustand"] == "bereit" and feld(a, "Zeugnisse")["quelle"] == "antwort"
+
+
 def test_mehrstufig(d, server):
     server.seiten["/stelle"] = seite("mehrstufig")
     mehr = {"dateien": [{"art": "lebenslauf", "name": "CV.pdf", "typ": "application/pdf", "inhalt": base64.b64encode(PDF).decode()}]}

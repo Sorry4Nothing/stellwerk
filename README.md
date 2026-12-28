@@ -89,7 +89,7 @@ Geheimnisse und Pfade stehen in Umgebungsvariablen, Vorlage in [.env.example](.e
 | `STELLWERK_VORLAGE` | Word-Vorlage für das Dossier | `vorlage.docx` eine Ebene über `STELLWERK_DATEN` |
 | `STELLWERK_VERSAND` | Bewerbungen per Mail: `aus`, `test` (nur an die eigene Adresse) oder `ein`. Siehe [Installation](docs/installation.md#bewerbungen-verschicken-optional) | `aus` |
 | `STELLWERK_SMTP_HOST` | Mail-Server zum Verschicken, mit Port | `smtp.gmail.com:465` |
-| `STELLWERK_BROWSER_URL` | Browser-Dienst für Online-Formulare, zum Beispiel `http://browser:8090`; leer = aus. Siehe [Installation](docs/installation.md#online-formulare-optional) | leer |
+| `STELLWERK_BROWSER_URL` | Browser-Dienst für Online-Formulare und PDF, zum Beispiel `http://browser:8090`; leer = aus. Siehe [Installation](docs/installation.md#online-formulare-optional) | leer |
 | `BROWSER_TOKEN` | Gemeinsames Geheimnis mit dem Browser-Dienst, mindestens 16 Zeichen | leer |
 | `STELLWERK_TZ` | Zeitzone der Suchzeiten, der Sicherung und des geplanten Versands | `Europe/Zurich` |
 | `STELLWERK_PORT` | Nur für `compose.yaml`: Port auf dem Host | `8080` |
@@ -127,8 +127,9 @@ Geheimnisse und Pfade stehen in Umgebungsvariablen, Vorlage in [.env.example](.e
 | `internal/jobseite/` | Unterscheidet Stellen von Jobseiten, Menüpunkten und Initiativbewerbungen |
 | `internal/vorfilter/` | Grobe Regeln, die Unpassendes aussortieren |
 | `internal/store/`, `internal/db/` | SQLite: Stellen, Quellen, Läufe, Verlauf, Dossiers |
-| `internal/dossier/`, `dossier/` | Aufruf des Python-Skripts, Skript und Tests |
+| `internal/dossier/`, `dossier/` | Versionen und Dateien der Dossiers, Python-Skript für die Word-Vorlage |
 | `internal/angaben/`, `internal/entwurf/` | Eigene Angaben für Anschreiben und Lebenslauf, mit allen Fassungen |
+| `internal/vorlage/` | Eigene Vorlage für Anschreiben und Lebenslauf |
 | `internal/backup/` | Tägliche Sicherung der Datenbank |
 | `internal/importer/` | Einlesen einer Stellenliste (Markdown-Tabelle) |
 | `internal/web/`, `web/` | Dashboard (React, TypeScript, Vite), eingebettet per `go:embed` |

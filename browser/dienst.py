@@ -13,6 +13,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from druck import Druck
 from formular import Auftrag, Lauf, selbsttest
 from netzfilter import Netz, host_normal
 from regeln import DATEI_ARTEN
@@ -21,7 +22,10 @@ log = logging.getLogger("browser")
 
 PORT = 8090
 ZEITLIMIT = 90
+ZEITLIMIT_PDF = 30
+WARTEN_PDF = 120
 MAX_ANFRAGE = 40 << 20
+MAX_ANFRAGE_PDF = 8 << 20
 MAX_DATEI = 15 << 20
 MAX_DATEIEN = 12
 MAX_WERT = 20000
@@ -88,6 +92,17 @@ def auftrag_lesen(roh):
         einwilligungen=_texte(daten, "einwilligungen", bool))
 
 
+def html_lesen(roh):
+    try:
+        daten = json.loads(roh)
+    except (ValueError, RecursionError):
+        raise Ungueltig("Kein gültiges JSON") from None
+    html = daten.get("html") if isinstance(daten, dict) else None
+    if not isinstance(html, str) or not html.strip():
+        raise Ungueltig("«html» fehlt oder ist ungültig")
+    return html
+
+
 class Dienst(ThreadingHTTPServer):
     daemon_threads = True
 
@@ -97,6 +112,8 @@ class Dienst(ThreadingHTTPServer):
         self.token = token.encode()
         self.netz = netz
         self.zeitlimit = zeitlimit
+        self.zeitlimit_pdf = ZEITLIMIT_PDF
+        self.warten_pdf = WARTEN_PDF
         self.sandbox = sandbox
         self.belegt = threading.Lock()
         super().__init__(adresse, Anfrage)
@@ -155,12 +172,17 @@ class Anfrage(BaseHTTPRequestHandler):
             return self.fehler(413, "Anfrage zu gross")
         if not self.angemeldet(laenge):
             return
-        if self.path not in ("/pruefen", "/absenden"):
+        if self.path not in ("/pruefen", "/absenden", "/pdf"):
             self.verwerfen(laenge)
             return self.fehler(404, "Nicht gefunden")
+        if self.path == "/pdf" and laenge > MAX_ANFRAGE_PDF:
+            self.verwerfen(laenge)
+            return self.fehler(413, "Anfrage zu gross")
         roh = self.rfile.read(laenge)
         if len(roh) != laenge:
             return self.fehler(400, "Anfrage unvollständig")
+        if self.path == "/pdf":
+            return self.pdf(roh)
         try:
             daten, auftrag = auftrag_lesen(roh)
             freigabe = daten.get("fingerabdruck")
@@ -184,6 +206,32 @@ class Anfrage(BaseHTTPRequestHandler):
             self.antworten(200, ergebnis)
         finally:
             if not lauf.sauber:
+                log.error("Browser lässt sich nicht beenden, Dienst startet neu")
+                os._exit(1)
+
+    def pdf(self, roh):
+        try:
+            html = html_lesen(roh)
+        except Ungueltig as e:
+            return self.fehler(400, str(e))
+        # Ein PDF schickt nichts ab und dauert Sekunden: warten statt abweisen.
+        if not self.server.belegt.acquire(timeout=self.server.warten_pdf):
+            return self.fehler(409, "Es läuft schon ein Auftrag")
+        druck = Druck(html, self.server.zeitlimit_pdf, self.server.sandbox)
+        beginn = time.monotonic()
+        try:
+            with tempfile.TemporaryDirectory(prefix="pdf-", ignore_cleanup_errors=True) as ordner:
+                os.environ.update(TMPDIR=ordner, TEMP=ordner, TMP=ordner)
+                status, antwort = asyncio.run(druck.drucken())
+        finally:
+            # Sonst bleibt das Schloss zu: der Neustart unten darf keine Bewerbung treffen, die eben beginnt.
+            if druck.sauber:
+                self.server.belegt.release()
+        log.info("pdf: Status %d, %.1f s", status, time.monotonic() - beginn)
+        try:
+            self.antworten(status, antwort)
+        finally:
+            if not druck.sauber:
                 log.error("Browser lässt sich nicht beenden, Dienst startet neu")
                 os._exit(1)
 
