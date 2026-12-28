@@ -116,6 +116,7 @@ type einstellungenPatch struct {
 	DossiersAb   *int      `json:"dossiers_ab_match"`
 	Floskeln     *[]string `json:"floskeln"`
 	Sperrwoerter *[]string `json:"sperrwoerter"`
+	Nachweis     *bool     `json:"nachweis"`
 	Suche        *struct {
 		Aktiv  *bool     `json:"aktiv"`
 		Zeiten *[]string `json:"zeiten"`
@@ -220,6 +221,13 @@ func (a *API) einstellungenAendern(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		setze(l.key, liste)
+	}
+	if p.Nachweis != nil {
+		if !a.dashboard {
+			fehler(w, http.StatusForbidden, nurImDashboard)
+			return
+		}
+		setze(einstellungen.KeyNachweis, *p.Nachweis)
 	}
 	if p.Beilagen != nil {
 		if !a.dashboard { // was an eine Bewerbung kommt, wählt nur der Mensch im Dashboard

@@ -170,13 +170,6 @@ func (s *Store) VersandVerschickt(ctx context.Context, v model.Versand, am time.
 	return tx.Commit()
 }
 
-// VersandZaehlen zählt die wirklich verschickten Bewerbungen von (einschliesslich) bis (ausschliesslich).
-func (s *Store) VersandZaehlen(ctx context.Context, von, bis time.Time) (n int, err error) {
-	err = s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM versand WHERE zustand = 'verschickt' AND verschickt_am >= ? AND verschickt_am < ?`,
-		zeitText(von), zeitText(bis)).Scan(&n)
-	return n, err
-}
-
 // BewerbungswegFest sagt, ob der Nutzer den Weg gesetzt oder bestätigt hat.
 func (s *Store) BewerbungswegFest(ctx context.Context, jobID int64) (fest bool, err error) {
 	err = s.db.QueryRowContext(ctx, `SELECT weg_fest FROM job WHERE id = ?`, jobID).Scan(&fest)

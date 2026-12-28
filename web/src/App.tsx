@@ -15,6 +15,7 @@ const Stellen = lazy(() => import('./pages/stellen'));
 const StelleDetail = lazy(() => import('./pages/stellen/Detail'));
 const Bewerbungen = lazy(() => import('./pages/bewerbungen'));
 const Versand = lazy(() => import('./pages/versand'));
+const Nachweis = lazy(() => import('./pages/nachweis'));
 const Quellen = lazy(() => import('./pages/quellen'));
 const Statistik = lazy(() => import('./pages/statistik'));
 const Profil = lazy(() => import('./pages/profil'));
@@ -52,6 +53,7 @@ function Routen() {
         <Route path="bewerbungen/:id/versand" element={<Versand />} />
         <Route path="freigabe" element={<Freigabe />} />
         <Route path="freigabe/:id" element={<FreigabeDetail />} />
+        <Route path="bewerbungen/nachweis" element={<Nachweis />} />
         <Route path="quellen" element={<Quellen />} />
         <Route path="statistik" element={<Statistik />} />
         <Route path="profil" element={<Profil />} />

@@ -221,6 +221,13 @@ func run(log *slog.Logger) error {
 			}
 			return e.Monatsziel
 		},
+		Nachweis: func(ctx context.Context) bool {
+			e, err := einst.Lesen(ctx)
+			if err != nil {
+				log.Warn("Einstellung Nachweis lesen", "fehler", err)
+			}
+			return e.Nachweis
+		},
 		Gesendet: func(ctx context.Context, id string) (bool, error) { return mail.Gesendet(ctx, cfg.Mail, id) },
 	})
 	log.Info("Versand", "modus", cfg.Versand.Modus, "formulare", cfg.Browser.URL != "")

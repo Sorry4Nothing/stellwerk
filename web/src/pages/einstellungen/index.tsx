@@ -117,6 +117,13 @@ export default function EinstellungenSeite() {
           <Stichwoerter art={SPERRWOERTER} stichwoerter={e.sperrwoerter ?? []} onChange={(l) => einst.aendern({ sperrwoerter: l }, 250)} />
         </Zeile>
 
+        <Zeile titel="Nachweis" gruppe hinweis="Arbeitsbemühungen fürs RAV">
+          <div className="einst-suche-kopf">
+            <span>{e.nachweis ? <Link to="/bewerbungen/nachweis">Nachweis öffnen</Link> : 'Zeigt, was noch in den Job-Room gehört.'}</span>
+            <Toggle label="Nachweis der Arbeitsbemühungen" checked={e.nachweis} onChange={(an) => einst.aendern({ nachweis: an }, 250)} />
+          </div>
+        </Zeile>
+
         <Zeile titel="Claude" gruppe>
           <ClaudeStatus claude={e.claude} onPruefen={einst.auffrischen} />
         </Zeile>

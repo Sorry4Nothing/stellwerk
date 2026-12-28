@@ -69,7 +69,8 @@ type Angaben struct {
 	DatenOrdner string
 	Konfig      config.Versand
 	Zone        *time.Location
-	Ziel        func(ctx context.Context) int // Monatsziel aus den Einstellungen
+	Ziel        func(ctx context.Context) int  // Monatsziel aus den Einstellungen
+	Nachweis    func(ctx context.Context) bool // Nachweis der Arbeitsbemühungen eingeschaltet? nil = nein
 	// Gesendet sucht die Message-ID im Ordner «Gesendet» des Postfachs.
 	Gesendet func(ctx context.Context, messageID string) (bool, error)
 	Log      *slog.Logger
@@ -289,16 +290,29 @@ func (d *Dienst) Detail(ctx context.Context, jobID int64) (model.VersandDetail, 
 	return out, nil
 }
 
-// Monat zählt die in diesem Monat wirklich verschickten Bewerbungen.
+// Monat zählt die in diesem Monat wirklich verschickten Bewerbungen, auch die von Hand verschickten.
 func (d *Dienst) Monat(ctx context.Context) (model.VersandMonat, error) {
 	j := d.jetzt().In(d.Zone)
 	von := time.Date(j.Year(), j.Month(), 1, 0, 0, 0, 0, d.Zone)
-	n, err := d.Store.VersandZaehlen(ctx, von, von.AddDate(0, 1, 0))
-	out := model.VersandMonat{Modus: d.Konfig.Modus, Eingerichtet: d.eingerichtet(), Monat: von.Format("2006-01"), Verschickt: n}
+	n, err := d.nachweisStand(ctx, von)
+	out := model.VersandMonat{Modus: d.Konfig.Modus, Eingerichtet: d.eingerichtet(), Monat: n.Monat, Verschickt: n.Verschickt}
 	if d.Ziel != nil {
 		out.Ziel = d.Ziel(ctx)
 	}
-	return out, err
+	if err != nil || !d.nachweisAktiv(ctx) {
+		return out, err
+	}
+	out.Nachweis = &n
+	if j.Day() <= nachweisFrist {
+		v, err := d.nachweisStand(ctx, von.AddDate(0, -1, 0))
+		if err != nil {
+			return out, err
+		}
+		if v.Uebertragen < v.Verschickt {
+			out.Vormonat = &v
+		}
+	}
+	return out, nil
 }
 
 // Datei liefert den Pfad der eingefrorenen PDF und den Namen des Anhangs.

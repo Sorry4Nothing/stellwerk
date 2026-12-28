@@ -575,6 +575,9 @@ func stellenZusammenfuehren(ctx context.Context, tx *sql.Tx, w, l int64) (verwor
 			return 0, err
 		}
 	}
+	if err := nachweisUmziehen(ctx, tx, w, l); err != nil { // vor dem Versand: er sagt, welche Stelle zählt
+		return 0, err
+	}
 	if err := versandUmziehen(ctx, tx, w, l); err != nil {
 		return 0, err
 	}
@@ -667,5 +670,34 @@ func versandUmziehen(ctx context.Context, tx *sql.Tx, w, l int64) error {
 		}
 	}
 	_, err := tx.ExecContext(ctx, `UPDATE versand SET job_id = ? WHERE job_id = ?`, w, l)
+	return err
+}
+
+// nachweisUmziehen hängt den Nachweis von l an w. Datum, Weg und Stand kommen von der Stelle, deren Bewerbung verschickt
+// ist, leere Angaben füllt die andere auf. Sind beide verschickt, wird nicht zusammengefasst: eine ginge verloren.
+func nachweisUmziehen(ctx context.Context, tx *sql.Tx, w, l int64) error {
+	const zaehlt = `(EXISTS (SELECT 1 FROM versand WHERE job_id = ? AND zustand = 'verschickt') OR EXISTS (SELECT 1 FROM nachweis WHERE job_id = ? AND von_hand_am IS NOT NULL))`
+	var wZaehlt, lZaehlt bool
+	if err := tx.QueryRowContext(ctx, `SELECT `+zaehlt+`, `+zaehlt, w, w, l, l).Scan(&wZaehlt, &lZaehlt); err != nil {
+		return err
+	}
+	if wZaehlt && lZaehlt {
+		return errors.New("beide Stellen haben schon eine verschickte Bewerbung")
+	}
+	bleibt, weicht := w, l
+	if lZaehlt {
+		bleibt, weicht = l, w
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE nachweis SET strasse = COALESCE(nachweis.strasse, x.strasse), plz_ort = COALESCE(nachweis.plz_ort, x.plz_ort),
+		kontaktperson = COALESCE(nachweis.kontaktperson, x.kontaktperson), email = COALESCE(nachweis.email, x.email), link = COALESCE(nachweis.link, x.link),
+		telefon = COALESCE(nachweis.telefon, x.telefon), zuweisung_rav = COALESCE(nachweis.zuweisung_rav, x.zuweisung_rav),
+		pensum = COALESCE(nachweis.pensum, x.pensum), absagegrund = COALESCE(nachweis.absagegrund, x.absagegrund)
+		FROM nachweis AS x WHERE nachweis.job_id = ?1 AND x.job_id = ?2`, bleibt, weicht); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM nachweis WHERE job_id = ?1 AND EXISTS (SELECT 1 FROM nachweis WHERE job_id = ?2)`, weicht, bleibt); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE nachweis SET job_id = ? WHERE job_id = ?`, w, l)
 	return err
 }

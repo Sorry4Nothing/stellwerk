@@ -1,0 +1,51 @@
+/* Nachweis der Arbeitsbemühungen. Nur Tokens, Klassen mit Präfix «nw-». */
+.nw-seite { display: grid; gap: var(--abstand-6); max-width: 60rem; }
+.nw-seite section { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--abstand-3); }
+.nw-seite h2:focus { outline: none; }
+.nw-text { max-width: 65ch; }
+.nw-leise { color: var(--gedaempft); font-size: var(--schrift-s); font-weight: 400; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.nw-leise strong { color: var(--text); }
+.nw-grund { font-size: var(--schrift-s); font-weight: 650; overflow-wrap: anywhere; }
+.nw-knoepfe { display: flex; flex-wrap: wrap; gap: var(--abstand-2); }
+.nw-liste { list-style: none; display: grid; gap: var(--abstand-2); margin: 0; padding: 0; }
+
+.nw-eintrag { padding: 0; }
+.nw-eintrag h3 { margin: 0; font-size: inherit; }
+.nw-kopf {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--abstand-4);
+  width: 100%;
+  min-height: var(--ziel);
+  padding: var(--abstand-3) var(--abstand-4);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-l);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.nw-kopf:hover { background: var(--flaeche-2); }
+.nw-kopf[aria-expanded='true'] .nw-pfeil { transform: rotate(180deg); }
+.nw-name { display: grid; min-width: 0; font-weight: 650; overflow-wrap: anywhere; }
+.nw-zeile { display: flex; align-items: center; justify-content: space-between; gap: var(--abstand-4); }
+.nw-zeile .btn { flex: none; }
+.nw-inhalt { display: grid; gap: var(--abstand-4); padding: var(--abstand-2) var(--abstand-4) var(--abstand-4); }
+
+.nw-felder { display: grid; margin: 0; }
+.nw-felder > div {
+  display: grid;
+  grid-template-columns: 11rem minmax(0, 1fr) 7rem;
+  align-items: center;
+  gap: var(--abstand-4);
+  min-height: 3.25rem;
+  border-top: 1px solid var(--leiste-rand);
+}
+.nw-felder dt { color: var(--gedaempft); font-size: var(--schrift-s); }
+.nw-felder dd { margin: 0; overflow-wrap: anywhere; }
+.nw-fehlt { color: var(--akzent-text); font-weight: 650; }
+
+.nw-formular { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--abstand-4); }
+.nw-paar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: var(--abstand-3); }

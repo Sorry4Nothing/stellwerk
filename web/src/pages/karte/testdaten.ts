@@ -17,6 +17,7 @@ export function einstellungen(ueber: Partial<Einstellungen> = {}): Einstellungen
     dossiers_ab_match: 0,
     floskeln: [],
     sperrwoerter: [],
+    nachweis: false,
     claude: { port_aktiv: true, zuletzt: '2026-12-22T05:20:00Z' },
     ...ueber,
   };

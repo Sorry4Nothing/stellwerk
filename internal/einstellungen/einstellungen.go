@@ -36,6 +36,7 @@ const (
 	KeyDossiersAb   = "dossiers_ab_match"
 	KeyFloskeln     = "floskeln"
 	KeySperrwoerter = "sperrwoerter"
+	KeyNachweis     = "nachweis"
 	KeyClaude       = "claude_zuletzt" // letzter Zugriff über den API-Port, nur zur Anzeige
 )
 
@@ -106,6 +107,7 @@ func (d *Dienst) lesen(ctx context.Context) (model.Einstellungen, Gespeichert, e
 	lies(roh, KeyDossiersAb, &e.DossiersAbMatch)
 	lies(roh, KeyFloskeln, &e.Floskeln)
 	lies(roh, KeySperrwoerter, &e.Sperrwoerter)
+	lies(roh, KeyNachweis, &e.Nachweis)
 	return e, roh, nil
 }
 
