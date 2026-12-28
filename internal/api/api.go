@@ -63,6 +63,7 @@ type Deps struct {
 	Ablage          AblageDienst          // eingebundener Ordner für Kopien und Beilagen; nil = nicht eingerichtet
 	Versand         VersandDienst         // Bewerbungen per Mail; nil = nicht eingerichtet
 	Bewertung       BewertungDienst       // lokales Modell für die Bewertung; nil = nicht eingerichtet
+	Anschreiben     AnschreibenDienst     // Angaben und Anschreiben aus der eigenen Vorlage; nil = nicht eingerichtet
 }
 
 // API hängt alle Routen an einen Handler.
@@ -170,6 +171,21 @@ func (a *API) routen() http.Handler {
 	mux.HandleFunc("POST /api/v1/jobs/{id}/formular/pruefen", a.nurDashboard(a.mitVersand(a.formularPruefen)))
 	mux.HandleFunc("POST /api/v1/jobs/{id}/formular/geprueft", a.nurDashboard(a.mitVersand(a.formularGeprueft)))
 	mux.HandleFunc("GET /api/v1/jobs/{id}/formular/bilder/{name}", a.nurDashboard(a.mitVersand(a.formularBild)))
+	// Die eigenen Angaben sind persönlich: der MCP-Server darf sie weder lesen noch ändern.
+	mux.HandleFunc("GET /api/v1/angaben", a.nurDashboard(a.mitAnschreiben(a.angabenLesen)))
+	mux.HandleFunc("POST /api/v1/angaben/hochladen", a.nurDashboard(a.mitAnschreiben(a.angabenHochladen)))
+	mux.HandleFunc("PUT /api/v1/angaben/lebenslauf", a.nurDashboard(a.mitAnschreiben(a.angabenLebenslauf)))
+	mux.HandleFunc("PUT /api/v1/angaben/brief", a.nurDashboard(a.mitAnschreiben(a.angabenBrief)))
+	mux.HandleFunc("GET /api/v1/angaben/foto", a.nurDashboard(a.mitAnschreiben(a.angabenFoto)))
+	mux.HandleFunc("GET /api/v1/anschreiben", a.mitAnschreiben(a.anschreibenListe))
+	mux.HandleFunc("GET /api/v1/jobs/{id}/anschreiben", a.mitAnschreiben(a.mitStelle(a.anschreibenAntwort)))
+	// Der MCP-Server darf Einstieg und Firmensatz vorschlagen, sie durchlaufen dieselben Prüfungen. Freigeben nie.
+	mux.HandleFunc("PUT /api/v1/jobs/{id}/anschreiben/teile", a.mitAnschreiben(a.mitStelle(a.anschreibenTeile)))
+	mux.HandleFunc("PUT /api/v1/jobs/{id}/anschreiben", a.nurDashboard(a.mitAnschreiben(a.mitStelle(a.anschreibenAendern))))
+	mux.HandleFunc("POST /api/v1/jobs/{id}/anschreiben/schreiben", a.nurDashboard(a.mitAnschreiben(a.mitStelle(a.anschreibenSchreiben))))
+	mux.HandleFunc("POST /api/v1/jobs/{id}/anschreiben/freigeben", a.nurDashboard(a.mitAnschreiben(a.mitStelle(a.anschreibenFreigeben))))
+	mux.HandleFunc("POST /api/v1/jobs/{id}/anschreiben/verwerfen", a.nurDashboard(a.mitAnschreiben(a.mitStelle(a.anschreibenVerwerfen))))
+	mux.HandleFunc("PUT /api/v1/jobs/{id}/inserat-text", a.nurDashboard(a.mitAnschreiben(a.mitStelle(a.inseratText))))
 	// Alles andere unter /api/ ist ein sauberes 404 im selben JSON-Format.
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { fehler(w, http.StatusNotFound, "Route unbekannt") })
 

@@ -26,4 +26,8 @@ type Einstellungen struct {
 	// BeilagenStandard sind die Beilagen für IT-Stellen, solange bei der Bewerbung nichts gewählt ist.
 	BeilagenStandard []string `json:"beilagen_standard"`
 	Monatsziel       int      `json:"monatsziel"` // Bewerbungen pro Monat, 0 = keines
+	// DossiersAbMatch: ab diesem Match erzeugt Stellwerk Anschreiben und Lebenslauf selbst, 0 = aus.
+	DossiersAbMatch int      `json:"dossiers_ab_match"`
+	Floskeln        []string `json:"floskeln"`     // Wendungen, die im Anschreiben nicht vorkommen dürfen
+	Sperrwoerter    []string `json:"sperrwoerter"` // ebenso einzelne Wörter
 }

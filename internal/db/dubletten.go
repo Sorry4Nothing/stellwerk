@@ -524,6 +524,9 @@ func stellenZusammenfuehren(ctx context.Context, tx *sql.Tx, w, l int64) (verwor
 	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(version), 0) FROM dossier WHERE job_id = ?`, w).Scan(&version); err != nil {
 		return 0, err
 	}
+	if err := anschreibenUmziehen(ctx, tx, w, l, version, ids); err != nil {
+		return 0, err
+	}
 	for _, id := range ids {
 		version++
 		if _, err := tx.ExecContext(ctx, `UPDATE dossier SET job_id = ?, version = ? WHERE id = ?`, w, version, id); err != nil {
@@ -537,6 +540,23 @@ func stellenZusammenfuehren(ctx context.Context, tx *sql.Tx, w, l int64) (verwor
 		return 0, err
 	}
 	return verworfen, nil
+}
+
+// anschreibenUmziehen läuft vor dem Umnummerieren: dossiers sind die von l, basis ist die höchste Version von w.
+// Hat w schon ein Anschreiben, bleibt es. Kommen neue Versionen dahinter, ist seine Fassung nicht mehr die neueste
+// und die Freigabe verfällt.
+func anschreibenUmziehen(ctx context.Context, tx *sql.Tx, w, l int64, basis int, dossiers []int64) error {
+	if len(dossiers) > 0 {
+		if _, err := tx.ExecContext(ctx, `UPDATE anschreiben SET zustand = 'entwurf', freigegeben = NULL WHERE job_id = ? AND zustand = 'freigegeben'`, w); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM anschreiben WHERE job_id = ?1 AND EXISTS (SELECT 1 FROM anschreiben WHERE job_id = ?2)`, l, w); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE anschreiben SET job_id = ?1, dossier_version = CASE WHEN dossier_version = 0 THEN 0 ELSE
+		?3 + (SELECT COUNT(*) FROM dossier d WHERE d.job_id = ?2 AND d.version <= anschreiben.dossier_version) END WHERE job_id = ?2`, w, l, basis)
+	return err
 }
 
 // versandUmziehen hängt den Versand von l an w. Ein geplanter, laufender, verschickter oder unklarer geht vor einem

@@ -15,6 +15,7 @@ import (
 	_ "time/tzdata" // Zeitzonen-Daten einbetten, damit Europe/Zurich auch im schlanken Container gefunden wird
 
 	"github.com/Sorry4Nothing/stellwerk/internal/ablage"
+	"github.com/Sorry4Nothing/stellwerk/internal/angaben"
 	"github.com/Sorry4Nothing/stellwerk/internal/api"
 	"github.com/Sorry4Nothing/stellwerk/internal/backup"
 	"github.com/Sorry4Nothing/stellwerk/internal/bewertung"
@@ -27,6 +28,7 @@ import (
 	"github.com/Sorry4Nothing/stellwerk/internal/dossier"
 	"github.com/Sorry4Nothing/stellwerk/internal/einstellungen"
 	"github.com/Sorry4Nothing/stellwerk/internal/entdecken"
+	"github.com/Sorry4Nothing/stellwerk/internal/entwurf"
 	"github.com/Sorry4Nothing/stellwerk/internal/geo"
 	"github.com/Sorry4Nothing/stellwerk/internal/importer"
 	"github.com/Sorry4Nothing/stellwerk/internal/model"
@@ -35,6 +37,7 @@ import (
 	"github.com/Sorry4Nothing/stellwerk/internal/store"
 	"github.com/Sorry4Nothing/stellwerk/internal/versand"
 	"github.com/Sorry4Nothing/stellwerk/internal/vorfilter"
+	"github.com/Sorry4Nothing/stellwerk/internal/vorlage"
 	"github.com/Sorry4Nothing/stellwerk/internal/web"
 )
 
@@ -225,7 +228,27 @@ func run(log *slog.Logger) error {
 		versender.Warten()
 	}()
 
+	// Anschreiben und Lebenslauf aus der eigenen Vorlage (#136): ohne Browser-Dienst gibt es kein PDF, ohne Modell
+	// schreibt der Nutzer die Texte selbst.
+	teile := entwurf.Teile{Store: st, Angaben: angaben.NeuerSpeicher(cfg.DatenOrdner), Dossiers: dossiers, Beilagen: ablageDienst,
+		Einstellungen: einst.Lesen, Kontext: ctx, Zone: zone, Log: log}
+	if druck := vorlage.NeuerDrucker(cfg.Browser); druck != nil {
+		teile.Drucker = druck
+	}
+	if bewerter.Eingerichtet() {
+		teile.Schreiber = bewerter.Client
+	}
+	briefe := entwurf.Neu(teile)
+	briefeFertig := make(chan struct{})
+	go func() { defer close(briefeFertig); briefe.Laufend(ctx) }()
+	defer func() { // ein laufender Durchgang hält sein Ergebnis noch fest
+		stop()
+		<-briefeFertig
+		briefe.Warten()
+	}()
+
 	deps := api.Deps{
+		Anschreiben:    briefe,
 		Store:          st,
 		Log:            log,
 		Token:          cfg.Token,

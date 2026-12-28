@@ -493,3 +493,61 @@ func TestAdresseAusDemTextBeimOeffnen(t *testing.T) {
 		t.Errorf("Detail = %+v", d)
 	}
 }
+
+// Die Mail spricht die Firma an wie das Anschreiben: wie im Inserat, im Zweifel «Sie». Was der Nutzer im Brief wählt, gilt.
+func TestMailtextMitDerselbenAnredeWieDerBrief(t *testing.T) {
+	ctx, u := context.Background(), aufbau(t, model.VersandTest)
+	detail := func() model.VersandDetail {
+		t.Helper()
+		d, err := u.Detail(ctx, u.job)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	pruefen := func(was, mit, ohne string) {
+		t.Helper()
+		if text := detail().Text; !strings.Contains(text, mit) || strings.Contains(text, ohne) {
+			t.Errorf("%s: %q", was, text)
+		}
+	}
+	pruefen("ohne Text", "bei Ihnen", "euch")
+	if err := u.Store.InseratTextSetzen(ctx, u.job, "Du entwickelst mit uns Software. Dein Team freut sich auf deine Ideen."); err != nil {
+		t.Fatal(err)
+	}
+	pruefen("Du-Inserat", "bei euch", "Ihnen")
+
+	// Eigenes Anschreiben in der Sie-Form, noch nicht freigegeben.
+	d, err := u.Store.DossierAnlegen(ctx, u.job, `{"person":{"name":"Alex Muster"}}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := u.Store.DossierDateien(ctx, d.ID, "1/v2/Anschreiben.pdf", "1/v2/b.pdf"); err != nil {
+		t.Fatal(err)
+	}
+	brief := model.Anschreiben{JobID: u.job, Zustand: model.AnschreibenEntwurf, DossierVersion: d.Version, Teile: model.BriefTeile{Form: model.AnredeSie}}
+	if err := u.Store.AnschreibenSpeichern(ctx, brief); err != nil {
+		t.Fatal(err)
+	}
+	pruefen("Brief in Sie-Form", "bei Ihnen", "euch")
+
+	// Ohne Freigabe des Anschreibens lässt sich die Bewerbung nicht prüfen, und eine zurückgezogene Freigabe hebt die Prüfung auf.
+	geprueft := func() error { return u.Geprueft(ctx, u.job, "bewerbung@muster-ag.example", "Bewerbung", "Text") }
+	if err := geprueft(); err == nil || !strings.Contains(err.Error(), "Anschreiben zuerst frei") {
+		t.Fatalf("ohne Freigabe: %v", err)
+	}
+	brief.Zustand = model.AnschreibenFreigegeben
+	if err := errors.Join(u.Store.AnschreibenSpeichern(ctx, brief), geprueft()); err != nil {
+		t.Fatal(err)
+	}
+	if s := detail().Stand; s != model.VersandBereit {
+		t.Fatalf("Stand %q", s)
+	}
+	brief.Zustand = model.AnschreibenVerworfen
+	if err := u.Store.AnschreibenSpeichern(ctx, brief); err != nil {
+		t.Fatal(err)
+	}
+	if d := detail(); d.Stand != model.VersandEntwurf || !strings.Contains(d.Grund, "nicht mehr freigegeben") {
+		t.Errorf("nach dem Verwerfen: %q %q", d.Stand, d.Grund)
+	}
+}

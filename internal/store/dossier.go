@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 
 	"github.com/Sorry4Nothing/stellwerk/internal/model"
 )
@@ -16,7 +17,7 @@ func scanDossier(s scanner) (model.Dossier, error) {
 	if err := s.Scan(&d.ID, &d.JobID, &d.Version, &d.JSON, &d.DocxPfad, &d.PDFPfad, &e); err != nil {
 		return d, err
 	}
-	d.Erstellt = zeitLesen(e)
+	d.Erstellt, d.Word = zeitLesen(e), !strings.HasSuffix(d.DocxPfad, ".pdf")
 	return d, nil
 }
 
@@ -48,10 +49,11 @@ func (s *Store) DossierAnlegen(ctx context.Context, jobID int64, jsonText string
 	if err := tx.Commit(); err != nil {
 		return model.Dossier{}, err
 	}
-	return model.Dossier{ID: id, JobID: jobID, Version: version, JSON: jsonText, Erstellt: jetzt}, nil
+	return model.Dossier{ID: id, JobID: jobID, Version: version, JSON: jsonText, Erstellt: jetzt, Word: true}, nil
 }
 
-// DossierDateien trägt die erzeugten Dateien einer Version ein.
+// DossierDateien trägt die erzeugten Dateien einer Version ein. docxPfad ist das Anschreiben: Word, oder PDF bei der
+// eigenen Vorlage.
 func (s *Store) DossierDateien(ctx context.Context, id int64, docxPfad, pdfPfad string) error {
 	res, err := s.db.ExecContext(ctx, `UPDATE dossier SET docx_pfad = ?, pdf_pfad = ? WHERE id = ?`, docxPfad, pdfPfad, id)
 	return gefunden(res, err)

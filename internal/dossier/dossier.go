@@ -155,6 +155,7 @@ type ergebnis struct {
 	LebenslaufDocx  string `json:"lebenslauf_docx"`
 	LebenslaufPDF   string `json:"lebenslauf_pdf"`
 	GesamtPDF       string `json:"gesamt_pdf"`
+	EinspaltigPDF   string `json:"einspaltig_pdf,omitempty"` // nur aus der eigenen Vorlage, dafür ohne Word
 }
 
 // dateiname ordnet ein Format aus der API dem Dateinamen zu. «docx» und «pdf»
@@ -171,6 +172,8 @@ func (e ergebnis) dateiname(format string) (string, bool) {
 		return e.LebenslaufPDF, true
 	case "pdf", "gesamt-pdf":
 		return e.GesamtPDF, true
+	case "einspaltig-pdf":
+		return e.EinspaltigPDF, true
 	}
 	return "", false
 }
@@ -183,6 +186,9 @@ func (d *Dienst) Erzeugen(ctx context.Context, jobID int64, version int) (model.
 	dos, err := d.store.Dossier(ctx, jobID, version)
 	if err != nil {
 		return model.Dossier{}, err
+	}
+	if !dos.Word {
+		return dos, nil // aus der eigenen Vorlage: die Fassung ist fertig und bleibt genau so
 	}
 	jobOrdner := filepath.Join(d.ordner, strconv.FormatInt(jobID, 10))
 	if err := os.MkdirAll(jobOrdner, 0o750); err != nil {
@@ -240,7 +246,13 @@ func ergebnisLesen(ordner string) (ergebnis, error) {
 	if err := json.Unmarshal(b, &e); err != nil {
 		return e, fmt.Errorf("ergebnis.json ungültig: %w", err)
 	}
-	for _, name := range []string{e.AnschreibenDocx, e.AnschreibenPDF, e.LebenslaufDocx, e.LebenslaufPDF, e.GesamtPDF} {
+	namen := []string{e.AnschreibenPDF, e.LebenslaufPDF, e.GesamtPDF}
+	if e.EinspaltigPDF != "" {
+		namen = append(namen, e.EinspaltigPDF)
+	} else {
+		namen = append(namen, e.AnschreibenDocx, e.LebenslaufDocx)
+	}
+	for _, name := range namen {
 		if name == "" || name != filepath.Base(name) || name == "." || name == ".." {
 			return e, fmt.Errorf("ungültiger Dateiname %q in ergebnis.json", name)
 		}
@@ -299,6 +311,9 @@ func (d *Dienst) Datei(ctx context.Context, jobID int64, version int, format str
 		return pfad, nil
 	}
 	name, _ := erg.dateiname(format)
+	if name == "" { // Word gibt es aus der eigenen Vorlage nicht, die einspaltige Fassung nur dort
+		return "", model.ErrNichtErzeugt
+	}
 	return filepath.Join(ordner, name), nil // ordner ist geprüft, name ist ein reiner Dateiname
 }
 

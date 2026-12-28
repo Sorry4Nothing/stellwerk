@@ -71,3 +71,94 @@ type Anschreiben struct {
 	Geaendert      time.Time
 	Freigegeben    *time.Time
 }
+
+// AnschreibenKurz ist eine Zeile der Ansicht «Zur Freigabe».
+type AnschreibenKurz struct {
+	JobID          int64      `json:"job_id"`
+	Firma          string     `json:"firma"`
+	Titel          string     `json:"titel"`
+	Ort            string     `json:"ort"`
+	Match          *int       `json:"match"`
+	Zustand        string     `json:"zustand"` // leer = noch keines
+	Grund          string     `json:"grund"`
+	Sperren        []string   `json:"sperren"` // was die Freigabe verhindert
+	Veraltet       bool       `json:"veraltet"`
+	Automatisch    bool       `json:"automatisch"`
+	DossierVersion int        `json:"dossier_version"`
+	Geaendert      *time.Time `json:"geaendert"`
+}
+
+// AnschreibenBereit sagt, ob Stellwerk Anschreiben erzeugen kann.
+type AnschreibenBereit struct {
+	Bereit bool   `json:"bereit"`
+	Fehlt  string `json:"fehlt"`  // was fehlt, als Satz
+	Modell bool   `json:"modell"` // lokales Modell eingerichtet
+}
+
+type AnschreibenUebersicht struct {
+	AnschreibenBereit
+	Heute      int               `json:"heute"` // heute selbst erzeugt
+	Hoechstens int               `json:"hoechstens"`
+	Stellen    []AnschreibenKurz `json:"stellen"`
+}
+
+// AnschreibenBeispiel ist ein fester Absatz zur Auswahl.
+type AnschreibenBeispiel struct {
+	ID   string `json:"id"`
+	Wann string `json:"wann"`
+	Text string `json:"text"`
+}
+
+type AnschreibenRegeln struct {
+	WoerterMax           int `json:"woerter_max"`
+	EinstiegWoerterMax   int `json:"einstieg_woerter_max"`
+	FirmensatzWoerterMax int `json:"firmensatz_woerter_max"`
+}
+
+type AnschreibenDetail struct {
+	AnschreibenKurz
+	AnschreibenBereit
+	InseratOK      bool                  `json:"inserat_ok"`
+	Inserat        string                `json:"inserat"`
+	Form           string                `json:"form"`
+	Empfaenger     []string              `json:"empfaenger"`
+	Betreff        string                `json:"betreff"`
+	Anrede         string                `json:"anrede"`
+	Beispiel       string                `json:"beispiel"`
+	Beispiele      []AnschreibenBeispiel `json:"beispiele"`
+	Technik        string                `json:"technik"`
+	TechnikErlaubt []string              `json:"technik_erlaubt"`
+	Einstieg       BriefTeil             `json:"einstieg"`
+	Firmensatz     BriefTeil             `json:"firmensatz"`
+	Regeln         AnschreibenRegeln     `json:"regeln"`
+	Absaetze       []string              `json:"absaetze"`
+	Pruefsumme     string                `json:"pruefsumme"` // leer = nichts freizugeben
+	Beilagen       AnschreibenBeilagen   `json:"beilagen"`
+	FreigegebenAm  *time.Time            `json:"freigegeben_am"`
+}
+
+// AnschreibenAenderung: nil heisst unverändert.
+type AnschreibenAenderung struct {
+	Form       *string   `json:"form"`
+	Empfaenger *[]string `json:"empfaenger"`
+	Betreff    *string   `json:"betreff"`
+	Anrede     *string   `json:"anrede"`
+	Beispiel   *string   `json:"beispiel"`
+	Technik    *string   `json:"technik"`
+	Einstieg   *string   `json:"einstieg"`
+	Firmensatz *string   `json:"firmensatz"`
+}
+
+// SeitenPruefung sagt nach einer Änderung der Angaben, ob noch alles auf die Seiten passt.
+type SeitenPruefung struct {
+	Geprueft bool     `json:"geprueft"`
+	Grund    string   `json:"grund"`
+	ZuLang   []string `json:"zu_lang"`
+}
+
+// AnschreibenBeilagen: was das Inserat an Beilagen verlangt. Stellwerk schlägt nur vor, gewählt wird im Dashboard.
+type AnschreibenBeilagen struct {
+	Verlangt  bool     `json:"verlangt"`
+	Stelle    string   `json:"stelle"`    // wörtliche Textstelle aus dem Inserat, leer = nichts verlangt
+	Vorschlag []string `json:"vorschlag"` // passende Dateien aus der Ablage, die noch nicht gewählt sind
+}

@@ -773,6 +773,14 @@ export interface AnschreibenDetail extends AnschreibenKurz {
   absaetze: string[];
   /** Zur Freigabe zurückschicken. Leer, solange es nichts freizugeben gibt. */
   pruefsumme: string;
+  /** Was das Inserat an Beilagen verlangt. Nur ein Vorschlag: gewählt wird mit PUT /jobs/{id}/beilagen. */
+  beilagen: {
+    verlangt: boolean;
+    /** Wörtliche Textstelle aus dem Inserat. Fremder Text. Leer = nichts verlangt. */
+    stelle: string;
+    /** Passende Dateien aus der Ablage, die noch nicht gewählt sind. */
+    vorschlag: string[];
+  };
   freigegeben_am: string | null;
 }
 /** Nur geänderte Felder mitschicken. */
