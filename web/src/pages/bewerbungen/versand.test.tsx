@@ -98,7 +98,7 @@ describe('Zusammen freigeben', () => {
     expect(dialog.getByRole('alert')).toHaveTextContent('Wähl mindestens eine Bewerbung aus.');
     await nutzer.click(dialog.getByRole('checkbox', { name: 'Alle auswählen' }));
     await nutzer.dblClick(dialog.getByRole('button', { name: '2 Bewerbungen jetzt verschicken' }));
-    expect(await screen.findByText('1 von 2 freigegeben.')).toHaveFocus();
+    await waitFor(() => expect(screen.getByText('1 von 2 freigegeben.')).toHaveFocus());
     expect(screen.getByText('Nicht freigegeben: Eine Beilage hat sich geändert.')).toBeInTheDocument();
     const post = aufrufe.filter((a) => a.methode === 'POST');
     expect(post.map((a) => a.body)).toEqual([
