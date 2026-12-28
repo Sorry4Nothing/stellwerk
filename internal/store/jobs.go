@@ -340,7 +340,18 @@ func (s *Store) StatusSetzen(ctx context.Context, id int64, nach model.Status, n
 	if von == string(nach) {
 		return nil
 	}
-	jetzt := zeitText(s.jetzt())
+	if err := statusWechseln(ctx, tx, id, nach, zeitText(s.jetzt()), notiz); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// statusWechseln setzt den Status und schreibt den Verlauf, innerhalb einer Transaktion.
+func statusWechseln(ctx context.Context, tx *sql.Tx, id int64, nach model.Status, jetzt, notiz string) error {
+	var von string
+	if err := tx.QueryRowContext(ctx, `SELECT status FROM job WHERE id = ?`, id).Scan(&von); err != nil {
+		return err
+	}
 	// Beim Wechsel auf «beworben» merkt sich die Stelle das Datum, falls noch keines steht.
 	if _, err := tx.ExecContext(ctx, `UPDATE job SET status = ?,
 		beworben_am = CASE WHEN ? = 'beworben' AND beworben_am IS NULL THEN ? ELSE beworben_am END
@@ -352,11 +363,9 @@ func (s *Store) StatusSetzen(ctx context.Context, id int64, nach model.Status, n
 		return err
 	}
 	if nach == model.StatusBeworben {
-		if err := bewerbungFesthalten(ctx, tx, id); err != nil {
-			return err
-		}
+		return bewerbungFesthalten(ctx, tx, id)
 	}
-	return tx.Commit()
+	return nil
 }
 
 // JobAenderung enthält nur die Felder, die ein Mensch von Hand ändert.

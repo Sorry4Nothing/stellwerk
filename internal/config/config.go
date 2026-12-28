@@ -17,23 +17,24 @@ const MinTokenLaenge = 16
 
 // Config ist die ganze Konfiguration des Programms.
 type Config struct {
-	Adresse        string // Dashboard-Port, z. B. ":8080": Oberfläche und API ohne Token, nur Heimnetz/Tailscale
-	APIAdresse     string // API-Port mit Token für den MCP-Server, leer = aus. Nicht nach aussen veröffentlichen
-	DBPfad         string // Pfad zur SQLite-Datei
-	Token          string // Zugangstoken des API-Ports, nur aus der Umgebung; Pflicht, wenn APIAdresse gesetzt ist
-	DatenOrdner    string // Ordner für Dossiers (Word, PDF)
-	FirmenPfad     string // Liste der Firmen mit Karriereseiten (firmen.yaml, persönlich), optional
-	Zeitzone       string // Zeitzone der Suchzeiten
-	BackupOrdner   string // Ordner für die täglichen Sicherungen der Datenbank
-	Ablage         string // STELLWERK_ABLAGE: eingebundener Ordner (z. B. NAS) für Kopien und Beilagen, leer = aus
-	ProfilPfad     string // Suchprofil (Markdown, persönlich, ausserhalb von Git), optional
-	StammdatenPfad string // Stammdaten (Markdown, persönlich), optional
-	GeoURL         string // Adressdienst (Nominatim), leer = openstreetmap.org; für einen eigenen Server oder Tests
-	OverpassURL    string // Overpass-Dienst für die Firmenliste, leer = overpass-api.de; für einen Spiegel, wenn der öffentliche Dienst überlastet ist, oder für Tests
-	AdzunaID       string // Adzuna-API (Schweiz): App-ID, nur aus der Umgebung; leer = Quelle aus
-	AdzunaKey      string // Adzuna-API: Schlüssel, nur aus der Umgebung, nie loggen
-	Mail           Mail   // Postfach für die Job-Mails (#87), nur aus der Umgebung
-	Datei          Datei  // Inhalt der config.yaml
+	Adresse        string  // Dashboard-Port, z. B. ":8080": Oberfläche und API ohne Token, nur Heimnetz/Tailscale
+	APIAdresse     string  // API-Port mit Token für den MCP-Server, leer = aus. Nicht nach aussen veröffentlichen
+	DBPfad         string  // Pfad zur SQLite-Datei
+	Token          string  // Zugangstoken des API-Ports, nur aus der Umgebung; Pflicht, wenn APIAdresse gesetzt ist
+	DatenOrdner    string  // Ordner für Dossiers (Word, PDF)
+	FirmenPfad     string  // Liste der Firmen mit Karriereseiten (firmen.yaml, persönlich), optional
+	Zeitzone       string  // Zeitzone der Suchzeiten
+	BackupOrdner   string  // Ordner für die täglichen Sicherungen der Datenbank
+	Ablage         string  // STELLWERK_ABLAGE: eingebundener Ordner (z. B. NAS) für Kopien und Beilagen, leer = aus
+	ProfilPfad     string  // Suchprofil (Markdown, persönlich, ausserhalb von Git), optional
+	StammdatenPfad string  // Stammdaten (Markdown, persönlich), optional
+	GeoURL         string  // Adressdienst (Nominatim), leer = openstreetmap.org; für einen eigenen Server oder Tests
+	OverpassURL    string  // Overpass-Dienst für die Firmenliste, leer = overpass-api.de; für einen Spiegel, wenn der öffentliche Dienst überlastet ist, oder für Tests
+	AdzunaID       string  // Adzuna-API (Schweiz): App-ID, nur aus der Umgebung; leer = Quelle aus
+	AdzunaKey      string  // Adzuna-API: Schlüssel, nur aus der Umgebung, nie loggen
+	Mail           Mail    // Postfach für die Job-Mails (#87), nur aus der Umgebung
+	Versand        Versand // Bewerbungen per Mail (#132), Vorgabe aus
+	Datei          Datei   // Inhalt der config.yaml
 
 	// Lokales Modell für die Bewertung (Ollama im Heimnetz), optional. Ohne Adresse oder ohne Modelle bleibt die Bewertung aus.
 	LLMURL          string        // STELLWERK_LLM_URL, nur http oder https
@@ -107,6 +108,10 @@ func Laden(env func(string) string) (Config, error) {
 		c.LLMZeitlimit = d
 	}
 	c.Mail = mailLaden(env)
+	var err error
+	if c.Versand, err = versandLaden(env, c.Mail); err != nil {
+		return c, err
+	}
 	if c.APIAdresse != "" {
 		if c.APIAdresse == c.Adresse {
 			return c, errors.New("STELLWERK_API_ADRESSE muss ein anderer Port sein als STELLWERK_ADDR")

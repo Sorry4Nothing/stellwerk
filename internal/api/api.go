@@ -61,6 +61,7 @@ type Deps struct {
 	Geo             *geo.Geocoder         // Adresse und Orte -> Koordinaten; nil = «501 nicht eingerichtet»
 	APIPortAktiv    bool                  // läuft der API-Port für den MCP-Server? Nur zur Anzeige
 	Ablage          AblageDienst          // eingebundener Ordner für Kopien und Beilagen; nil = nicht eingerichtet
+	Versand         VersandDienst         // Bewerbungen per Mail; nil = nicht eingerichtet
 	Bewertung       BewertungDienst       // lokales Modell für die Bewertung; nil = nicht eingerichtet
 }
 
@@ -158,6 +159,14 @@ func (a *API) routen() http.Handler {
 	mux.HandleFunc("GET /api/v1/jobs/{id}/beilagen", a.beilagenLesen)
 	mux.HandleFunc("PUT /api/v1/jobs/{id}/beilagen", a.nurDashboard(a.beilagenSetzen))
 	mux.HandleFunc("POST /api/v1/jobs/{id}/bewerbung", a.nurDashboard(a.bewerbungBauen))
+	mux.HandleFunc("GET /api/v1/versand", a.versandMonat)
+	mux.HandleFunc("GET /api/v1/jobs/{id}/versand", a.mitVersand(a.versandDetail))
+	// Prüfen, freigeben, planen, abbrechen und klären darf nur der Mensch im Dashboard.
+	mux.HandleFunc("PUT /api/v1/jobs/{id}/versand", a.nurDashboard(a.mitVersand(a.versandGeprueft)))
+	mux.HandleFunc("GET /api/v1/jobs/{id}/versand/datei", a.nurDashboard(a.mitVersand(a.versandDatei)))
+	mux.HandleFunc("POST /api/v1/versand/freigabe", a.nurDashboard(a.versandFreigeben))
+	mux.HandleFunc("POST /api/v1/jobs/{id}/versand/abbrechen", a.nurDashboard(a.mitVersand(a.versandAbbrechen)))
+	mux.HandleFunc("POST /api/v1/jobs/{id}/versand/klaeren", a.nurDashboard(a.mitVersand(a.versandKlaeren)))
 	// Alles andere unter /api/ ist ein sauberes 404 im selben JSON-Format.
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { fehler(w, http.StatusNotFound, "Route unbekannt") })
 

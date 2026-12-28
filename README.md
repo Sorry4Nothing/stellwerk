@@ -42,6 +42,7 @@ flowchart LR
 - Der Scheduler startet die Suche zu festen Uhrzeiten, dazu gibt es im Dashboard den Knopf «Jetzt suchen». Jede Quelle hat einen eigenen Adapter. Fällt eine aus, laufen die anderen weiter. Job-Alert-Mails liest Stellwerk selbst aus deinem Postfach (IMAP, nur lesend, ohne Sprachmodell, optional; Einrichtung in `docs/installation.md`), ohne die Links in den Mails abzurufen.
 - Der Vorfilter sortiert nur klar Unpassendes aus und nennt den Grund. Er benutzt kein Sprachmodell. Den Match in Prozent trägt Claude über den MCP-Server ein; ohne Match steht «noch nicht bewertet».
 - Das Dossier-Skript (`dossier/dossier.py`) macht aus Text und Word-Vorlage Anschreiben und Lebenslauf als Word und PDF.
+- Bewerbungen verschickt Stellwerk auf Wunsch selbst per Mail (`STELLWERK_VERSAND`, Standard aus). Raus geht nur, was du im Dashboard geprüft und freigegeben hast, sofort oder zu einem geplanten Zeitpunkt, und höchstens einmal. Siehe [Entscheid 006](docs/entscheide/006-versand-nach-freigabe.md).
 - Der MCP-Server ([stellwerk-mcp](https://github.com/Sorry4Nothing/stellwerk-mcp)) ist ein eigenes Repo. Er spricht nur mit der API, nie mit der Datenbank, und kann nichts löschen und nichts versenden. Über ihn holt Claude Stellen, trägt Match und Dossier-Text ein und liest Job-Mails, die Stellwerk selbst nicht liest.
 
 Nie nach aussen gehen: das Dashboard, die Datenbank, die Dossiers sowie Profil und Stammdaten. Stellwerk veröffentlicht keinen Port im Internet. Nach aussen geht höchstens der Port des MCP-Servers, mit eigener Anmeldung.
@@ -86,7 +87,9 @@ Geheimnisse und Pfade stehen in Umgebungsvariablen, Vorlage in [.env.example](.e
 | `STELLWERK_PROFIL` | Suchprofil (Markdown, persönlich): der Vorfilter liest daraus «K.o.», und der MCP-Server bekommt es über die API | leer |
 | `STELLWERK_STAMMDATEN` | Stammdaten (Markdown, persönlich), wie das Profil | leer |
 | `STELLWERK_VORLAGE` | Word-Vorlage für das Dossier | `vorlage.docx` eine Ebene über `STELLWERK_DATEN` |
-| `STELLWERK_TZ` | Zeitzone der Suchzeiten und der Sicherung | `Europe/Zurich` |
+| `STELLWERK_VERSAND` | Bewerbungen per Mail: `aus`, `test` (nur an die eigene Adresse) oder `ein`. Siehe [Installation](docs/installation.md#bewerbungen-verschicken-optional) | `aus` |
+| `STELLWERK_SMTP_HOST` | Mail-Server zum Verschicken, mit Port | `smtp.gmail.com:465` |
+| `STELLWERK_TZ` | Zeitzone der Suchzeiten, der Sicherung und des geplanten Versands | `Europe/Zurich` |
 | `STELLWERK_PORT` | Nur für `compose.yaml`: Port auf dem Host | `8080` |
 
 `config.yaml` enthält nichts Geheimes: Suchbegriffe und Orte (`suche`), die Suchzeiten (`lauf.zeiten`, Standard 06:00, 10:00, 14:00 und 18:00) und die Regeln des Vorfilters (`vorfilter`). Die Regeln des Vorfilters gelten in dieser Reihenfolge, die erste Quelle mit einer Angabe gewinnt: Einstellungen im Dashboard, dann das Suchprofil, dann `config.yaml`. Aus dem Profil liest er nur Eindeutiges (Wörter im Abschnitt «K.o.», «Pensum unter N %»; sonst nichts, Stichwörter kommen nie aus dem Profil); die Datei wird bei Änderung neu gelesen, ohne Neustart. Die Firmenliste ist eine YAML-Datei mit Name, Ort und Karriereseite je Firma. Beide Dateien werden beim Start gelesen.
@@ -204,6 +207,7 @@ Kurze Notizen, warum es so gebaut ist:
 - [003 Getrennter MCP-Server](docs/entscheide/003-getrennter-mcp.md)
 - [004 Kein Crawling von Jobportalen](docs/entscheide/004-kein-portal-crawling.md)
 - [005 Kein Login, zwei Ports](docs/entscheide/005-kein-login-zwei-ports.md)
+- [006 Versand nur nach Freigabe](docs/entscheide/006-versand-nach-freigabe.md)
 
 ## Lizenz
 

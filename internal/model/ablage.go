@@ -41,4 +41,5 @@ type BewerbungPDF struct {
 	Gross    bool     `json:"gross"` // ab GrosseBewerbung
 	SHA256   string   `json:"sha256"`
 	Beilagen []string `json:"beilagen"`
+	Quelle   string   `json:"-"` // Prüfsumme der Dateien, aus denen sie entstand (dossier.Quelle)
 }

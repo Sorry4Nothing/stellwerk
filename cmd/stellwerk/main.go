@@ -22,6 +22,7 @@ import (
 	"github.com/Sorry4Nothing/stellwerk/internal/crawler"
 	"github.com/Sorry4Nothing/stellwerk/internal/crawler/adzuna"
 	"github.com/Sorry4Nothing/stellwerk/internal/crawler/firmen"
+	"github.com/Sorry4Nothing/stellwerk/internal/crawler/mail"
 	"github.com/Sorry4Nothing/stellwerk/internal/db"
 	"github.com/Sorry4Nothing/stellwerk/internal/dossier"
 	"github.com/Sorry4Nothing/stellwerk/internal/einstellungen"
@@ -32,6 +33,7 @@ import (
 	"github.com/Sorry4Nothing/stellwerk/internal/runner"
 	"github.com/Sorry4Nothing/stellwerk/internal/server"
 	"github.com/Sorry4Nothing/stellwerk/internal/store"
+	"github.com/Sorry4Nothing/stellwerk/internal/versand"
 	"github.com/Sorry4Nothing/stellwerk/internal/vorfilter"
 	"github.com/Sorry4Nothing/stellwerk/internal/web"
 )
@@ -198,6 +200,26 @@ func run(log *slog.Logger) error {
 		BackupOrdner: cfg.BackupOrdner, Behalten: sicherungenBehalten, Zone: zone, Einstellungen: einst, Log: log})
 	go ablageDienst.Laufend(ctx)
 
+	dossiers := dossier.Neu(st, cfg.DatenOrdner).WithBeilagen(ablageDienst.Holen).WithNachErzeugen(ablageDienst.Vormerken)
+	// Bewerbungen per Mail (#132): ohne STELLWERK_VERSAND bleibt es beim Prüfen, es geht nichts raus.
+	versender := versand.Neu(versand.Angaben{Store: st, Dossiers: dossiers, Beilagen: ablageDienst.Wahl, DatenOrdner: cfg.DatenOrdner,
+		Konfig: cfg.Versand, Zone: zone, Log: log,
+		Ziel: func(ctx context.Context) int {
+			e, err := einst.Lesen(ctx)
+			if err != nil {
+				log.Warn("Monatsziel lesen", "fehler", err)
+			}
+			return e.Monatsziel
+		},
+		Gesendet: func(ctx context.Context, id string) (bool, error) { return mail.Gesendet(ctx, cfg.Mail, id) },
+	})
+	log.Info("Versand", "modus", cfg.Versand.Modus)
+	go versender.Laufend(ctx)
+	defer func() { // eine begonnene Mail noch fertig senden, bevor die Datenbank schliesst
+		stop()
+		versender.Warten()
+	}()
+
 	deps := api.Deps{
 		Store:          st,
 		Log:            log,
@@ -205,7 +227,8 @@ func run(log *slog.Logger) error {
 		Vorfilter:      pruefen,
 		NeuPruefen:     neuPruefen,
 		Laeufe:         lauf,
-		Dossier:        dossier.Neu(st, cfg.DatenOrdner).WithBeilagen(ablageDienst.Holen).WithNachErzeugen(ablageDienst.Vormerken),
+		Dossier:        dossiers,
+		Versand:        versender,
 		Ablage:         ablageDienst,
 		Einstellungen:  einst,
 		Geo:            &geo.Geocoder{Cache: st, Basis: cfg.GeoURL, Log: log, Kontext: ctx},

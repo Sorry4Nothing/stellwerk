@@ -21,6 +21,7 @@ Der MCP-Server ist ein eigenes Repo ([stellwerk-mcp](https://github.com/Sorry4No
 
 - Jede neue Fähigkeit des Assistenten braucht zuerst eine Route in der API von Stellwerk.
 - Das Token (`STELLWERK_TOKEN`) und der Port (`STELLWERK_API_ADRESSE`) gehören zusammen. Ohne Token startet der Port nicht.
+- Stellwerk verschickt Bewerbungen inzwischen selbst ([006](006-versand-nach-freigabe.md)). Für den MCP-Server ändert das nichts: Prüfen, Freigeben, Planen und Abbrechen antworten auf dem API-Port mit 403. Er kann nur lesen, wo eine Bewerbung steht.
 - Stellwerk muss ohne den MCP-Server voll nutzbar bleiben.
 
 Related: [005 Kein Login, zwei Ports](005-kein-login-zwei-ports.md), [README](../../README.md)

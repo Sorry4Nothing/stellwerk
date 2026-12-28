@@ -25,4 +25,5 @@ type Einstellungen struct {
 	Suche        SucheZeiten `json:"suche"`
 	// BeilagenStandard sind die Beilagen für IT-Stellen, solange bei der Bewerbung nichts gewählt ist.
 	BeilagenStandard []string `json:"beilagen_standard"`
+	Monatsziel       int      `json:"monatsziel"` // Bewerbungen pro Monat, 0 = keines
 }
