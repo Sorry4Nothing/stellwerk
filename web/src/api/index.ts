@@ -2,6 +2,12 @@
 import { anfrage, anfrageDatei, anfrageSeite, liste } from './client';
 import type {
   Ablage,
+  AngabenBrief,
+  AngabenLebenslauf,
+  AngabenStand,
+  AnschreibenAenderung,
+  AnschreibenDetail,
+  AnschreibenUebersicht,
   BeilagenWahl,
   Bewerbung,
   BewerbungPdf,
@@ -138,3 +144,39 @@ export const karteLesen = async (o: Signal = {}) => {
   const k = await anfrage<Karte>('/map', o);
   return { ...k, treffer: liste(k.treffer) };
 };
+
+// Meine Angaben und Anschreiben (#136)
+export const angabenLesen = (o: Signal = {}) => anfrage<AngabenStand>('/angaben', o);
+/** Einzelne Dateien oder ein ZIP. Erlaubt sind nur lebenslauf.json, brief.json und foto.png. */
+export const angabenHochladen = (dateien: File[]) => {
+  const form = new FormData();
+  for (const d of dateien) form.append('datei', d);
+  return anfrage<AngabenStand>('/angaben/hochladen', { methode: 'POST', form });
+};
+/** `version` ist der Stand, auf dem die Änderung beruht. 409, wenn er nicht mehr der neueste ist. */
+export const angabenLebenslaufSpeichern = (version: number, lebenslauf: AngabenLebenslauf) =>
+  anfrage<AngabenStand>('/angaben/lebenslauf', { methode: 'PUT', body: { version, lebenslauf } });
+export const angabenBriefSpeichern = (version: number, brief: AngabenBrief) =>
+  anfrage<AngabenStand>('/angaben/brief', { methode: 'PUT', body: { version, brief } });
+export const angabenFotoUrl = (version: number) => `/api/v1/angaben/foto?v=${version}`;
+
+export const anschreibenListe = async (o: Signal = {}) => {
+  const u = await anfrage<AnschreibenUebersicht>('/anschreiben', o);
+  return { ...u, stellen: liste(u.stellen) };
+};
+export const anschreibenLesen = (id: number, o: Signal = {}) => anfrage<AnschreibenDetail>(`/jobs/${id}/anschreiben`, o);
+/** Startet das Schreiben im Hintergrund (Minuten). `teil` leer = alles ausser Texten von Hand, sonst nur dieser Teil neu. */
+export const anschreibenSchreiben = (id: number, teil: '' | 'einstieg' | 'firmensatz' = '') =>
+  anfrage<AnschreibenDetail>(`/jobs/${id}/anschreiben/schreiben`, { methode: 'POST', body: { teil } });
+/** Speichert Änderungen und baut das PDF neu (Sekunden). 422 mit Grund, wenn ein Text die Prüfung nicht besteht. */
+export const anschreibenAendern = (id: number, body: AnschreibenAenderung) =>
+  anfrage<AnschreibenDetail>(`/jobs/${id}/anschreiben`, { methode: 'PUT', body });
+export const anschreibenFreigeben = (id: number, pruefsumme: string) =>
+  anfrage<AnschreibenDetail>(`/jobs/${id}/anschreiben/freigeben`, { methode: 'POST', body: { pruefsumme } });
+export const anschreibenVerwerfen = (id: number) =>
+  anfrage<AnschreibenDetail>(`/jobs/${id}/anschreiben/verwerfen`, { methode: 'POST', body: {} });
+/** Originaltext des Inserats, vom Nutzer eingefügt. */
+export const inseratTextSetzen = (id: number, text: string) =>
+  anfrage<AnschreibenDetail>(`/jobs/${id}/inserat-text`, { methode: 'PUT', body: { text } });
+/** PDF zum Anzeigen im Rahmen (inline). */
+export const dossierAnsichtUrl = (id: number, version: number) => `/api/v1/jobs/${id}/dossier/${version}/pdf?ansicht=1`;
