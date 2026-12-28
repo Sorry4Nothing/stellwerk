@@ -165,6 +165,18 @@ func TestNichtErreichbarWirdNachgeholt(t *testing.T) {
 	}
 }
 
+// Zwei Zugriffe direkt nacheinander dürfen sich nicht für «hängt noch» halten.
+func TestOeffnenDirektNacheinander(t *testing.T) {
+	u := aufbau(t)
+	for i := range 2000 {
+		root, err := u.oeffnen()
+		if err != nil {
+			t.Fatalf("Zugriff %d: %v", i, err)
+		}
+		root.Close()
+	}
+}
+
 func TestOrdnername(t *testing.T) {
 	m := time.Date(2027, 1, 5, 0, 0, 0, 0, time.UTC)
 	for _, f := range []struct{ firma, titel, soll string }{

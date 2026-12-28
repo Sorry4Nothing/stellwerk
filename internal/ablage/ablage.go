@@ -185,7 +185,6 @@ func (d *Dienst) oeffnen() (*os.Root, error) {
 	fertig := make(chan antwort) // ohne Puffer: kommt die Antwort zu spät, schliesst die Goroutine selbst
 	zuSpaet := make(chan struct{})
 	go func() {
-		defer func() { <-d.probe }()
 		root, err := os.OpenRoot(d.Ordner)
 		if err == nil {
 			var info fs.FileInfo
@@ -197,6 +196,7 @@ func (d *Dienst) oeffnen() (*os.Root, error) {
 				root = nil
 			}
 		}
+		<-d.probe // vor der Antwort freigeben, sonst gilt der nächste Aufruf gleich danach als hängend
 		select {
 		case fertig <- antwort{root, err}:
 		case <-zuSpaet:
