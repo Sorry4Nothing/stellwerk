@@ -77,7 +77,7 @@ const (
 	// Am Anfang eines Teilsatzes ohne «ich» gehören diese oft zu jemand anderem: «…, war eure Planung».
 	verbenDamals = `war|hatte|konnte|arbeitete|entwickelte|baute|leitete|betreute|plante|führte|sammelte` +
 		`|schrieb|löste|optimierte|automatisierte|erstellte|gestaltete|realisierte|implementierte|installierte|konfigurierte|testete|analysierte|beriet|koordinierte|organisierte|verkaufte|produzierte|konstruierte|reparierte|montierte|verantwortete` +
-		`|programmierte|administrierte|unterrichtete|nutzte|verwendete|pflegte|kannte|wusste|beherrschte|verfügte|besass|brachte|machte|übernahm|unterstützte|begleitete|half|lieferte`
+		`|programmierte|administrierte|unterrichtete|nutzte|verwendete|pflegte|entwarf|wartete|behob|wusste|beherrschte|verfügte|besass|brachte|machte|übernahm|unterstützte|begleitete|half|lieferte`
 	lernen    = `\p{L}*lernen|dazuzulernen|einarbeiten|mitarbeiten|mitgestalten|mitwirken|mitentwickeln|mithelfen|weiterentwickeln|verstehen`
 	fuellwort = `(?:(?:sehr|gross\p{L}*|viel|besonders|vor|allem|auch|schon|daran|darauf|dafür|darum|gerne?|mich) )*`
 	// So geht ein Satz weiter, wenn «ich» nicht nochmals dasteht: «… und setze Kubernetes ein».
@@ -100,6 +100,10 @@ var (
 		`|bisher|bereits|wieder|erneut|weiter (?:mit|an|in)|wie (?:schon|früher|immer|zuvor|damals|gewohnt)|wie (?:in|bei) (?:der|den|einem|einer)` +
 		`|(?:früher|vergangen|vorig|letzt)e[nmrs]? (?:projekt|stelle|firma|arbeit|beruf|job)\p{L}*|(?:nach|aus|in|bei) (?:\d+|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|einigen|mehreren|vielen) (?:projekten|firmen|stellen|einsätzen)|nach (?:\p{L}+ |\d+ )(?:jahren|monaten)` +
 		`|geübt|erprobt|geprägt|im gepäck|im rucksack|als (?:\p{L}+ )?(?:profi|kenner|kennerin|experte|expertin)`)
+
+	// «…, die bereits auf Kubernetes läuft» beschreibt die Firma, ausser es geht um Früheres oder Erfahrung.
+	relativ     = regexp.MustCompile(`^ (?:(?:in|auf|mit|bei|an) )?(?:die|der|das|dem|den|denen) `)
+	vergangenes = regexp.MustCompile(`früher|vergangen|vorig|letzt|damals|erfahrung|kenntnis|projekt|stellen `)
 
 	vonEuch = wortgrenze(`ihr|sie|euch|ihnen|du|dir|dich|(?:eure?|ihre|deine?)[nmrs]?`)
 	// Das Verb trennt den Vorspann vom Rest: «Nach drei Projekten mit Kubernetes | reizt mich eure Werkstatt».
@@ -328,7 +332,7 @@ func nurInteresse(satz string, titel map[string]bool, fremd []string) bool {
 	for _, t := range aussagen(satz) {
 		p := phrase(t)
 		ich := vonMir.MatchString(p)
-		if !ich && vonEuch.MatchString(p) {
+		if !ich && (vonEuch.MatchString(p) || relativ.MatchString(p) && !vergangenes.MatchString(p)) {
 			continue
 		}
 		if bringtMit(p, fremd) || !ich && schonDa.MatchString(p) {

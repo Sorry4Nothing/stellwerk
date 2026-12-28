@@ -388,7 +388,7 @@ git pull
 docker compose up -d --build
 ```
 
-Läuft gerade ein Versand, wartet Stellwerk beim Anhalten, bis er fertig ist: ein Update kann dann bis 6 Minuten länger dauern.
+Läuft gerade ein Versand, wartet Stellwerk beim Anhalten, bis er fertig ist: ein Update kann dann bis 6 Minuten länger dauern. Hält gleichzeitig der Browser-Dienst an (`docker compose down` oder ein neues Browser-Image), bricht ein Online-Formular trotzdem ab und steht danach auf «Unklar». Darum am besten nicht während eines Versands aktualisieren.
 
 ```bash
 docker compose down

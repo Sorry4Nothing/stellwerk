@@ -630,6 +630,9 @@ func TestKoennenNebenInteresse(t *testing.T) {
 		{"Ich habe Lust auf Kubernetes, wie schon in früheren Projekten.", nurInserat},
 		{"Ich möchte meine Kubernetes-Praxis bei euch in die Werkstatt tragen und mit euch arbeiten.", nurInserat},
 		{"Ich schrieb Software für Spitäler.", behauptet},
+		{"Ich entwarf Datenbanken für Spitäler.", behauptet},
+		{"Ich wartete Server und behob Störungen.", behauptet},
+		{"Mich reizt Kubernetes, das in früheren Projekten täglich half.", nurInserat},
 		{"Ich löse seit Langem knifflige Aufgaben für Kunden.", behauptet},
 		{"Ich optimiere gern Abläufe und automatisiere Prozesse.", behauptet},
 
@@ -659,6 +662,10 @@ func TestKoennenNebenInteresse(t *testing.T) {
 
 		{"Mich spricht an, dass ihr Kubernetes nutzt.", ""},
 		{"Mich freut, dass ihr auf Kubernetes setzt.", ""},
+		{"Mich reizt eure Plattform, die bereits auf Kubernetes läuft.", ""},
+		{"Mich interessiert eine Werkstatt, in der Kubernetes täglich im Einsatz ist.", ""},
+		{"Mich reizt der Umstieg auf Kubernetes, der bereits läuft.", ""},
+		{"Eure Werkstatt kannte ich noch nicht, umso mehr reizt sie mich.", ""},
 		{"Eure Arbeit mit Kubernetes macht mich neugierig.", ""},
 		{"Ich möchte eure Plattform mit Kubernetes weiterbringen.", ""},
 		{"Mich reizt, dass ihr seit 50 Jahren Möbel baut.", ""},
