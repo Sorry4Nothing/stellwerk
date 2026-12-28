@@ -11,13 +11,18 @@ var gesperrtePortale = []string{"jobs.ch", "jobscout24.ch", "swissdevjobs.ch", "
 
 // PortalHostGesperrt sagt, ob host (ohne Port) zu einem Portal gehört, das Stellwerk nie abruft.
 func PortalHostGesperrt(host string) bool {
-	host = strings.TrimRight(strings.ToLower(strings.TrimSpace(host)), ".")
 	for _, p := range gesperrtePortale {
-		if host == p || strings.HasSuffix(host, "."+p) {
+		if hostGehoertZu(host, p) {
 			return true
 		}
 	}
 	return false
+}
+
+// hostGehoertZu: host (ohne Port) ist die Domain selbst oder eine Unterdomäne davon.
+func hostGehoertZu(host, domain string) bool {
+	host = strings.TrimRight(strings.ToLower(strings.TrimSpace(host)), ".")
+	return host == domain || strings.HasSuffix(host, "."+domain)
 }
 
 // PortalGesperrt ist PortalHostGesperrt für eine ganze Adresse.

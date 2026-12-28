@@ -361,3 +361,16 @@ func TestTextEigeneSeiteGesperrt(t *testing.T) {
 		}
 	}
 }
+
+func TestTextAnderesKuerzelIstAndereFirma(t *testing.T) {
+	a := &attrappe{seiten: map[string]string{seiteBeispiel: seiteMit(posting("Sachbearbeiter Buchhaltung", "Musterstadt", "Text", "https://karriere.beispiel.example/stelle/1"))}}
+	u := neueTextUmgebung(t, a)
+	u.firma(t, "beispiel.example", "Stadt Beispiel (ABC)", seiteBeispiel)
+	j := u.mailStelle(t, "Stadt Beispiel (DEF)", "Sachbearbeiter Buchhaltung", "")
+
+	u.e.Ergaenzen(context.Background())
+
+	if len(a.abgerufen) != 0 || u.job(t, j.ID).Text != "" {
+		t.Errorf("Abrufe %v, Text %q", a.abgerufen, u.job(t, j.ID).Text)
+	}
+}

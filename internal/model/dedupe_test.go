@@ -195,3 +195,89 @@ func TestOrtZuerichSchreibweisen(t *testing.T) {
 		t.Errorf("Ortszusatz: %q %q", FirmaKey("Muster Zurich", "Zürich"), FirmaKey("Muster Zürich", "Stadt Zurich"))
 	}
 }
+
+func TestFirmaMitZusatz(t *testing.T) {
+	faelle := []struct {
+		a, b   string
+		gleich bool
+	}{
+		{"Stadt Musterwil – Amt Beispiel", "Stadt Musterwil, Amt Beispiel (ABC)", true},
+		{"Stadt Musterwil - Amt Beispiel", "Stadt Musterwil | Amt Beispiel | ABC", true},
+		{"Stadt Musterwil (Amt Beispiel)", "Stadt Musterwil / Amt Beispiel", true},
+		{"Muster AG (Zürich)", "Muster AG (Bern)", true},
+		{"Muster AG (Zurich)", "Muster AG", true},
+		{"Muster AG, 3000 Bern", "Muster AG Bern", true},
+		{"Muster AG (BE)", "Muster (Schweiz) AG", true},
+		{"Muster AG (IT)", "Muster AG", true},
+		{"MUSTER (BAU)", "Muster Bau", true},
+		{"Meier-Muster AG", "Meier Muster", true},
+		// Gegenbeispiele: anderes Amt, anderer Bereich, anderes Kürzel, anderer Name.
+		{"Stadt Musterwil – Amt Beispiel", "Stadt Musterwil – Amt Probe", false},
+		{"Stadt Musterwil (Amt Beispiel)", "Stadt Musterwil (Amt Probe)", false},
+		{"Stadt Musterwil – Amt Beispiel", "Stadt Musterwil", false},
+		{"Stadt Musterwil (ABC)", "Stadt Musterwil (DEF)", false},
+		{"Klinik Muster AG (Chirurgie)", "Klinik Muster AG (Radiologie)", false},
+		{"Amt Beispiel, Stadt Zürich", "Amt Beispiel, Stadt Bern", false},
+		{"Muster AG, Stadt Bern", "Muster AG", false},
+		{"Spital Bern", "Spital Zürich", false},
+		{"Spital (Bern)", "Spital (Zürich)", false},
+		{"Muster AG", "Muster Bau AG", false},
+		{"", "(ABC)", false},
+	}
+	for _, f := range faelle {
+		a, b := NeueMerkmale(f.a, "Koch", "Musterhausen"), NeueMerkmale(f.b, "Koch", "Musterhausen")
+		if a.GleicheFirma(b) != f.gleich || b.GleicheFirma(a) != f.gleich {
+			t.Errorf("%q und %q: erwartet %v (%q %q / %q %q)", f.a, f.b, f.gleich, a.Firma, a.Kuerzel, b.Firma, b.Kuerzel)
+		}
+	}
+}
+
+func TestJobsChAdresse(t *testing.T) {
+	const uuid = "a0000001-0000-4000-8000-00000000000b"
+	for roh, want := range map[string]string{
+		"https://www.jobs.ch/de/stellenangebote/detail/" + uuid + "/?pid=1":            "https://www.jobs.ch/de/stellenangebote/detail/" + uuid + "/",
+		"https://jobs.ch/x?PID=1&lang=de":                                              "https://jobs.ch/x?lang=de",
+		"https://jobs.ch.beispiel.example/detail/1?pid=1":                              "https://jobs.ch.beispiel.example/detail/1?pid=1",
+		"https://meinejobs.ch/detail/1?pid=1":                                          "https://meinejobs.ch/detail/1?pid=1",
+		"https://jobs.ch@beispiel.example/detail/1?pid=1":                              "https://jobs.ch@beispiel.example/detail/1?pid=1",
+		"https://muster.example/karriere?pid=7&utm_source=x&url=https://www.jobs.ch/x": "https://muster.example/karriere?pid=7&url=https://www.jobs.ch/x",
+	} {
+		if got := AdresseBereinigen(roh); got != want {
+			t.Errorf("%q: %q, erwartet %q", roh, got, want)
+		}
+	}
+	for roh, want := range map[string]string{
+		"https://www.jobs.ch/de/stellenangebote/detail/" + uuid + "/?pid=1":                        "jobs.ch#" + uuid,
+		"http://jobs.ch/fr/offres-emplois/detail/A0000001-0000-4000-8000-00000000000B?source=mail": "jobs.ch#" + uuid,
+		"https://www.jobs.ch/de/stellenangebote/detail/12345/":                                     "jobs.ch#12345",
+		"https://www.jobs.ch/de/stellenangebote/detail/12345-koch/":                                "www.jobs.ch/de/stellenangebote/detail/12345-koch",
+		"https://www.jobs.ch/de/firmen/12345/?pid=1":                                               "www.jobs.ch/de/firmen/12345",
+		"https://meinejobs.ch/detail/12345?pid=1":                                                  "meinejobs.ch/detail/12345?pid=1",
+		"https://jobs.ch.beispiel.example/detail/12345":                                            "jobs.ch.beispiel.example/detail/12345",
+	} {
+		got := AdresseKey(roh)
+		if got != want || IstInseratKey(got) != (want[:8] == "jobs.ch#") {
+			t.Errorf("%q: %q, erwartet %q", roh, got, want)
+		}
+	}
+}
+
+func TestGleicheStelleBeiInseratNummer(t *testing.T) {
+	const nr, liste = "jobs.ch#12345", "muster.example/karriere"
+	a := NeueMerkmale("Muster AG", "Softwareentwickler", "Zürich")
+	for _, b := range []Merkmale{
+		NeueMerkmale("Muster AG", "Software-Entwickler Senior", "Bern"),
+		NeueMerkmale("", "Koch", ""),
+		NeueMerkmale("Personal Beispiel AG", "Senior Softwareentwickler", "Zürich"),
+	} {
+		if !a.GleicheStelleBeiAdresse(b, nr) || !b.GleicheStelleBeiAdresse(a, nr) {
+			t.Errorf("gleiche Nummer müsste genügen: %+v", b)
+		}
+		if a.GleicheStelleBeiAdresse(b, liste) {
+			t.Errorf("andere Adressen brauchen einen ähnlichen Titel: %+v", b)
+		}
+	}
+	if a.GleicheStelleBeiAdresse(NeueMerkmale("Beispiel GmbH", "Koch", "Zürich"), nr) {
+		t.Error("weder Firma noch Titel gemeinsam: falscher Link")
+	}
+}

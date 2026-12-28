@@ -5,13 +5,14 @@ import (
 	"database/sql"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sort"
 
 	"github.com/Sorry4Nothing/stellwerk/internal/model"
 )
 
-// Die Regel «ein Titel ist der Anfang des anderen» (model.TitelanfangStelle) läuft bei bestehenden
-// Stellen nie von selbst: zwei Unterbefehle zeigen die Paare (dubletten-paare) und führen genau die
+// Bei bestehenden Stellen laufen die Regeln für gleiche Stellen (Titelanfang, ähnlicher Titel bei gleicher
+// Firma, gleiche Inserat-Nummer oder Adresse) nie von selbst: zwei Unterbefehle zeigen die Paare (dubletten-paare) und führen genau die
 // genannten zusammen (dubletten-zusammenfuehren). Es gibt dafür keine Migration.
 
 // OeffnenNurLesen öffnet eine bestehende Datenbank nur zum Lesen, ohne Migration. Schreiben scheitert.
@@ -39,10 +40,10 @@ type DublettenStelle struct {
 	Match                     *int
 }
 
-// TitelanfangPaar ist ein Paar nach der Titelanfang-Regel. Grund ist leer, wenn es zusammengefasst
+// TitelanfangPaar ist ein Paar nach einer der Regeln für gleiche Stellen (siehe paarPruefen). Grund ist leer, wenn es zusammengefasst
 // würde; sonst steht dort, warum die beiden getrennt bleiben.
 type TitelanfangPaar struct {
-	Kurz, Lang DublettenStelle // Stelle mit dem kürzeren und mit dem längeren Titel
+	Kurz, Lang DublettenStelle // Stelle mit dem kürzeren und mit dem längeren Titel; bei gleich vielen Wörtern zuerst die kleinere ID
 	Grund      string
 }
 
@@ -86,34 +87,81 @@ func anfangJobsLaden(ctx context.Context, q abfrager) ([]*anfangJob, error) {
 		j.m = j.stelle.M
 		jobs = append(jobs, j)
 	}
-	return jobs, rows.Err()
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	byID := make(map[int64]*anfangJob, len(jobs))
+	for _, j := range jobs {
+		byID[j.id] = j
+	}
+	// Der Schlüssel kommt aus der Adresse, nicht aus url_key: so stimmt er auch vor dem Nachführen.
+	urls, err := q.QueryContext(ctx, `SELECT job_id, url FROM fundort ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	defer urls.Close()
+	for urls.Next() {
+		var id int64
+		var u string
+		if err := urls.Scan(&id, &u); err != nil {
+			return nil, err
+		}
+		if j, k := byID[id], model.AdresseKey(u); j != nil && k != "" && !slices.Contains(j.urlKey, k) {
+			j.urlKey = append(j.urlKey, k)
+		}
+	}
+	return jobs, urls.Err()
 }
 
-// titelanfangPaare prüft alle Stellen mit gleicher Firma paarweise, sortiert nach den IDs.
+// paarPruefen wendet dieselben Regeln an wie das Speichern neuer Funde (store.bekannteStelle), nil = kein
+// Paar. Dieselbe Inserat-Nummer gilt immer; sonst trennt ein Widerspruch der Titelanfang-Regel.
+func paarPruefen(a, b *anfangJob) *TitelanfangPaar {
+	inserat, adresse := false, false
+	for _, k := range a.urlKey {
+		if slices.Contains(b.urlKey, k) && a.m.GleicheStelleBeiAdresse(b.m, k) {
+			adresse = true
+			inserat = inserat || model.IstInseratKey(k)
+		}
+	}
+	e := a.stelle.Titelanfang(b.stelle)
+	if !e.Anfang && !adresse && !a.m.GleicheStelle(b.m) {
+		return nil
+	}
+	p := &TitelanfangPaar{Kurz: a.zeile, Lang: b.zeile}
+	if len(b.m.Folge) < len(a.m.Folge) {
+		p.Kurz, p.Lang = b.zeile, a.zeile
+	}
+	switch {
+	case a.rang >= rangBeworben && b.rang >= rangBeworben:
+		p.Grund = "beide beworben"
+	case !inserat:
+		p.Grund = e.Grund
+	}
+	return p
+}
+
+// titelanfangPaare prüft alle Stellen mit gleicher Firma oder gleicher Adresse paarweise, sortiert nach den IDs.
 // Zwei schon beworbene Stellen bleiben getrennt (wie bei der übrigen Zusammenführung).
 func titelanfangPaare(jobs []*anfangJob) (zusammen, getrennt []TitelanfangPaar, byPaar map[[2]int64]*TitelanfangPaar) {
-	byFirma := map[string][]*anfangJob{}
+	gruppen := map[string][]*anfangJob{}
 	for _, j := range jobs {
 		if j.m.Firma != "" {
-			byFirma[j.m.Firma] = append(byFirma[j.m.Firma], j)
+			gruppen["firma "+j.m.Firma] = append(gruppen["firma "+j.m.Firma], j)
+		}
+		for _, k := range j.urlKey {
+			gruppen["adresse "+k] = append(gruppen["adresse "+k], j)
 		}
 	}
 	byPaar = map[[2]int64]*TitelanfangPaar{}
-	for _, gruppe := range byFirma {
+	for _, gruppe := range gruppen {
 		for i, a := range gruppe {
 			for _, b := range gruppe[i+1:] {
-				e := a.stelle.Titelanfang(b.stelle)
-				if !e.Anfang {
+				p := paarPruefen(a, b)
+				if p == nil {
 					continue
 				}
-				p := TitelanfangPaar{Kurz: a.zeile, Lang: b.zeile, Grund: e.Grund}
-				if !e.AKurz {
-					p.Kurz, p.Lang = b.zeile, a.zeile
-				}
-				if p.Grund == "" && a.rang >= rangBeworben && b.rang >= rangBeworben {
-					p.Grund = "beide beworben"
-				}
-				byPaar[[2]int64{a.id, b.id}] = &p // a.id < b.id: die Stellen kommen nach id sortiert
+				byPaar[[2]int64{a.id, b.id}] = p // a.id < b.id: die Stellen kommen nach id sortiert
 			}
 		}
 	}
@@ -137,8 +185,8 @@ func titelanfangPaare(jobs []*anfangJob) (zusammen, getrennt []TitelanfangPaar, 
 	return zusammen, getrennt, byPaar
 }
 
-// TitelanfangPaare liefert die Paare, die die Regel zusammenfassen würde, und getrennt die Paare mit
-// Titelanfang, die wegen eines Widerspruchs oder weil beide beworben sind getrennt bleiben. Nur lesend.
+// TitelanfangPaare liefert die Paare, die die Regeln zusammenfassen würden, und getrennt die ähnlichen
+// Paare, die wegen eines Widerspruchs oder weil beide beworben sind getrennt bleiben. Nur lesend.
 func TitelanfangPaare(ctx context.Context, d *sql.DB) (zusammen, getrennt []TitelanfangPaar, err error) {
 	jobs, err := anfangJobsLaden(ctx, d)
 	if err != nil {

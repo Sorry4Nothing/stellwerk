@@ -9,7 +9,7 @@ import (
 )
 
 // bekannteStelle sucht die Stelle, zu der n gehört: zuerst derselbe Schlüssel aus Firma, Titel
-// und Ort, dann dieselbe bereinigte Fund-Adresse, dann gleiche bereinigte Firma mit ähnlichem
+// und Ort, dann dieselbe bereinigte Fund-Adresse (bei jobs.ch die Inserat-Nummer), dann gleiche bereinigte Firma mit ähnlichem
 // Titel oder mit einem Titel, der der Anfang des anderen ist (Regeln und Schwellen: model/dedupe.go,
 // model/titelanfang.go). ok ist false, wenn die Stelle neu ist.
 // Die unscharfe Suche liest nur Stellen mit gleichem firma_key (Index), nie die ganze Tabelle.
@@ -30,7 +30,7 @@ func bekannteStelle(ctx context.Context, tx *sql.Tx, n model.NeueStelle, key str
 			return 0, false, err
 		}
 		for _, k := range kand {
-			if m.GleicheStelleAnGleicherAdresse(k.m) {
+			if m.GleicheStelleBeiAdresse(k.m, adr) {
 				return k.id, true, nil
 			}
 		}

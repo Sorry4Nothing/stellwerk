@@ -49,7 +49,42 @@ func dublettenZusammenfuehren(ctx context.Context, d *sql.DB) error {
 	if err := dublettenSchritt(ctx, d, markerDubletten, false); err != nil {
 		return err
 	}
-	return dublettenSchritt(ctx, d, markerAdressen, true)
+	if err := dublettenSchritt(ctx, d, markerAdressen, true); err != nil {
+		return err
+	}
+	return schluesselErneuern(ctx, d)
+}
+
+// markerSchluessel: einmalig «pid» aus den gespeicherten Adressen von jobs.ch entfernen und firma_key und
+// url_key nach den Regeln von #140 neu berechnen (Inserat-Nummer, Zusätze im Firmennamen). Ohne das gälte
+// ein bestehender Eintrag beim nächsten Fund als neu.
+const markerSchluessel = "026_schluessel_erneuern"
+
+// schluesselErneuern führt keine Stellen zusammen; das macht nur der Befehl dubletten-zusammenfuehren.
+// Dieselbe Adresse zweimal an einer Stelle wird ein Fundort (siehe adressenBereinigen).
+func schluesselErneuern(ctx context.Context, d *sql.DB) error {
+	var schon int
+	if err := d.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migration WHERE name = ?`, markerSchluessel).Scan(&schon); err != nil {
+		return err
+	}
+	if schon > 0 {
+		return nil
+	}
+	tx, err := d.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := adressenBereinigen(ctx, tx); err != nil {
+		return fmt.Errorf("adressen: %w", err)
+	}
+	if _, err := dublettenJobsLaden(ctx, tx); err != nil { // schreibt firma_key
+		return fmt.Errorf("firmen: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO schema_migration (name) VALUES (?)`, markerSchluessel); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // dublettenSchritt ist ein Durchgang unter einem Marker. Mit adressen werden vorher die

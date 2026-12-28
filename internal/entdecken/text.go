@@ -122,7 +122,14 @@ func (t *TextErgaenzer) Ergaenzen(ctx context.Context) {
 			t.vermerken(ctx, j.ID) // aussortiert: die eigene Seite genügt, gesucht wird nicht
 			continue
 		}
-		kandidaten := bekannt[model.FirmaKey(j.Firma, j.Ort)]
+		// «Stadt X (ABC)» und «Stadt X (DEF)» haben denselben Schlüssel, sind aber zwei Arbeitgeber.
+		var kandidaten []*firmenseite
+		gesucht := model.NeueMerkmale(j.Firma, "", j.Ort)
+		for _, s := range bekannt[gesucht.Firma] {
+			if gesucht.GleicheFirma(model.NeueMerkmale(s.name, "", s.ort)) {
+				kandidaten = append(kandidaten, s)
+			}
+		}
 		// Firma unbekannt oder gesperrt: nichts abrufen, nichts raten. Das zählt nicht zur Obergrenze.
 		// shortcut: kommt die Firma erst danach in die Firmenliste, wartet die Stelle bis zu einer Woche;
 		// den Versuch in FirmenErsetzen zurücksetzen, falls das stört.
