@@ -23,10 +23,15 @@ import type {
   Profil,
   ProfilStand,
   FirmenFortschritt,
+  FreigabeErgebnis,
   Quelle,
   QuelleEingabe,
   StelleEingabe,
   Textdatei,
+  VersandDetail,
+  VersandInhalt,
+  VersandUebersicht,
+  VersandZeit,
 } from './types';
 import type { Statistik, StatistikZeitraum } from './types';
 
@@ -75,6 +80,19 @@ export const bewerbungBauen = (id: number, version: number) =>
 export const bewerbungUrl = (id: number, version: number) => `/api/v1/jobs/${id}/dossier/${version}/bewerbung-pdf`;
 export const bewerbungen = async (o: Signal = {}) =>
   liste(await anfrage<Bewerbung[] | null>('/applications', o));
+export const versandUebersicht = (o: Signal = {}) => anfrage<VersandUebersicht>('/versand', o);
+export const versandLesen = (id: number, o: Signal = {}) => anfrage<VersandDetail>(`/jobs/${id}/versand`, o);
+/** «Geprüft»: bestätigt den Empfänger und friert die PDF ein. Kann ein paar Sekunden dauern. */
+export const versandPruefen = (id: number, body: VersandInhalt) =>
+  anfrage<VersandDetail>(`/jobs/${id}/versand`, { methode: 'PUT', body });
+/** Link zur eingefrorenen PDF, die genau so verschickt wird. */
+export const versandDateiUrl = (id: number) => `/api/v1/jobs/${id}/versand/datei`;
+export const versandFreigeben = async (eintraege: { job_id: number; pruefsumme: string }[], zeit: VersandZeit) =>
+  liste((await anfrage<{ ergebnisse: FreigabeErgebnis[] | null }>('/versand/freigabe', { methode: 'POST', body: { eintraege, ...zeit } })).ergebnisse);
+export const versandAbbrechen = (id: number) =>
+  anfrage<VersandDetail>(`/jobs/${id}/versand/abbrechen`, { methode: 'POST', body: {} });
+export const versandKlaeren = (id: number, verschickt: boolean) =>
+  anfrage<VersandDetail>(`/jobs/${id}/versand/klaeren`, { methode: 'POST', body: { verschickt } });
 export const quellenListe = async (o: Signal = {}) => liste(await anfrage<Quelle[] | null>('/sources', o));
 export const quelleAnlegen = (body: QuelleEingabe) => anfrage<Quelle>('/sources', { methode: 'POST', body });
 export const quelleAendern = (id: number, aktiv: boolean) =>

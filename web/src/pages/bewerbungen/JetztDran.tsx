@@ -1,6 +1,7 @@
 import { Link } from 'react-router';
 import type { Bewerbung } from '../../api';
-import { firmaOderTitel, jetztDran, terminKurz } from './logik';
+import { VersandAnzeige, versandText } from '../../ui';
+import { firmaOderTitel, jetztDran, offenerVersand, terminKurz } from './logik';
 
 interface Props {
   liste: readonly Bewerbung[];
@@ -8,25 +9,41 @@ interface Props {
 }
 
 function Eintrag({ b, text }: { b: Bewerbung; text: string }) {
+  const versand = offenerVersand(b) !== null;
   return (
     <li>
-      <Link to={`/stellen/${b.id}`} aria-label={`${firmaOderTitel(b)}, ${text}. Zur Stelle`}>
+      <Link to={versand ? `/bewerbungen/${b.id}/versand` : `/stellen/${b.id}`} aria-label={`${firmaOderTitel(b)}, ${text}. ${versand ? 'Zum Versand' : 'Zur Stelle'}`}>
         {firmaOderTitel(b)}, {text}
       </Link>
     </li>
   );
 }
 
-/** «Jetzt dran»: Nachfassen, bereite Dossiers, anstehende Gespräche. Ohne Einträge erscheint nichts. */
+/** «Jetzt dran»: Versand, Nachfassen, bereite Dossiers, anstehende Gespräche. Ohne Einträge erscheint nichts. */
 export function JetztDran({ liste, jetzt }: Props) {
   const dran = jetztDran(liste, jetzt);
-  if (!dran.nachfassen.length && !dran.dossiers.length && !dran.gespraeche.length) return null;
+  if (!dran.versand.length && !dran.nachfassen.length && !dran.dossiers.length && !dran.gespraeche.length) return null;
 
   return (
     <section className="bw-dran" aria-labelledby="bw-dran-titel">
       <h2 id="bw-dran-titel" className="nur-screenreader">
         Jetzt dran
       </h2>
+      {dran.versand.length > 0 && (
+        <div className="bw-dran-karte bw-dran-akzent bw-dran-breit">
+          <h3>Versand</h3>
+          <ul>
+            {dran.versand.map(({ b, versand }) => (
+              <li key={b.id}>
+                <Link to={`/bewerbungen/${b.id}/versand`} aria-label={`${firmaOderTitel(b)}, ${versandText(versand)}. Zum Versand`} className="bw-dran-versand">
+                  <span>{firmaOderTitel(b)}</span>
+                  <VersandAnzeige versand={versand} />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {dran.nachfassen.length > 0 && (
         <div className="bw-dran-karte bw-dran-akzent">
           <h3>Nachfassen</h3>
@@ -52,7 +69,7 @@ export function JetztDran({ liste, jetzt }: Props) {
           <h3>Dossier abschicken</h3>
           <ul>
             {dran.dossiers.map((b) => (
-              <Eintrag key={b.id} b={b} text="liegt bereit" />
+              <Eintrag key={b.id} b={b} text={b.versand ? 'noch nicht geprüft' : 'liegt bereit'} />
             ))}
           </ul>
         </div>
