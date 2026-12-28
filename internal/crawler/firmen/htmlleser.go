@@ -1,13 +1,11 @@
 package firmen
 
 import (
-	"bytes"
 	"net/url"
 	"strings"
 
 	xhtml "golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
-	"golang.org/x/net/html/charset"
 
 	"github.com/Sorry4Nothing/stellwerk/internal/crawler"
 	"github.com/Sorry4Nothing/stellwerk/internal/jobseite"
@@ -48,26 +46,12 @@ var blockElement = map[atom.Atom]bool{
 	atom.Hr: true, atom.H1: true, atom.H2: true, atom.H3: true, atom.H4: true, atom.H5: true, atom.H6: true,
 }
 
-// inhalt liest die Seite ohne Menü, Kopf und Fuss. nil, wenn sie nicht lesbar ist.
-func inhalt(seite *crawler.Antwort) *xhtml.Node {
-	r, err := charset.NewReader(bytes.NewReader(seite.Body), seite.ContentType)
-	if err != nil {
-		return nil
-	}
-	doc, err := xhtml.Parse(r)
-	if err != nil {
-		return nil
-	}
-	bereinigen(doc, false, 0)
-	return doc
-}
-
 // seitenText ist der sichtbare Text einer HTML-Seite, leer bei einem PDF oder einer unlesbaren Seite.
 func seitenText(seite *crawler.Antwort) string {
 	if istPDF(seite) {
 		return ""
 	}
-	doc := inhalt(seite)
+	doc, _ := inhalt(seite)
 	if doc == nil {
 		return ""
 	}
@@ -80,7 +64,7 @@ func htmlStellen(seite *crawler.Antwort, q model.Quelle) []model.NeueStelle {
 	if err != nil {
 		return nil
 	}
-	doc := inhalt(seite)
+	doc, hatFormular := inhalt(seite)
 	if doc == nil {
 		return nil
 	}
@@ -93,6 +77,7 @@ func htmlStellen(seite *crawler.Antwort, q model.Quelle) []model.NeueStelle {
 				return l
 			}
 		}
+		s.Weg = wegWaehlen(s.Text, angabenAus(doc, basis, hatFormular), seite.URL)
 		return []model.NeueStelle{s}
 	}
 	return liste(doc, basis, q)

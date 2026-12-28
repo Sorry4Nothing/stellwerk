@@ -43,7 +43,9 @@ func pdfStellen(seite *crawler.Antwort, q model.Quelle) []model.NeueStelle {
 	if titel == "" {
 		return nil
 	}
-	return []model.NeueStelle{stelleAusZeilen(titel, seite.URL, zeilen, q)}
+	s := stelleAusZeilen(titel, seite.URL, zeilen, q)
+	s.Weg = wegWaehlen(s.Text, seitenAngaben{}, seite.URL)
+	return []model.NeueStelle{s}
 }
 
 // pdfZeilen liest den Text der ersten Seiten, eine Zeile pro Textzeile (nach

@@ -31,11 +31,15 @@ const (
 	KeySucheAktiv   = "suche_aktiv"
 	KeySucheZeiten  = "suche_zeiten"
 	KeyBeilagen     = "beilagen_standard"
+	KeyMonatsziel   = "monatsziel"
 	KeyClaude       = "claude_zuletzt" // letzter Zugriff über den API-Port, nur zur Anzeige
 )
 
 // StandardUmkreisKm gilt, solange keiner gespeichert ist.
 const StandardUmkreisKm = 20
+
+// StandardMonatsziel gilt, bis der Nutzer ein eigenes setzt.
+const StandardMonatsziel = 8
 
 // StandardZeiten gelten, wenn config.yaml keine nennt (wie runner.UhrzeitenLesen).
 var StandardZeiten = []string{"06:00", "10:00", "14:00", "18:00"}
@@ -94,6 +98,7 @@ func (d *Dienst) lesen(ctx context.Context) (model.Einstellungen, Gespeichert, e
 	lies(roh, KeySucheAktiv, &e.Suche.Aktiv)
 	lies(roh, KeySucheZeiten, &e.Suche.Zeiten)
 	lies(roh, KeyBeilagen, &e.BeilagenStandard)
+	lies(roh, KeyMonatsziel, &e.Monatsziel)
 	return e, roh, nil
 }
 
@@ -123,6 +128,7 @@ func Vorgaben(d config.Datei) model.Einstellungen {
 	}
 	return model.Einstellungen{
 		UmkreisKm:    StandardUmkreisKm,
+		Monatsziel:   StandardMonatsziel,
 		Stichwoerter: bereinigt(sw),
 		PensumMin:    d.Vorfilter.MinPensum,
 		Suche:        model.SucheZeiten{Aktiv: true, Zeiten: slices.Clone(zeiten)},

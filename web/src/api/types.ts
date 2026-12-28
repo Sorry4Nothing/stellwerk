@@ -32,6 +32,8 @@ export interface Job {
   text: string;
   /** Herkunft des Textes: 3 Firmenseite, 2 Portal oder Mail, 1 Zusammenfassung oder von aussen. */
   text_rang?: 1 | 2 | 3;
+  /** Nur ohne Text: ob Stellwerk ihn noch sucht. */
+  text_suche?: '' | 'laeuft' | 'nicht_gefunden';
   kontakt: string;
   bewerbungsweg: string;
   erstmals_gesehen: string;
@@ -81,6 +83,92 @@ export interface Bewerbung extends Job {
   /** 10 Tage nach «beworben» ohne Antwort */
   nachfassen: boolean;
   tage_seit_bewerbung: number;
+  /** null = für diese Bewerbung gibt es noch nichts zu verschicken */
+  versand?: VersandKurz | null;
+}
+
+// --- Versand per Mail ---
+
+export type VersandStand =
+  | 'entwurf'
+  | 'frage_offen'
+  | 'bereit'
+  | 'geplant'
+  | 'laeuft'
+  | 'verschickt'
+  | 'von_hand'
+  | 'fehlgeschlagen'
+  | 'unklar'
+  | 'verpasst';
+
+/** test: Mails gehen nur an die eigene Adresse. */
+export type VersandModus = 'aus' | 'test' | 'ein';
+
+export interface VersandKurz {
+  stand: VersandStand;
+  /** Fertiger Satz, leer = keiner */
+  grund: string;
+  /** Geplante Zeit (UTC) */
+  zeitpunkt: string | null;
+  verschickt_am: string | null;
+  /** Letzter Testversand an die eigene Adresse */
+  test_am: string | null;
+  /** Leer, solange nicht geprüft (im Detail steht dann der Vorschlag) */
+  empfaenger: string;
+  /** Steht für genau den geprüften Stand; leer, solange nicht geprüft */
+  pruefsumme: string;
+}
+
+export interface Bewerbungsweg {
+  art: '' | 'mail' | 'formular' | 'keiner';
+  adresse: string;
+  /** https-Adresse oder «Inserat». Fremder Inhalt: nur http(s) verlinken. */
+  fundstelle: string;
+  aus_inserat: boolean;
+}
+
+export interface VersandDetail extends VersandKurz {
+  modus: VersandModus;
+  /** Zugangsdaten für den Mail-Server sind da */
+  eingerichtet: boolean;
+  weg: Bewerbungsweg;
+  weg_bestaetigt: boolean;
+  /** Vorschlag, nach dem Prüfen das Gespeicherte (auch der Empfänger) */
+  betreff: string;
+  text: string;
+  /** 0 = noch keine PDF erzeugt */
+  dossier_version: number;
+  /** Die eingefrorene PDF, erst nach dem Prüfen */
+  datei: { name: string; groesse: number; gross: boolean; beilagen: string[] } | null;
+  /** Inserat. Fremder Inhalt: nur http(s) verlinken. */
+  link: string;
+}
+
+export type VersandInhalt = Pick<VersandDetail, 'empfaenger' | 'betreff' | 'text'>;
+
+/** Schweizer Zeit; beide null = sofort */
+export interface VersandZeit {
+  /** JJJJ-MM-TT */
+  datum: string | null;
+  /** HH:MM */
+  zeit: string | null;
+}
+
+export interface FreigabeErgebnis {
+  job_id: number;
+  ok: boolean;
+  fehler: string;
+}
+
+/** GET /versand */
+export interface VersandUebersicht {
+  modus: VersandModus;
+  eingerichtet: boolean;
+  /** JJJJ-MM */
+  monat: string;
+  verschickt: number;
+  /** 0 = keines gesetzt */
+  ziel: number;
 }
 
 export type QuellenArt = 'portal' | 'firma' | 'mail' | 'adzuna';
@@ -399,6 +487,8 @@ export interface Einstellungen {
   suche: { aktiv: boolean; zeiten: string[] };
   /** Beilagen für IT-Stellen, solange bei der Bewerbung nichts gewählt ist. */
   beilagen_standard: string[];
+  /** Bewerbungen pro Monat, 0 = kein Ziel */
+  monatsziel: number;
   claude: { port_aktiv: boolean; zuletzt: string | null };
 }
 
@@ -410,6 +500,8 @@ export interface EinstellungenPatch {
   start_datum?: string;
   suche?: { aktiv?: boolean; zeiten?: string[] };
   beilagen_standard?: string[];
+  /** 0 bis 100 */
+  monatsziel?: number;
 }
 
 export interface Beilage {

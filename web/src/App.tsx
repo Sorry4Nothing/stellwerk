@@ -11,6 +11,7 @@ const Einstellungen = lazy(() => import('./pages/einstellungen'));
 const Stellen = lazy(() => import('./pages/stellen'));
 const StelleDetail = lazy(() => import('./pages/stellen/Detail'));
 const Bewerbungen = lazy(() => import('./pages/bewerbungen'));
+const Versand = lazy(() => import('./pages/versand'));
 const Quellen = lazy(() => import('./pages/quellen'));
 const Statistik = lazy(() => import('./pages/statistik'));
 const Profil = lazy(() => import('./pages/profil'));
@@ -36,6 +37,7 @@ function Routen() {
         <Route path="stellen" element={<Stellen />} />
         <Route path="stellen/:id" element={<StelleDetail />} />
         <Route path="bewerbungen" element={<Bewerbungen />} />
+        <Route path="bewerbungen/:id/versand" element={<Versand />} />
         <Route path="quellen" element={<Quellen />} />
         <Route path="statistik" element={<Statistik />} />
         <Route path="profil" element={<Profil />} />

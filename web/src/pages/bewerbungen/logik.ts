@@ -1,6 +1,6 @@
 // Reine Rechenlogik der Bewerbungsseite (ohne React), damit sie sich mit fester Uhr testen lässt.
-import type { Bewerbung, JobPatch, Status } from '../../api';
-import { zeitCH } from '../../ui';
+import type { Bewerbung, JobPatch, Status, VersandKurz, VersandStand } from '../../api';
+import { versandText, zeitCH } from '../../ui';
 
 /** So viele Tage nach «beworben» ohne Antwort kommt der Nachfass-Hinweis (gleiche Regel wie in der API). */
 export const NACHFASS_TAGE = 10;
@@ -95,6 +95,20 @@ export const wochentagLang = (d: Date) => new Intl.DateTimeFormat('de-CH', { wee
 
 export const firmaOderTitel = (b: Bewerbung) => b.firma || b.titel;
 
+/** Stände, bei denen etwas auf diese Person wartet, das Dringende zuerst. */
+const WARTET_AUF_MICH: readonly VersandStand[] = ['unklar', 'fehlgeschlagen', 'verpasst', 'frage_offen', 'von_hand', 'bereit'];
+const RUHIG: readonly VersandStand[] = ['geplant', 'laeuft', 'verschickt'];
+
+const vorBewerbung = (b: Bewerbung) => b.status === 'gefunden' || b.status === 'dossier_bereit';
+
+/** Der Versand, solange er das Wichtigste an der Bewerbung ist: vor «Beworben», oder wenn unklar ist, ob die Mail raus ist. */
+export function offenerVersand(b: Bewerbung): VersandKurz | null {
+  return b.versand && (vorBewerbung(b) || b.versand.stand === 'unklar') ? b.versand : null;
+}
+
+/** Geprüft und wartet nur noch auf die Freigabe. */
+export const istBereit = (b: Bewerbung) => offenerVersand(b)?.stand === 'bereit';
+
 export interface StatusZeile {
   text: string;
   ton: 'dran' | 'wartet' | 'gespraech' | 'still';
@@ -102,6 +116,8 @@ export interface StatusZeile {
 
 /** Die eine Zeile auf Karte und Zeitachse: was ist jetzt los. */
 export function statusZeile(b: Bewerbung, jetzt: Date): StatusZeile {
+  const v = offenerVersand(b);
+  if (v) return { text: versandText(v), ton: RUHIG.includes(v.stand) ? 'wartet' : v.stand === 'entwurf' ? 'still' : 'dran' };
   switch (b.status) {
     case 'gefunden':
       return { text: 'Dossier-Text liegt vor', ton: 'still' };
@@ -126,11 +142,13 @@ export function statusZeile(b: Bewerbung, jetzt: Date): StatusZeile {
 
 export interface JetztDran {
   nachfassen: { b: Bewerbung; tage: number }[];
+  /** Versand, der auf eine Eingabe, einen Entscheid oder die Freigabe wartet */
+  versand: { b: Bewerbung; versand: VersandKurz }[];
   dossiers: Bewerbung[];
   gespraeche: Bewerbung[];
 }
 
-/** Was jetzt dran ist: Nachfassen, bereite Dossiers, Gespräche ab heute oder ohne Termin. */
+/** Was jetzt dran ist: Versand, Nachfassen, bereite Dossiers, Gespräche ab heute oder ohne Termin. */
 export function jetztDran(liste: readonly Bewerbung[], jetzt: Date): JetztDran {
   const heute = tagesanfang(jetzt).getTime();
   const nachfassen: JetztDran['nachfassen'] = [];
@@ -139,9 +157,16 @@ export function jetztDran(liste: readonly Bewerbung[], jetzt: Date): JetztDran {
     if (tage !== null) nachfassen.push({ b, tage });
   }
   nachfassen.sort((a, b) => b.tage - a.tage);
+  const versand = liste
+    .flatMap((b) => {
+      const v = offenerVersand(b);
+      return v && WARTET_AUF_MICH.includes(v.stand) ? [{ b, versand: v }] : [];
+    })
+    .sort((a, b) => WARTET_AUF_MICH.indexOf(a.versand.stand) - WARTET_AUF_MICH.indexOf(b.versand.stand));
   return {
+    versand,
     nachfassen,
-    dossiers: liste.filter((b) => b.status === 'dossier_bereit'),
+    dossiers: liste.filter((b) => b.status === 'dossier_bereit' && (!b.versand || b.versand.stand === 'entwurf')),
     gespraeche: liste
       // Ohne Termin (Claude trägt ihn noch nach) steht das Gespräch trotzdem da.
       .filter((b) => b.status === 'gespraech' && (zeit(b.gespraech_am) ?? Infinity) >= heute)
@@ -151,7 +176,7 @@ export function jetztDran(liste: readonly Bewerbung[], jetzt: Date): JetztDran {
 
 /** Reihenfolge der Zeilen auf der Zeitachse: zuerst, was dich braucht, zuletzt, was erledigt ist. */
 export function zeilenRang(b: Bewerbung, jetzt: Date): number {
-  if (nachfassenTage(b, jetzt) !== null) return 0;
+  if (nachfassenTage(b, jetzt) !== null || offenerVersand(b)?.stand === 'unklar') return 0;
   switch (b.status) {
     case 'gespraech':
     case 'zusage':

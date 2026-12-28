@@ -31,6 +31,10 @@ func TestStatistikLeer(t *testing.T) {
 	if st.Zeitraum != "30" || st.Beworben != 0 || !st.WenigDaten || st.Monat.Ziel != 8 || st.MinBewerbungen != 10 {
 		t.Fatalf("Statistik = %+v", st)
 	}
+	u.anfrage("PATCH", "/api/v1/settings", `{"monatsziel":12}`)
+	if st := lies[store.Statistik](t, u.anfrage("GET", "/api/v1/stats", "")); st.Monat.Ziel != 12 {
+		t.Errorf("Ziel = %d, erwartet das eingestellte", st.Monat.Ziel)
+	}
 }
 
 func TestStatistikZeitraumStreng(t *testing.T) {

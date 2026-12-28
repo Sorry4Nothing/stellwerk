@@ -244,6 +244,27 @@ Fehlt Benutzer, Passwort oder Absender, bleibt die Quelle aus: keine Verbindung,
 
 Eine Stelle, die schon von Hand oder über den MCP eingetragen ist, wird durch denselben Fund aus einer Mail kein zweiter Eintrag, sondern ein weiterer Fundort.
 
+## Bewerbungen verschicken (optional)
+
+Stellwerk kann eine Bewerbung per Mail verschicken, nachdem du sie im Dashboard geprüft und freigegeben hast. Nach einem Update ist das aus. Benutzer und App-Passwort sind dieselben wie bei den [Job-Mails](#job-mails-optional); die Absenderliste braucht es dafür nicht.
+
+| Variable | Bedeutung | Vorgabe |
+|---|---|---|
+| `STELLWERK_VERSAND` | `aus`, `test` oder `ein` | `aus` |
+| `STELLWERK_SMTP_HOST` | Mail-Server mit Port: 465 mit TLS, sonst STARTTLS | `smtp.gmail.com:465` |
+
+**Zuerst testen.** In `.env` `STELLWERK_VERSAND=test` setzen, dann `docker compose up -d`. Prüf eine Bewerbung und gib sie frei. Sie kommt nur bei dir an, mit «[TEST]» im Betreff, und die Stelle bleibt, wie sie ist. Passt alles, `STELLWERK_VERSAND=ein` setzen und nochmals `docker compose up -d`. Was du im Testmodus freigegeben hast, geht danach nicht von selbst raus: du gibst es neu frei.
+
+**Was Stellwerk tut und lässt:**
+
+- Freigeben geht nur im Dashboard. Der MCP-Server kann den Stand lesen, mehr nicht.
+- Freigegeben ist genau das, was du gesehen hast: Empfänger, Betreff, Text und die PDF als feste Kopie. Ändert sich danach das Dossier, eine Beilage oder der Empfänger, verfällt die Freigabe, und du prüfst nochmals.
+- Eine Adresse, die nicht im Inserat steht, ist so markiert. Stellwerk erfindet keine Adressen.
+- Jede Bewerbung geht höchstens einmal raus. Bricht die Verbindung im falschen Moment ab, sucht Stellwerk die Mail im Ordner «Gesendet». Findet es sie nicht, steht der Stand auf «Unklar», und du entscheidest.
+- War der Server zur geplanten Zeit aus, holt er den Versand bis 2 Stunden später nach. Danach gilt er als verpasst, und du gibst ihn neu frei.
+- Die verschickte Mail und die PDF liegen schreibgeschützt unter `versand/` im Ordner der Dossiers. Sie enthalten persönliche Daten. Die tägliche Sicherung umfasst nur die Datenbank, nicht diesen Ordner.
+- Eine angenommene Mail ist noch nicht zugestellt. Kommt sie zurück, siehst du das in deinem Postfach.
+
 ## 8. Weitere Einträge
 
 Heimdall und RackPeek: den Dienst dort von Hand eintragen, mit der Adresse `http://<server>:<port>/`.

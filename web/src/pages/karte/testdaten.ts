@@ -13,6 +13,7 @@ export function einstellungen(ueber: Partial<Einstellungen> = {}): Einstellungen
     start_datum: '2027-02-01',
     suche: { aktiv: true, zeiten: ['06:00'] },
     beilagen_standard: [],
+    monatsziel: 10,
     claude: { port_aktiv: true, zuletzt: '2026-12-22T05:20:00Z' },
     ...ueber,
   };

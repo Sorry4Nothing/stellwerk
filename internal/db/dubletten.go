@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -426,6 +427,11 @@ func textUndBewertung(ctx context.Context, tx *sql.Tx, w, l int64) (textVonL, be
 	return textVonL, bewertungVonL, vorlaeufig, nil
 }
 
+// wegVonL: der Bewerbungsweg kommt als Ganzes von der Stelle mit der stärkeren Angabe (vom Nutzer gesetzt, aus dem
+// Inserat, allgemeine Adresse, «keiner», leer); bei Gleichstand behält job die eigene.
+const wegVonL = `(CASE WHEN l.weg_fest = 1 THEN 4 WHEN l.weg_art IN ('mail', 'formular') THEN 2 + l.weg_aus_inserat WHEN l.weg_art = 'keiner' THEN 1 ELSE 0 END
+	> CASE WHEN job.weg_fest = 1 THEN 4 WHEN job.weg_art IN ('mail', 'formular') THEN 2 + job.weg_aus_inserat WHEN job.weg_art = 'keiner' THEN 1 ELSE 0 END)`
+
 // stellenZusammenfuehren hängt Fundorte, Verlauf und Dossiers von l an w, füllt leere Felder
 // von w aus l auf und löscht l. Gibt die Zahl der verworfenen Fundorte zurück (gleiche Adresse
 // schon bei w). Statistik-Spalten behält w; nur leere füllt l auf. Text und Bewertung kommen als
@@ -446,6 +452,11 @@ func stellenZusammenfuehren(ctx context.Context, tx *sql.Tx, w, l int64) (verwor
 		text_rang = CASE WHEN ?3 THEN l.text_rang ELSE job.text_rang END,
 		kontakt = CASE WHEN job.kontakt = '' THEN l.kontakt ELSE job.kontakt END,
 		bewerbungsweg = CASE WHEN job.bewerbungsweg = '' THEN l.bewerbungsweg ELSE job.bewerbungsweg END,
+		weg_art = CASE WHEN `+wegVonL+` THEN l.weg_art ELSE job.weg_art END,
+		weg_adresse = CASE WHEN `+wegVonL+` THEN l.weg_adresse ELSE job.weg_adresse END,
+		weg_fundstelle = CASE WHEN `+wegVonL+` THEN l.weg_fundstelle ELSE job.weg_fundstelle END,
+		weg_aus_inserat = CASE WHEN `+wegVonL+` THEN l.weg_aus_inserat ELSE job.weg_aus_inserat END,
+		weg_fest = CASE WHEN `+wegVonL+` THEN l.weg_fest ELSE job.weg_fest END,
 		erstmals_gesehen = MIN(job.erstmals_gesehen, l.erstmals_gesehen),
 		zuletzt_gesehen = MAX(job.zuletzt_gesehen, l.zuletzt_gesehen),
 		abgelaufen = MIN(job.abgelaufen, l.abgelaufen),
@@ -519,8 +530,40 @@ func stellenZusammenfuehren(ctx context.Context, tx *sql.Tx, w, l int64) (verwor
 			return 0, err
 		}
 	}
+	if err := versandUmziehen(ctx, tx, w, l); err != nil {
+		return 0, err
+	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM job WHERE id = ?`, l); err != nil {
 		return 0, err
 	}
 	return verworfen, nil
+}
+
+// versandUmziehen hängt den Versand von l an w. Ein geplanter, laufender, verschickter oder unklarer geht vor einem
+// Entwurf. Haben beide Stellen so einen, wird nicht zusammengefasst: keiner davon darf verloren gehen.
+func versandUmziehen(ctx context.Context, tx *sql.Tx, w, l int64) error {
+	const fest = `zustand IN ('geplant', 'laeuft', 'verschickt', 'unklar')`
+	var von, zu, festVon, festZu int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FILTER (WHERE job_id = ?1), COUNT(*) FILTER (WHERE job_id = ?2),
+		COUNT(*) FILTER (WHERE job_id = ?1 AND `+fest+`), COUNT(*) FILTER (WHERE job_id = ?2 AND `+fest+`)
+		FROM versand WHERE job_id IN (?1, ?2)`, l, w).Scan(&von, &zu, &festVon, &festZu); err != nil {
+		return err
+	}
+	if von == 0 {
+		return nil
+	}
+	if festVon > 0 && festZu > 0 {
+		return errors.New("beide Stellen haben schon einen Versand")
+	}
+	if zu > 0 {
+		weg := l // der Entwurf der Stelle ohne festen Versand
+		if festVon > 0 {
+			weg = w
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM versand WHERE job_id = ?`, weg); err != nil {
+			return err
+		}
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE versand SET job_id = ? WHERE job_id = ?`, w, l)
+	return err
 }

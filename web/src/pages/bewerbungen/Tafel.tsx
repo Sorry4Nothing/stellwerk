@@ -1,7 +1,9 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { Link } from 'react-router';
 import type { Bewerbung, Status } from '../../api';
+import { VersandAnzeige } from '../../ui';
 import { KURVE, abbrechen, animiere, fertig } from '../../bewegung';
-import { SCHRITTE, TAFEL, firmaOderTitel, statusZeile, zeilenRang, type TafelSpalte } from './logik';
+import { SCHRITTE, TAFEL, firmaOderTitel, offenerVersand, statusZeile, zeilenRang, type TafelSpalte } from './logik';
 
 interface TafelProps {
   liste: readonly Bewerbung[];
@@ -222,7 +224,17 @@ export function Tafel({ liste, jetzt, onOeffnen, onVerschieben, ausgeloest }: Ta
                       </button>
                     </h3>
                     <p className="bw-firma">{b.firma || 'Firma unbekannt'}</p>
-                    <p className={`bw-zeile bw-ton-${zeile.ton}`}>{zeile.text}</p>
+                    {!offenerVersand(b) && <p className={`bw-zeile bw-ton-${zeile.ton}`}>{zeile.text}</p>}
+                    {b.versand && (
+                      <p className="bw-versand">
+                        <VersandAnzeige versand={b.versand} />
+                      </p>
+                    )}
+                    {offenerVersand(b) && (
+                      <Link to={`/bewerbungen/${b.id}/versand`} className="bw-schritt" aria-label={`Versand ansehen: ${b.titel}, ${firmaOderTitel(b)}`}>
+                        Versand ansehen
+                      </Link>
+                    )}
                     {schritt && (
                       <button
                         type="button"

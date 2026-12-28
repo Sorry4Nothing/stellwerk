@@ -1,13 +1,16 @@
 import { useMemo, useRef, useState } from 'react';
-import { bewerbungen, jobAendern, useApi, type Bewerbung, type JobPatch, type Status } from '../../api';
-import { ButtonLink, FehlerZustand, LeerZustand, Segment, Skeleton, fehlerMeldung, useSeitentitel, useToast } from '../../ui';
+import { bewerbungen, jobAendern, useApi, versandUebersicht, type Bewerbung, type JobPatch, type Status } from '../../api';
+import { Button, ButtonLink, FehlerZustand, LeerZustand, Segment, Skeleton, fehlerMeldung, useSeitentitel, useToast } from '../../ui';
+import { ModusHinweis } from '../versand/Modus';
+import { Sammelfreigabe } from '../versand/Sammelfreigabe';
 import './bewerbungen.css';
 import { Detail } from './Detail';
 import { JetztDran } from './JetztDran';
+import { Monatsstand } from './Monatsstand';
 import { Tafel } from './Tafel';
 import { Zusage } from './Zusage';
 import { Zeitachse } from './Zeitachse';
-import { SPALTEN_NAMEN, firmaOderTitel, patchFuerStatus } from './logik';
+import { SPALTEN_NAMEN, firmaOderTitel, istBereit, patchFuerStatus } from './logik';
 
 type Ansicht = 'tafel' | 'zeitachse';
 const ANSICHTEN = [
@@ -17,6 +20,8 @@ const ANSICHTEN = [
 
 /** Die Tafel lädt still nach, damit sie nach Änderungen auf anderem Weg (Mail, Stelle) nicht veraltet. */
 const NACHLADEN_MS = 60_000;
+/** Solange eine Mail unterwegs ist. */
+const UNTERWEGS_MS = 5000;
 
 const echteUhr = () => new Date();
 
@@ -28,7 +33,12 @@ const spaltenName = (s: Status) => SPALTEN_NAMEN[s as keyof typeof SPALTEN_NAMEN
 export default function BewerbungenSeite({ uhr = echteUhr }: { uhr?: () => Date }) {
   useSeitentitel('Bewerbungen');
   const toast = useToast();
-  const stand = useApi((signal) => bewerbungen({ signal }), [], { intervallMs: NACHLADEN_MS });
+  const [takt, setTakt] = useState(NACHLADEN_MS);
+  const stand = useApi((signal) => bewerbungen({ signal }), [], { intervallMs: takt });
+  const versand = useApi((signal) => versandUebersicht({ signal }), [], { intervallMs: takt });
+  const soll = stand.daten?.some((b) => b.versand?.stand === 'laeuft') ? UNTERWEGS_MS : NACHLADEN_MS;
+  if (soll !== takt) setTakt(soll);
+  const [sammelt, setSammelt] = useState(false);
   const [ansicht, setAnsicht] = useState<Ansicht>('tafel');
   const [offenId, setOffenId] = useState<number | null>(null);
   const [version, setVersion] = useState(0);
@@ -49,11 +59,13 @@ export default function BewerbungenSeite({ uhr = echteUhr }: { uhr?: () => Date 
       }),
     [stand.daten, ziele],
   );
+  const bereit = liste.filter(istBereit);
   const offen = liste.find((b) => b.id === offenId);
 
   function neuLaden() {
     setVersion((v) => v + 1);
     stand.neuLaden();
+    versand.neuLaden();
   }
 
   /** Speichert und bietet «Rückgängig» an. Wirft ApiFehler. */
@@ -105,7 +117,10 @@ export default function BewerbungenSeite({ uhr = echteUhr }: { uhr?: () => Date 
   return (
     <>
       <div className="seitenkopf">
-        <h1>Bewerbungen</h1>
+        <div>
+          <h1>Bewerbungen</h1>
+          <Monatsstand stand={versand} />
+        </div>
         <div className="bw-ansicht">
           <Segment legende="Ansicht" wert={ansicht} optionen={ANSICHTEN} onChange={setAnsicht} />
         </div>
@@ -132,7 +147,16 @@ export default function BewerbungenSeite({ uhr = echteUhr }: { uhr?: () => Date 
       )}
       {stand.zustand === 'fertig' && liste.length > 0 && (
         <>
+          {versand.zustand === 'fertig' && (versand.daten.modus === 'test' || bereit.length > 0) && (
+            <ModusHinweis modus={versand.daten.modus} eingerichtet={versand.daten.eingerichtet} />
+          )}
           <JetztDran liste={liste} jetzt={jetzt} />
+          {bereit.length > 1 && versand.zustand === 'fertig' && versand.daten.modus !== 'aus' && versand.daten.eingerichtet && (
+            <div className="bw-sammeln">
+              <p>{bereit.length} Bewerbungen sind geprüft und bereit zur Freigabe.</p>
+              <Button onClick={() => setSammelt(true)}>Zusammen freigeben</Button>
+            </div>
+          )}
           {ansicht === 'tafel' ? (
             <Tafel liste={liste} jetzt={jetzt} onOeffnen={(b) => setOffenId(b.id)} onVerschieben={verschieben} ausgeloest={ausgeloest} />
           ) : (
@@ -143,6 +167,10 @@ export default function BewerbungenSeite({ uhr = echteUhr }: { uhr?: () => Date 
 
       {offen && (
         <Detail key={offen.id} b={offen} jetzt={jetzt} version={version} onSchliessen={() => setOffenId(null)} onVerschieben={verschieben} />
+      )}
+
+      {sammelt && versand.zustand === 'fertig' && (
+        <Sammelfreigabe liste={bereit} uebersicht={versand.daten} onSchliessen={() => setSammelt(false)} onFreigegeben={neuLaden} uhr={uhr} />
       )}
 
       {zusage && <Zusage key={`zusage-${zusage.nr}`} b={zusage.b} vorher={zusage.vorher} onZu={() => setZusage(null)} />}

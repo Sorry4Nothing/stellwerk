@@ -36,28 +36,15 @@ func (s *Store) TextVersuchVermerken(ctx context.Context, id int64) error {
 	return gefunden(res, err)
 }
 
-// FirmaSeite ist eine Firma mit bekannter Karriereseite aus der Firmenprüfung.
-type FirmaSeite struct {
-	Host, Name, Ort, Karriereseite string
-}
-
-// FirmenMitKarriereseite liefert die Firmen der Prüfung, bei denen eine Karriereseite mit Stellen gefunden wurde.
-func (s *Store) FirmenMitKarriereseite(ctx context.Context) ([]FirmaSeite, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT host, name, ort, karriereseite FROM firma_pruefung
-		WHERE ergebnis = 'gefunden' AND karriereseite != '' ORDER BY name COLLATE NOCASE, host`)
-	if err != nil {
-		return nil, err
+// textSuche leitet Job.TextSuche ab. Gesucht wird nur bei offenen Stellen im Status «gefunden» (JobsOhneText).
+func textSuche(j model.Job, versucht bool) string {
+	switch {
+	case j.Text != "":
+		return ""
+	case !versucht && j.Status == model.StatusGefunden && !j.Abgelaufen:
+		return model.TextSucheLaeuft
 	}
-	defer rows.Close()
-	var out []FirmaSeite
-	for rows.Next() {
-		var f FirmaSeite
-		if err := rows.Scan(&f.Host, &f.Name, &f.Ort, &f.Karriereseite); err != nil {
-			return nil, err
-		}
-		out = append(out, f)
-	}
-	return out, rows.Err()
+	return model.TextSucheNichtGefunden
 }
 
 // textUebernehmen schreibt neuText in die Stelle, wenn er den vorhandenen nach model.TextErsetzt ersetzt.

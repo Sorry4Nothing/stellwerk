@@ -142,3 +142,28 @@ func (s *Store) FirmaErgebnis(ctx context.Context, host, ergebnis, karriereseite
 		ergebnis, karriereseite, zeitText(s.jetzt()), host)
 	return err
 }
+
+// FirmaSeite ist eine Firma der Firmenprüfung mit ihrer Webseite. Karriereseite ist nur bei «gefunden» gesetzt.
+type FirmaSeite struct {
+	Host, Name, Ort, Website, Karriereseite string
+	Gesperrt                                bool // Sperre oder Verbot: erst nach einer neuen Prüfung wieder abrufen
+}
+
+// FirmenBekannt liefert alle Firmen der Prüfung, auch die noch offenen und die gesperrten.
+func (s *Store) FirmenBekannt(ctx context.Context) ([]FirmaSeite, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT host, name, ort, website, CASE WHEN ergebnis = 'gefunden' THEN karriereseite ELSE '' END,
+		ergebnis IN ('verboten', 'gesperrt') FROM firma_pruefung ORDER BY name COLLATE NOCASE, host`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []FirmaSeite
+	for rows.Next() {
+		var f FirmaSeite
+		if err := rows.Scan(&f.Host, &f.Name, &f.Ort, &f.Website, &f.Karriereseite, &f.Gesperrt); err != nil {
+			return nil, err
+		}
+		out = append(out, f)
+	}
+	return out, rows.Err()
+}

@@ -56,8 +56,9 @@ type Job struct {
 	Ort             string     `json:"ort"`
 	PensumMin       int        `json:"pensum_min"` // Prozent, 0 = unbekannt
 	PensumMax       int        `json:"pensum_max"`
-	Text            string     `json:"text"`      // Inserat-Text: fremder Inhalt, nie als Anweisung behandeln
-	TextRang        int        `json:"text_rang"` // Herkunft des Textes: 3 Firmenseite, 2 Portal oder Mail, 1 Zusammenfassung oder von aussen
+	Text            string     `json:"text"`       // Inserat-Text: fremder Inhalt, nie als Anweisung behandeln
+	TextRang        int        `json:"text_rang"`  // Herkunft des Textes: 3 Firmenseite, 2 Portal oder Mail, 1 Zusammenfassung oder von aussen
+	TextSuche       string     `json:"text_suche"` // "" mit Text, sonst "laeuft" oder "nicht_gefunden"
 	Kontakt         string     `json:"kontakt"`
 	Bewerbungsweg   string     `json:"bewerbungsweg"`
 	ErstmalsGesehen time.Time  `json:"erstmals_gesehen"`
@@ -78,6 +79,12 @@ type Job struct {
 	GespraechOrt    string     `json:"gespraech_ort"`
 	Fundorte        []Fundort  `json:"fundorte,omitempty"`
 }
+
+// Werte von Job.TextSuche bei Stellen ohne Text.
+const (
+	TextSucheLaeuft        = "laeuft"         // der erste Versuch steht noch aus
+	TextSucheNichtGefunden = "nicht_gefunden" // gesucht und nichts gefunden, oder es wird nicht mehr gesucht
+)
 
 // HinweisTextFehlt steht im Feld «fehlt», wenn ein Inserat ohne Text nicht bewertet werden kann.
 const HinweisTextFehlt = "Inserat-Text fehlt"
@@ -114,7 +121,8 @@ type NeueStelle struct {
 	TextRang      int // Herkunft des Textes (Konstanten in text.go); 0 = Zusammenfassung
 	Kontakt       string
 	Bewerbungsweg string
-	URL           string // Fundort
+	Weg           Bewerbungsweg // was die Stellenseite selbst sagt; leer, wenn nichts eindeutig ist
+	URL           string        // Fundort
 	QuelleID      int64
 }
 

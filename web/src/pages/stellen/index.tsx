@@ -27,6 +27,7 @@ import {
   listenfilter,
   mitAnsicht,
   pensumText,
+  textHinweis,
   zahlenfilter,
   type Ansicht,
   type Filter,
@@ -442,7 +443,7 @@ function Liste({ liste: { veraltet, nachladen, mehrLaden }, jobs, gesamt, mehr, 
 
 function ohneMatchGrund(j: Job): string {
   if (j.vorfilter === 'aus') return j.vorfilter_grund || 'Aussortiert';
-  return j.text.trim() ? 'wartet auf Bewertung' : 'Inserat-Text fehlt';
+  return textHinweis(j) || 'wartet auf Bewertung';
 }
 
 function Zeile({ job: j, onOeffnen }: { job: Job; onOeffnen: ListeProps['onOeffnen'] }) {
@@ -466,6 +467,8 @@ function Zeile({ job: j, onOeffnen }: { job: Job; onOeffnen: ListeProps['onOeffn
       </span>
       <span className="stellen-zeile-marken">
         {j.status !== 'gefunden' && <StatusChip status={j.status} />}
+        {/* Ohne Match steht der Hinweis schon links. */}
+        {(j.match !== null || j.vorfilter === 'aus') && textHinweis(j) && <span className="chip">{textHinweis(j)}</span>}
         {j.ist_vermittler && <span className="chip">Vermittler</span>}
         {j.vorfilter === 'aus' && <span className="chip">Aussortiert</span>}
         {j.abgelaufen && <span className="chip">Abgelaufen</span>}

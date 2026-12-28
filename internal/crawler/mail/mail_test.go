@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
+	"errors"
 	"io"
 	"log"
 	"math/big"
@@ -68,6 +69,15 @@ func (s *sitzung) Search(k imapserver.NumKind, c *imap.SearchCriteria, o *imap.S
 		c.Smaller = 0
 	}
 	return s.SessionIMAP4rev2.Search(k, c, o)
+}
+
+// List nennt das Merkmal \Sent, das der Speicherserver nicht kennt, und nur auf Nachfrage.
+func (s *sitzung) List(w *imapserver.ListWriter, _ string, _ []string, o *imap.ListOptions) error {
+	gesendet := &imap.ListData{Mailbox: "Gesendete Objekte", Delim: '/'}
+	if o.ReturnSpecialUse {
+		gesendet.Attrs = []imap.MailboxAttr{imap.MailboxAttrSent}
+	}
+	return errors.Join(w.WriteList(&imap.ListData{Mailbox: "INBOX", Delim: '/'}), w.WriteList(gesendet))
 }
 
 func (s *sitzung) Store(w *imapserver.FetchWriter, n imap.NumSet, f *imap.StoreFlags, o *imap.StoreOptions) error {
@@ -141,6 +151,9 @@ func neuerServer(t *testing.T, vorher int) *testServer {
 	if err := u.Create("INBOX", nil); err != nil {
 		t.Fatal(err)
 	}
+	if err := u.Create("Gesendete Objekte", nil); err != nil {
+		t.Fatal(err)
+	}
 	mem.AddUser(u)
 	rec := &aufzeichnung{}
 	srv := imapserver.New(&imapserver.Options{
@@ -148,6 +161,7 @@ func neuerServer(t *testing.T, vorher int) *testServer {
 			return &sitzung{mem.NewSession().(imapserver.SessionIMAP4rev2), rec}, nil, nil
 		},
 		InsecureAuth: true,
+		Caps:         imap.CapSet{imap.CapIMAP4rev1: {}, imap.CapIMAP4rev2: {}, imap.CapSpecialUse: {}},
 		Logger:       log.New(io.Discard, "", 0),
 	})
 	ln, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: schluessel}}})

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { JobDetail } from '../../api';
 import { waehle } from '../../test/auswahl';
 import { animateSpion, reduziert } from '../../test/bewegung';
+import { versand } from '../versand/testdaten';
 import StelleDetail from './Detail';
 import { apiErsatz, detail, dossier, json, zeige, type Aufruf } from './testdaten';
 
@@ -498,5 +499,36 @@ describe('Dossier fertig: Bewegung', () => {
     expect(a.abgebrochen()).toBe(0);
     unmount();
     expect(a.abgebrochen()).toBe(a.spion.mock.calls.length);
+  });
+});
+
+describe('Stelle: Versand', () => {
+  const mitVersand = (job: JobDetail, v: ReturnType<typeof versand>) => server(job, (a) => (a.pfad === '/jobs/1/versand' ? json(200, v) : undefined));
+
+  it('macht «Versand prüfen» zur Hauptaktion und zeigt den Stand', async () => {
+    mitVersand(detail({ status: 'dossier_bereit', dossiers: [dossier()] }), versand({ grund: 'Eine Beilage hat sich geändert.' }));
+    zeige(routen, '/stellen/1');
+    const link = await screen.findByRole('link', { name: 'Versand prüfen' });
+    expect(link).toHaveAttribute('href', '/bewerbungen/1/versand');
+    expect(link).toHaveClass('btn-primaer');
+    expect(screen.getByRole('button', { name: 'Als beworben markieren' })).not.toHaveClass('btn-primaer');
+    expect(await screen.findByText('Entwurf')).toBeInTheDocument();
+    expect(screen.getByText('Eine Beilage hat sich geändert.')).toBeInTheDocument();
+  });
+
+  it('lädt nach «Beworben» nicht zu einem zweiten Versand ein', async () => {
+    mitVersand(detail({ status: 'beworben', beworben_am: '2026-12-21T10:00:00Z', dossiers: [dossier()] }), versand());
+    zeige(routen, '/stellen/1');
+    await screen.findByText(/^Beworben am/);
+    expect(screen.queryByRole('link', { name: /^Versand/ })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['laeuft', 'Text wird gesucht'],
+    ['nicht_gefunden', 'Kein Text gefunden'],
+  ] as const)('ohne Text, Suche %s: «%s»', async (text_suche, erwartet) => {
+    server(detail({ text: '', text_suche }));
+    zeige(routen, '/stellen/1');
+    expect(await screen.findByText(erwartet)).toBeInTheDocument();
   });
 });

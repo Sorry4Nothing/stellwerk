@@ -45,3 +45,28 @@ export const dateigroesse = (bytes: number) =>
 
 /** Ganze Zahl mit Tausendertrennung: «2’109». Fehlt sie, steht 0. */
 export const zahl = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) ? n : 0).toLocaleString('de-CH');
+
+/** 2027-02-01 -> 01.02.2027 */
+export const isoZuCH = (iso: string) => (iso ? iso.split('-').reverse().join('.') : '');
+
+/** Liest 01.02.2027 und gibt 2027-02-01 zurück; ungültig ergibt null. Leer bleibt leer (kein Datum). */
+export function chZuIso(text: string): string | null {
+  if (!text.trim()) return '';
+  const d = parseDatumCH(text);
+  return d ? `${d.getFullYear()}-${zwei(d.getMonth() + 1)}-${zwei(d.getDate())}` : null;
+}
+
+const SCHWEIZ = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Zurich', dateStyle: 'short', timeStyle: 'short' });
+
+/** Datum (JJJJ-MM-TT) und Uhrzeit (HH:MM) in der Schweiz, auch wenn der Computer in einer anderen Zeitzone steht. */
+export function schweizerZeit(v: string | Date): { datum: string; zeit: string } {
+  const [datum = '', zeit = ''] = SCHWEIZ.format(new Date(v)).split(' ');
+  return { datum, zeit };
+}
+
+/** Wie `datumZeitCH`, aber immer in Schweizer Zeit: «22.12.2026, 14:00». */
+export function schweizerZeitText(v: string | null): string {
+  if (!alsDatum(v)) return '–';
+  const { datum, zeit } = schweizerZeit(v!);
+  return `${isoZuCH(datum)}, ${zeit}`;
+}

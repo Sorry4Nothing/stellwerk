@@ -45,6 +45,17 @@ func TestBewerbungZusammenfuegen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Quelle ist gleich, solange nichts ändert, und anders, sobald eine Beilage andere Bytes hat.
+	if q, err := d.Quelle(ctx, jobID, 1); err != nil || q != b.Quelle {
+		t.Errorf("Quelle: %q statt %q, %v", q, b.Quelle, err)
+	}
+	d.WithBeilagen(func(_ context.Context, _ int64, ziel string) ([]string, error) {
+		p := filepath.Join(ziel, "Zeugnis.pdf")
+		return []string{p}, os.WriteFile(p, []byte("anders"), 0o600)
+	})
+	if q, _ := d.Quelle(ctx, jobID, 1); q == b.Quelle {
+		t.Error("geänderte Beilage nicht erkannt")
+	}
 	// Scheitert der nächste Versuch, bleibt die fertige Datei und nichts Halbes zurück.
 	d.WithBefehl(func(context.Context, ...string) error { return errors.New("kaputt") })
 	if _, err := d.Bewerbung(ctx, jobID, 1); err == nil {

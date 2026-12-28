@@ -106,6 +106,7 @@ type einstellungenPatch struct {
 	PensumMin    *int      `json:"pensum_min"`
 	StartDatum   *string   `json:"start_datum"`
 	Beilagen     *[]string `json:"beilagen_standard"`
+	Monatsziel   *int      `json:"monatsziel"`
 	Suche        *struct {
 		Aktiv  *bool     `json:"aktiv"`
 		Zeiten *[]string `json:"zeiten"`
@@ -178,6 +179,13 @@ func (a *API) einstellungenAendern(w http.ResponseWriter, r *http.Request) {
 		setze(einstellungen.KeySucheZeiten, zeiten)
 	}
 
+	if p.Monatsziel != nil {
+		if *p.Monatsziel < 0 || *p.Monatsziel > 100 {
+			fehler(w, http.StatusUnprocessableEntity, "Das Monatsziel muss zwischen 0 und 100 liegen")
+			return
+		}
+		setze(einstellungen.KeyMonatsziel, *p.Monatsziel)
+	}
 	if p.Beilagen != nil {
 		if !a.dashboard { // was an eine Bewerbung kommt, wählt nur der Mensch im Dashboard
 			fehler(w, http.StatusForbidden, nurImDashboard)

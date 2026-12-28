@@ -62,7 +62,7 @@ func Pruefen(ctx context.Context, h Holer, q model.Quelle, melden func(context.C
 		return slices.ContainsFunc(n, func(s model.NeueStelle) bool { return !unsicher(s) })
 	}
 	adresse := q.Adresse
-	seite, err := h.Holen(ctx, adresse)
+	seite, err := Abrufen(ctx, h, adresse)
 	if err != nil {
 		return false, err
 	}
@@ -77,7 +77,7 @@ func Pruefen(ctx context.Context, h Holer, q model.Quelle, melden func(context.C
 		if i == pruefDetailseiten {
 			break
 		}
-		d, err := h.Holen(ctx, link)
+		d, err := Abrufen(ctx, h, link)
 		if errors.Is(err, crawler.ErrGesperrt) || errors.Is(err, crawler.ErrNichtErlaubt) {
 			return false, err
 		}
@@ -140,7 +140,7 @@ func unbestaetigt(seite *crawler.Antwort) func(model.NeueStelle) bool {
 
 // Detail liest genau eine Stellenseite, ohne weiteren Links zu folgen.
 func Detail(ctx context.Context, h Holer, q model.Quelle, adresse string) ([]model.NeueStelle, error) {
-	d, err := h.Holen(ctx, adresse)
+	d, err := Abrufen(ctx, h, adresse)
 	if err != nil {
 		return nil, err
 	}
@@ -177,7 +177,7 @@ func Stellen(ctx context.Context, h Holer, q model.Quelle, passt func(model.Neue
 
 // suchenAuswahl: passt == nil nimmt alle Stellen.
 func (a *adapter) suchenAuswahl(ctx context.Context, h holer, q model.Quelle, passt func(model.NeueStelle) bool) ([]model.NeueStelle, error) {
-	seite, err := h.Holen(ctx, q.Adresse)
+	seite, err := Abrufen(ctx, h, q.Adresse)
 	if err != nil {
 		return nil, fmt.Errorf("Karriereseite %s: %w", q.Name, err)
 	}
@@ -205,7 +205,7 @@ func (a *adapter) suchenAuswahl(ctx context.Context, h holer, q model.Quelle, pa
 			break
 		}
 		rest--
-		d, err := h.Holen(ctx, link)
+		d, err := Abrufen(ctx, h, link)
 		if errors.Is(err, crawler.ErrGesperrt) || errors.Is(err, crawler.ErrNichtErlaubt) {
 			return stellen, fmt.Errorf("Detailseite %s: %w", link, err)
 		}
@@ -292,7 +292,7 @@ func (a *adapter) anreichern(ctx context.Context, h holer, seite *crawler.Antwor
 			return aus, err
 		}
 		*rest--
-		d, err := h.Holen(ctx, s.URL)
+		d, err := Abrufen(ctx, h, s.URL)
 		if errors.Is(err, crawler.ErrGesperrt) || errors.Is(err, crawler.ErrNichtErlaubt) {
 			behalten(stellen[i:]...)
 			return aus, fmt.Errorf("Detailseite %s: %w", s.URL, err)

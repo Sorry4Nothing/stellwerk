@@ -13,7 +13,7 @@ import (
 
 const jobSpalten = `id, titel, firma, ist_vermittler, ort, pensum_min, pensum_max, text, kontakt,
 	bewerbungsweg, erstmals_gesehen, zuletzt_gesehen, abgelaufen, vorfilter, vorfilter_grund,
-	match, passt, fehlt, bewertet_von, bewertet_am, status, notizen, beworben_am, antwort_am, gespraech_am, gespraech_ort, text_rang`
+	match, passt, fehlt, bewertet_von, bewertet_am, status, notizen, beworben_am, antwort_am, gespraech_am, gespraech_ort, text_rang, text_versuch`
 
 func scanJob(s scanner) (model.Job, error) {
 	var (
@@ -23,11 +23,11 @@ func scanJob(s scanner) (model.Job, error) {
 		match                        sql.NullInt64
 		status                       string
 		beworben, antwort, gespraech sql.NullString
-		bewertetAm                   sql.NullString
+		bewertetAm, textVersuch      sql.NullString
 	)
 	err := s.Scan(&j.ID, &j.Titel, &j.Firma, &vermittler, &j.Ort, &j.PensumMin, &j.PensumMax, &j.Text,
 		&j.Kontakt, &j.Bewerbungsweg, &erstmals, &zuletzt, &abgelaufen, &j.Vorfilter, &j.VorfilterGrund,
-		&match, &j.Passt, &j.Fehlt, &j.BewertetVon, &bewertetAm, &status, &j.Notizen, &beworben, &antwort, &gespraech, &j.GespraechOrt, &j.TextRang)
+		&match, &j.Passt, &j.Fehlt, &j.BewertetVon, &bewertetAm, &status, &j.Notizen, &beworben, &antwort, &gespraech, &j.GespraechOrt, &j.TextRang, &textVersuch)
 	if err != nil {
 		return j, err
 	}
@@ -36,6 +36,7 @@ func scanJob(s scanner) (model.Job, error) {
 	j.ErstmalsGesehen = zeitLesen(erstmals)
 	j.ZuletztGesehen = zeitLesen(zuletzt)
 	j.Status = model.Status(status)
+	j.TextSuche = textSuche(j, textVersuch.Valid)
 	if match.Valid {
 		m := int(match.Int64)
 		j.Match = &m
@@ -97,6 +98,13 @@ func (s *Store) StelleSpeichern(ctx context.Context, n model.NeueStelle) (job mo
 			kontakt = CASE WHEN kontakt = '' THEN ? ELSE kontakt END,
 			bewerbungsweg = CASE WHEN bewerbungsweg = '' THEN ? ELSE bewerbungsweg END
 			WHERE id = ?`, jetzt, n.Kontakt, n.Bewerbungsweg, id); err != nil {
+			return job, false, err
+		}
+	}
+
+	// Ein unbrauchbarer Weg von einer fremden Seite darf die Stelle nicht verhindern.
+	if wegPruefen(n.Weg) == nil {
+		if err := wegUebernehmen(ctx, tx, id, n.Weg); err != nil {
 			return job, false, err
 		}
 	}
@@ -332,7 +340,18 @@ func (s *Store) StatusSetzen(ctx context.Context, id int64, nach model.Status, n
 	if von == string(nach) {
 		return nil
 	}
-	jetzt := zeitText(s.jetzt())
+	if err := statusWechseln(ctx, tx, id, nach, zeitText(s.jetzt()), notiz); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// statusWechseln setzt den Status und schreibt den Verlauf, innerhalb einer Transaktion.
+func statusWechseln(ctx context.Context, tx *sql.Tx, id int64, nach model.Status, jetzt, notiz string) error {
+	var von string
+	if err := tx.QueryRowContext(ctx, `SELECT status FROM job WHERE id = ?`, id).Scan(&von); err != nil {
+		return err
+	}
 	// Beim Wechsel auf «beworben» merkt sich die Stelle das Datum, falls noch keines steht.
 	if _, err := tx.ExecContext(ctx, `UPDATE job SET status = ?,
 		beworben_am = CASE WHEN ? = 'beworben' AND beworben_am IS NULL THEN ? ELSE beworben_am END
@@ -344,11 +363,9 @@ func (s *Store) StatusSetzen(ctx context.Context, id int64, nach model.Status, n
 		return err
 	}
 	if nach == model.StatusBeworben {
-		if err := bewerbungFesthalten(ctx, tx, id); err != nil {
-			return err
-		}
+		return bewerbungFesthalten(ctx, tx, id)
 	}
-	return tx.Commit()
+	return nil
 }
 
 // JobAenderung enthält nur die Felder, die ein Mensch von Hand ändert.
