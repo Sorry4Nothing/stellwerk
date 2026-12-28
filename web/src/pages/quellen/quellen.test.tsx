@@ -376,7 +376,7 @@ describe('Quellen: Bewertung', () => {
     bewertung = { ...BEWERTUNG, neu_bewerten: 5 };
     zeige();
     const b = await block();
-    expect(within(b).getByText(/5 Stellen werden neu bewertet, weil sich Profil, Fähigkeiten, Prompt oder Text geändert haben\./)).toBeInTheDocument();
+    expect(within(b).getByText(/5 Stellen werden neu bewertet, weil sich Profil, Fähigkeiten, Prompt, Text oder das Ergebnis der Pensum-Prüfung geändert haben\./)).toBeInTheDocument();
   });
 
   it('eine vorgemerkte Neubewertung im Singular, bei 0 kein Satz', async () => {
