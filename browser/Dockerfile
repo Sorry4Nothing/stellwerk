@@ -6,7 +6,9 @@ ENV PLAYWRIGHT_BROWSERS_PATH=/browser \
 WORKDIR /app
 COPY requirements.txt ./
 # Die Playwright-Version bestimmt die Chromium-Version: für Sicherheitsupdates requirements.txt anheben.
-RUN pip install --no-cache-dir -r requirements.txt \
+# libatomic1 braucht das Node von Playwright, das schlanke Image hat es nicht.
+RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 \
+ && pip install --no-cache-dir -r requirements.txt \
  && playwright install --with-deps --only-shell chromium \
  && rm -rf /var/lib/apt/lists/*
 RUN useradd --system --uid 10002 --home-dir /nonexistent --shell /usr/sbin/nologin browser

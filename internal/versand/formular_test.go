@@ -365,7 +365,10 @@ func TestFormularUnterbrochen(t *testing.T) {
 func TestBrowserClient(t *testing.T) {
 	status, antwort := 200, `{"zustand":"bereit","screenshots":["aGFsbG8="]}`
 	aufrufe := 0
+	var mu sync.Mutex // der Server läuft in eigenen Goroutinen
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
 		aufrufe++
 		var e struct {
 			Dateien       []browserDatei `json:"dateien"`
@@ -390,13 +393,21 @@ func TestBrowserClient(t *testing.T) {
 	}
 	var ng *nichtGesendet
 	for s, sicher := range map[int]bool{400: true, 401: true, 409: true, 413: true, 500: false, 502: false, 302: false, 0: false} {
+		mu.Lock()
 		status, aufrufe = s, 0
-		if _, err := senden(); err == nil || errors.As(err, &ng) != sicher || aufrufe != 1 {
-			t.Errorf("Status %d: %v, %d Aufrufe", s, err, aufrufe)
+		mu.Unlock()
+		_, err := senden()
+		mu.Lock()
+		n := aufrufe
+		mu.Unlock()
+		if err == nil || errors.As(err, &ng) != sicher || n != 1 {
+			t.Errorf("Status %d: %v, %d Aufrufe", s, err, n)
 		}
 		ng = nil
 	}
+	mu.Lock()
 	status, antwort = 200, "kein JSON"
+	mu.Unlock()
 	if _, err := senden(); err == nil || errors.As(err, &ng) {
 		t.Errorf("unlesbare Antwort: %v", err)
 	}
