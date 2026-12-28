@@ -97,12 +97,69 @@ export function stellenKamera(g: Geometrie, zuhause: Punkt, umkreisKm: number, s
   return { lat: (zuhause.lat + stelle.lat) / 2, lon: (zuhause.lon + stelle.lon) / 2, zoom: ruhe.zoom + dazu };
 }
 
-const SCHRITTE = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50];
+/** Weitester und engster Zoom, den die Bedienung zulässt (Überblick über die Schweiz bis Ortsansicht). */
+export const ZOOM_MIN = 7;
+export const ZOOM_MAX = 16;
+/** Die Mitte bleibt in der Schweiz (45,8 bis 47,8 Nord, 6,0 bis 10,5 Ost) plus gut ein halbes Grad Rand. */
+export const MITTE_GRENZE = { sued: 45.3, nord: 48.3, west: 5.3, ost: 11.2 } as const;
 
-/** Rasterweite in km: die grösste runde Zahl, die höchstens ein Drittel des Umkreises beträgt. */
-export function rasterKm(umkreisKm: number): number {
-  const grenze = umkreisKm / 3;
-  return [...SCHRITTE].reverse().find((s) => s <= grenze) ?? SCHRITTE[0]!;
+const klemme = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
+
+/**
+ * Zoomgrenzen der Bedienung. Liegt der Ruhestand ausserhalb (kleines Fenster, 1 km Umkreis),
+ * zählt er als Grenze mit, damit die Karte nie auf einen engeren Bereich springt.
+ */
+export const zoomGrenzen = (ruheZoom: number = ZOOM_MIN) => ({ min: Math.min(ZOOM_MIN, ruheZoom), max: Math.max(ZOOM_MAX, ruheZoom) });
+
+/** Zoom und Mitte in die Grenzen holen. */
+export function begrenzeKamera(k: Kamera, ruheZoom?: number): Kamera {
+  const { min, max } = zoomGrenzen(ruheZoom);
+  return { lat: klemme(k.lat, MITTE_GRENZE.sued, MITTE_GRENZE.nord), lon: klemme(k.lon, MITTE_GRENZE.west, MITTE_GRENZE.ost), zoom: klemme(k.zoom, min, max) };
+}
+
+/** Umkehrung von `weltPunkt`: der Ort zu einer Weltkoordinate in Bildpunkten. */
+function ortZuWelt(x: number, y: number, zoom: number) {
+  const welt = KACHEL * 2 ** zoom;
+  return { lon: (x / welt) * 360 - 180, lat: (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / welt))) * 180) / Math.PI };
+}
+
+/** Der Inhalt wandert um dx, dy Bildpunkte (wie beim Ziehen), die Mitte also um das Gegenteil. */
+export function verschiebe(k: Kamera, dx: number, dy: number, ruheZoom?: number): Kamera {
+  const c = weltPunkt(k.lat, k.lon, k.zoom);
+  return begrenzeKamera({ ...ortZuWelt(c.x - dx, c.y - dy, k.zoom), zoom: k.zoom }, ruheZoom);
+}
+
+/** Neuer Zoom, wobei der Ort unter dem Bildpunkt (bx, by) an diesem Bildpunkt bleibt (soweit die Grenzen es erlauben). */
+export function zoomeUm(g: Geometrie, k: Kamera, bx: number, by: number, zoom: number, ruheZoom?: number): Kamera {
+  const { min, max } = zoomGrenzen(ruheZoom);
+  const z = klemme(zoom, min, max);
+  const c = weltPunkt(k.lat, k.lon, k.zoom);
+  const ort = ortZuWelt(c.x + bx - g.mitte.x, c.y + by - g.mitte.y, k.zoom);
+  const o = weltPunkt(ort.lat, ort.lon, z);
+  return begrenzeKamera({ ...ortZuWelt(o.x - (bx - g.mitte.x), o.y - (by - g.mitte.y), z), zoom: z }, ruheZoom);
+}
+
+/** Meter je Bildpunkt bei dieser Zoomstufe und diesem Breitengrad. */
+export const meterProPixel = (zoom: number, lat: number) => (ERDUMFANG_M * Math.cos((lat * Math.PI) / 180)) / (KACHEL * 2 ** zoom);
+
+const MASSSTAB_KM = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500];
+
+/** Massstab: die längste runde Strecke, die höchstens `maxPx` Bildpunkte lang ist, samt ihrer Länge in Bildpunkten. */
+export function massstab(k: Kamera, maxPx = 140): { km: number; px: number } {
+  const mpp = meterProPixel(k.zoom, k.lat);
+  const grenze = (maxPx * mpp) / 1000;
+  const km = [...MASSSTAB_KM].reverse().find((s) => s <= grenze) ?? MASSSTAB_KM[0]!;
+  return { km, px: (km * 1000) / mpp };
+}
+
+/** Gitterlinien im Abstand `schritt`, eine davon durch `ursprung`. Sie füllen die ganze Fläche, wohin auch die Karte geschoben ist. */
+export function rasterPfad(g: { breite: number; hoehe: number }, ursprung: { x: number; y: number }, schritt: number): string {
+  if (!(schritt >= 4)) return ''; // zu dicht: nur ein Grau
+  const r = (x: number) => Math.round(x * 100) / 100;
+  const teile: string[] = [];
+  for (let x = ((ursprung.x % schritt) + schritt) % schritt; x <= g.breite; x += schritt) teile.push(`M${r(x)} 0V${g.hoehe}`);
+  for (let y = ((ursprung.y % schritt) + schritt) % schritt; y <= g.hoehe; y += schritt) teile.push(`M0 ${r(y)}H${g.breite}`);
+  return teile.join('');
 }
 
 /** «0,2 km», «5 km» im Schweizer Format. */
@@ -164,28 +221,38 @@ function ueberdeckt(b: Beschriftung, p: { x: number; y: number }) {
   return Math.hypot(dx, dy) < 19;
 }
 
+/** Stellen, die im Bild näher beieinander liegen (Bildpunkte), bilden einen Haufen. */
+const HAUFEN_PX = 16;
+
 /**
- * Punkte und Ortsnamen auf die Karte legen. Stellen im selben Ort liegen
- * übereinander und werden im Kreis auseinandergelegt. Namen, die sich mit einem
- * schon gesetzten oder einen Punkt überdecken würden, bleiben weg (die Liste nennt jeden Ort).
+ * Punkte und Ortsnamen auf die Karte legen, so wie sie bei dieser Kamera aussehen (Vorgabe: Ruhestand).
+ * Ein Haufen (Stellen im selben Ort oder dicht beieinander) wird im Kreis auseinandergelegt; wer näher
+ * heranzoomt, trennt ihn. Namen, die sich mit einem schon gesetzten oder einem Punkt überdecken würden,
+ * bleiben weg (die Liste nennt jeden Ort).
  */
-export function verteilen(g: Geometrie, zuhause: Punkt, umkreisKm: number, treffer: readonly KarteTreffer[]) {
-  const gruppen = new Map<string, KarteTreffer[]>();
-  for (const t of treffer) {
-    if (t.lat === null || t.lon === null) continue;
-    const k = `${t.lat.toFixed(5)},${t.lon.toFixed(5)}`;
-    gruppen.set(k, [...(gruppen.get(k) ?? []), t]);
+export function verteilen(g: Geometrie, zuhause: Punkt, umkreisKm: number, treffer: readonly KarteTreffer[], kamera: Kamera = ruheKamera(g, zuhause, umkreisKm)) {
+  const orte = treffer.filter((t) => t.lat !== null && t.lon !== null).map((t) => ({ t, p: projiziere(g, kamera, t.lat!, t.lon!) }));
+  const gruppen: (typeof orte)[] = [];
+  for (const o of orte) {
+    const nahe = gruppen.filter((gr) => gr.some((m) => Math.hypot(m.p.x - o.p.x, m.p.y - o.p.y) < HAUFEN_PX));
+    const ziel = nahe[0] ?? [];
+    if (nahe.length === 0) gruppen.push(ziel);
+    ziel.push(o);
+    for (const rest of nahe.slice(1)) {
+      ziel.push(...rest);
+      gruppen.splice(gruppen.indexOf(rest), 1);
+    }
   }
   const markierungen: Markierung[] = [];
   const beschriftungen: Beschriftung[] = [];
   const kandidaten: { text: string; x: number; unten: number; oben: number; lat: number; lon: number }[] = [];
-  for (const gruppe of gruppen.values()) {
-    const mitte = aufKarte(g, zuhause, umkreisKm, gruppe[0]!.lat!, gruppe[0]!.lon!);
+  for (const gruppe of gruppen) {
     const n = gruppe.length;
+    const mitte = { x: gruppe.reduce((s, m) => s + m.p.x, 0) / n, y: gruppe.reduce((s, m) => s + m.p.y, 0) / n };
     const radius = n === 1 ? 0 : VERSATZ * Math.max(1, n / 5);
     let oben = mitte.y;
     let unten = mitte.y;
-    gruppe.forEach((t, i) => {
+    gruppe.forEach(({ t }, i) => {
       const winkel = -Math.PI / 2 + (2 * Math.PI * i) / n;
       const x = mitte.x + radius * Math.cos(winkel);
       const y = mitte.y + radius * Math.sin(winkel);
@@ -193,18 +260,20 @@ export function verteilen(g: Geometrie, zuhause: Punkt, umkreisKm: number, treff
       unten = Math.max(unten, y);
       markierungen.push({ treffer: t, x, y });
     });
-    const text = ortKurz(gruppe[0]!.ort);
-    if (text) kandidaten.push({ text, x: mitte.x, unten: unten + 32, oben: oben - 24, lat: gruppe[0]!.lat!, lon: gruppe[0]!.lon! });
+    const erste = gruppe[0]!.t;
+    const text = ortKurz(erste.ort);
+    if (text) kandidaten.push({ text, x: mitte.x, unten: unten + 32, oben: oben - 24, lat: erste.lat!, lon: erste.lon! });
   }
   // Der Name steht unter dem Ort; liegt dort ein Punkt (auch aus einem anderen Ort), darüber.
-  const punkte = [g.mitte, ...markierungen];
+  const heim = projiziere(g, kamera, zuhause.lat, zuhause.lon);
+  const punkte = [heim, ...markierungen];
   for (const k of kandidaten) {
     const ort = { lat: k.lat, lon: k.lon };
     const b = [k.unten, k.oben].map((y) => ({ text: k.text, x: k.x, y, ...ort })).find((c) => !punkte.some((p) => ueberdeckt(c, p))) ?? { text: k.text, x: k.x, y: k.unten, ...ort };
     beschriftungen.push(b);
   }
   // «Zuhause» steht schon unter der Mitte: nichts darf darüber liegen.
-  const gesetzt: Beschriftung[] = [{ text: 'Zuhause', x: g.mitte.x, y: g.mitte.y + 34, lat: zuhause.lat, lon: zuhause.lon }];
+  const gesetzt: Beschriftung[] = [{ text: 'Zuhause', x: heim.x, y: heim.y + 34, lat: zuhause.lat, lon: zuhause.lon }];
   for (const b of beschriftungen.sort((a, c) => a.y - c.y)) {
     const frei = gesetzt.every((g) => Math.abs(g.x - b.x) > (g.text.length + b.text.length) * 3.6 || Math.abs(g.y - b.y) > 15);
     if (frei && !punkte.some((p) => ueberdeckt(b, p))) gesetzt.push(b);
@@ -215,7 +284,9 @@ export function verteilen(g: Geometrie, zuhause: Punkt, umkreisKm: number, treff
 /** «Match 91 Prozent» oder «Match noch nicht bewertet», für Screenreader. */
 export const matchWort = (m: number | null) => (m === null ? 'Match noch nicht bewertet' : `Match ${m} Prozent`);
 
-/** Abstand des Zeigers von der Mitte der Fläche in Bildpunkten, für das Ziehen des Umkreises. */
-export function abstandZurMitte(rect: { left: number; top: number; width: number; height: number }, px: number, py: number) {
-  return Math.hypot(px - (rect.left + rect.width / 2), py - (rect.top + rect.height / 2));
+/** Abstand des Zeigers vom Bildpunkt `punkt` (Zuhause) in Einheiten der Zeichnung, für das Ziehen des Umkreises. */
+export function abstandZuPunkt(rect: { left: number; top: number; width: number; height: number }, g: { breite: number; hoehe: number }, punkt: { x: number; y: number }, px: number, py: number) {
+  const sx = rect.width > 0 ? g.breite / rect.width : 1;
+  const sy = rect.height > 0 ? g.hoehe / rect.height : 1;
+  return Math.hypot((px - rect.left) * sx - punkt.x, (py - rect.top) * sy - punkt.y);
 }

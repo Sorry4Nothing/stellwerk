@@ -1,6 +1,7 @@
 // Das Kartenbild unter der Zeichnung: MapLibre mit den Vektordaten von swisstopo. Es wird erst geladen,
-// wenn eine Seite es braucht (React.lazy in KartenFlaeche). Die Karte lässt sich nicht verschieben: Mitte
-// und Zoom kommen immer von der gemeinsamen Kamera der Zeichnung (`setzen`), damit beide deckungsgleich bleiben.
+// wenn eine Seite es braucht (React.lazy in KartenFlaeche). MapLibre bedient sich nicht selbst (interactive: false):
+// Ziehen, Rad, Pinch und Tasten kommen auf die Zeichnung, die die gemeinsame Kamera setzt. Mitte und Zoom kommen
+// immer von dort (`setzen`), damit Bild und Zeichnung in jedem Bild deckungsgleich bleiben.
 import { Map as KartenObjekt, setWorkerUrl } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 // Der Worker kommt als eigene Datei vom eigenen Server (CSP: worker-src 'self', kein blob:).

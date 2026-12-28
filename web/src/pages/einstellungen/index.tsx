@@ -105,7 +105,7 @@ export default function EinstellungenSeite() {
       </div>
 
       <div className="einst-karte">
-        <KartenFlaeche zuhause={e.zuhause} umkreisKm={e.umkreis_km} treffer={treffer} onUmkreis={(km) => einst.aendern({ umkreis_km: km })} />
+        <KartenFlaeche zuhause={e.zuhause} umkreisKm={e.umkreis_km} treffer={treffer} onUmkreis={(km) => einst.aendern({ umkreis_km: km })} radNurMitStrg />
       </div>
     </div>
   );
