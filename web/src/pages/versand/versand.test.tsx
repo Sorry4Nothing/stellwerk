@@ -51,6 +51,12 @@ const schreibend = (a: Aufruf[]) => a.filter((x) => x.methode !== 'GET').map((x)
 const knopf = (name: string | RegExp) => screen.findByRole('button', { name });
 
 describe('Prüfen und freigeben', () => {
+  it('führt zum Anschreiben, wenn es noch nicht freigegeben ist', async () => {
+    start(versand(), (a) => (a.methode === 'PUT' ? json(409, { fehler: 'Gib das Anschreiben zuerst frei.' }) : undefined));
+    await userEvent.click(await knopf('Als geprüft speichern'));
+    expect(await screen.findByRole('link', { name: 'Anschreiben prüfen und freigeben' })).toHaveAttribute('href', '/freigabe/1');
+  });
+
   it('führt vom Entwurf über «Als geprüft speichern» und die Rückfrage zum Versand', async () => {
     const nutzer = userEvent.setup();
     const { aufrufe } = start(versand());
@@ -61,7 +67,7 @@ describe('Prüfen und freigeben', () => {
 
     await nutzer.click(await knopf('Als geprüft speichern'));
     expect(await screen.findByRole('link', { name: /Bewerbung_Tannrain\.pdf/ })).toHaveAttribute('href', '/api/v1/jobs/1/versand/datei');
-    expect(screen.getByRole('heading', { name: 'Freigeben' })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Freigeben' })).toHaveFocus());
     expect(screen.queryByRole('button', { name: 'Als geprüft speichern' })).not.toBeInTheDocument();
 
     await nutzer.click(await knopf('Jetzt verschicken'));

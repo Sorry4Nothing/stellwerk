@@ -9,8 +9,12 @@ export interface Entwurf {
   antworten: Record<string, string>;
   einwilligungen: Record<string, boolean>;
   merken: Record<string, boolean>;
+  /** Hier angekreuzte Dateien aus der Ablage. Sie kommen beim Absenden zur Wahl der Bewerbung dazu. */
+  beilagen: string[];
+  /** Davon schon an den Server geschickt: Abwählen nimmt sie sofort auch dort weg. */
+  geschickt: string[];
 }
-export const LEERER_ENTWURF: Entwurf = { antworten: {}, einwilligungen: {}, merken: {} };
+export const LEERER_ENTWURF: Entwurf = { antworten: {}, einwilligungen: {}, merken: {}, beilagen: [], geschickt: [] };
 
 /** Der Empfänger ist eine Mail-Adresse oder die Adresse eines Formulars: dann genügt der Host. */
 export function formularHost(empfaenger: string): string | null {
@@ -62,12 +66,17 @@ const PERSOENLICH = /lohn|gehalt|salär|salar|salaire|rémun|verfügbar|availab|
 export const vorgabe = (f: FormularFeld) =>
   f.pflicht && f.quelle === 'offen' && !f.einwilligung && f.art !== 'haken' && f.wert ? { text: alsText(f), persoenlich: PERSOENLICH.test(f.beschriftung) } : null;
 
-export function feldFehler(f: FormularFeld, e: Entwurf): string {
+/** Ein offenes Datei-Feld, und beim letzten Ausfüllen ging keine Beilage mit: der Nutzer kann hier eine ankreuzen. */
+export const ohneBeilage = (f: FormularFeld) => f.art === 'datei' && istOffen(f) && !f.optionen.includes('beilage');
+
+/** `beilageDa`: seit dem letzten Ausfüllen ist eine Beilage dazugekommen. Ob sie passt, sagt der nächste Versuch. */
+export function feldFehler(f: FormularFeld, e: Entwurf, beilageDa = false): string {
   if (f.einwilligung) return f.pflicht && !istZugestimmt(f, e) ? 'Ohne diesen Haken geht es nicht weiter.' : '';
   const wert = antwortVon(f, e).trim();
   if (f.art === 'datum' && chZuIso(wert) === null) return 'Diesen Tag gibt es nicht. Schreib das Datum so: 01.02.2027.';
   if (!f.pflicht || wert) return '';
   // Ohne passende Datei hilft hier keine Eingabe: der Server sagt nach dem nächsten Versuch, was fehlt.
+  if (ohneBeilage(f) && beilageDa) return '';
   if (f.art === 'datei') return f.optionen.length > 0 ? 'Wähl eine Datei.' : '';
   return f.art === 'auswahl' || f.art === 'radio' ? 'Wähl eine Antwort.' : 'Beantworte diese Frage.';
 }

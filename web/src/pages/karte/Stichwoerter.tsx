@@ -12,13 +12,16 @@ interface Props {
   onChange: (neu: string[]) => void;
   /** In der Kartenleiste stehen die Chips vor dem Feld, auf der Einstellungsseite darunter. */
   fuerKartenleiste?: boolean;
+  /** Andere Wortlisten (Floskeln, gesperrte Wörter): eigene Namen und Grenzen, ein Minus hat dort keine Bedeutung. */
+  art?: { einzahl: string; mehrzahl: string; platzhalter: string; maxZeichen: number; maxAnzahl: number };
 }
 
 export const STICHWORT_MAX = 40;
 export const STICHWOERTER_MAX = 30;
 
 /** Eingabefeld mit den Stichwörtern als Chips. «React» sucht, «-Senior» schliesst aus. */
-export function Stichwoerter({ stichwoerter, onChange, fuerKartenleiste = false }: Props) {
+export function Stichwoerter({ stichwoerter, onChange, fuerKartenleiste = false, art }: Props) {
+  const { einzahl = 'Stichwort', mehrzahl = 'Stichwörter', maxZeichen = STICHWORT_MAX, maxAnzahl = STICHWOERTER_MAX } = art ?? {};
   const [text, setText] = useState('');
   const [fehler, setFehler] = useState<string>();
   const id = useId();
@@ -27,14 +30,14 @@ export function Stichwoerter({ stichwoerter, onChange, fuerKartenleiste = false 
 
   function hinzufuegen(e: FormEvent) {
     e.preventDefault();
-    const s = stichwortAus(text);
+    const s = art ? text.trim().replace(/\s+/g, ' ') : stichwortAus(text);
     if (!s) return;
-    if (s.length > STICHWORT_MAX) return setFehler(`Das ist zu lang. Höchstens ${STICHWORT_MAX} Zeichen.`);
+    if (s.length > maxZeichen) return setFehler(`Das ist zu lang. Höchstens ${maxZeichen} Zeichen.`);
     if (stichwoerter.some((x) => x.toLowerCase() === s.toLowerCase())) {
       setText('');
       return setFehler(undefined);
     }
-    if (stichwoerter.length >= STICHWOERTER_MAX) return setFehler(`Mehr als ${STICHWOERTER_MAX} Stichwörter gehen nicht.`);
+    if (stichwoerter.length >= maxAnzahl) return setFehler(`Mehr als ${maxAnzahl} ${mehrzahl} gehen nicht.`);
     onChange([...stichwoerter, s]);
     setText('');
     setFehler(undefined);
@@ -44,18 +47,18 @@ export function Stichwoerter({ stichwoerter, onChange, fuerKartenleiste = false 
     <div className={fuerKartenleiste ? 'stichwoerter stichwoerter-leiste' : 'stichwoerter'}>
       <form className="stichwoerter-form" onSubmit={hinzufuegen}>
         {fuerKartenleiste && (
-          <ul className="stichwoerter-liste" aria-label="Stichwörter">
-            <Chips stichwoerter={stichwoerter} anfang={anfang} onChange={onChange} />
+          <ul className="stichwoerter-liste" aria-label={mehrzahl}>
+            <Chips stichwoerter={stichwoerter} anfang={anfang} onChange={onChange} wortliste={art?.einzahl} />
           </ul>
         )}
         <TextFeld
-          label="Stichwort hinzufügen"
+          label={`${einzahl} hinzufügen`}
           labelVersteckt
           className="stichwoerter-feld"
           type="text"
           value={text}
-          maxLength={STICHWORT_MAX + 10}
-          placeholder={fuerKartenleiste ? 'Stichwort, -Wort schliesst aus' : 'z. B. React oder -Senior'}
+          maxLength={maxZeichen + 10}
+          placeholder={art ? art.platzhalter : fuerKartenleiste ? 'Stichwort, -Wort schliesst aus' : 'z. B. React oder -Senior'}
           autoComplete="off"
           aria-invalid={fehler ? true : undefined}
           aria-describedby={fehler ? `${id}-fehler` : undefined}
@@ -72,17 +75,17 @@ export function Stichwoerter({ stichwoerter, onChange, fuerKartenleiste = false 
         </p>
       )}
       {!fuerKartenleiste && stichwoerter.length > 0 && (
-        <ul className="stichwoerter-liste" aria-label="Stichwörter">
-          <Chips stichwoerter={stichwoerter} anfang={anfang} onChange={onChange} />
+        <ul className="stichwoerter-liste" aria-label={mehrzahl}>
+          <Chips stichwoerter={stichwoerter} anfang={anfang} onChange={onChange} wortliste={art?.einzahl} />
         </ul>
       )}
     </div>
   );
 }
 
-function Chips({ stichwoerter, anfang, onChange }: Pick<Props, 'stichwoerter' | 'onChange'> & { anfang: ReadonlySet<string> }) {
+function Chips({ stichwoerter, anfang, onChange, wortliste }: Pick<Props, 'stichwoerter' | 'onChange'> & { anfang: ReadonlySet<string>; wortliste?: string }) {
   return stichwoerter.map((s) => {
-    const aus = s.startsWith('-');
+    const aus = !wortliste && s.startsWith('-');
     const wort = aus ? s.slice(1) : s;
     return (
       <li key={s} className={['stichwort', aus && 'stichwort-aus', !anfang.has(s) && 'stichwort-neu'].filter(Boolean).join(' ')}>
@@ -91,7 +94,7 @@ function Chips({ stichwoerter, anfang, onChange }: Pick<Props, 'stichwoerter' | 
           {wort}
         </span>
         {aus && <span className="nur-screenreader"> (ausgeschlossen)</span>}
-        <button type="button" aria-label={`${aus ? 'Ausschluss' : 'Stichwort'} «${wort}» entfernen`} onClick={() => onChange(stichwoerter.filter((x) => x !== s))}>
+        <button type="button" aria-label={`${wortliste ?? (aus ? 'Ausschluss' : 'Stichwort')} «${wort}» entfernen`} onClick={() => onChange(stichwoerter.filter((x) => x !== s))}>
           <svg viewBox="0 0 12 12" aria-hidden="true">
             <path d="m2 2 8 8M10 2l-8 8" />
           </svg>

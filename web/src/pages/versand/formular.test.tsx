@@ -50,6 +50,77 @@ const gesendet = (a: Aufruf[]) => a.find((x) => x.pfad.endsWith('/formular/pruef
 
 const fragen = (...felder: ReturnType<typeof feld>[]) => mitFormular({ zustand: 'fragen', felder }, { stand: 'frage_offen' });
 
+describe('Pflicht-Datei fehlt', () => {
+  const ablage = (a: Aufruf) =>
+    a.pfad === '/ablage'
+      ? json(200, { eingerichtet: true, erreichbar: true, geprueft: null, offen: 0, fehler: '', beilagen: ['Diplom.pdf', 'Zeugnis.pdf'].map((name) => ({ name, typ: 'pdf', groesse: 1000 })) })
+      : a.pfad === '/jobs/1/beilagen' && a.methode === 'GET'
+        ? json(200, { namen: ['Diplom.pdf'], herkunft: 'standard' })
+        : a.pfad === '/jobs/1/beilagen'
+          ? json(200, { ...(a.body as object), herkunft: 'eigene' })
+          : undefined;
+  const felder = [feld({ id: 'zeugnis', beschriftung: 'Zeugnisse', art: 'datei', optionen: ['gesamt', 'anschreiben', 'lebenslauf'] }), feld({ id: 'ort', beschriftung: 'Wohnort' })];
+
+  it('bietet die Ablage als leere Haken an und schickt ohne Haken keine Wahl', async () => {
+    const { aufrufe } = start(fragen(...felder), ablage);
+    expect(await screen.findByRole('checkbox', { name: /Zeugnis\.pdf/ })).not.toBeChecked();
+    expect(screen.getByText('Schon bei der Bewerbung: Diplom.pdf.')).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText('Wohnort'), 'Musterdorf');
+    await userEvent.click(await knopf(/Antworten|ausfüllen/));
+    await screen.findByRole('heading', { name: 'Formular wird ausgefüllt' });
+    expect(schreibend(aufrufe).map((x) => x[1])).toEqual(['/jobs/1/formular/pruefen']);
+  });
+
+  it('speichert die Wahl, prüft danach nochmals und behält die Antworten', async () => {
+    const { aufrufe } = start(fragen(...felder), ablage);
+    await userEvent.type(await screen.findByLabelText('Wohnort'), 'Musterdorf');
+    await userEvent.click(await screen.findByRole('checkbox', { name: /Zeugnis\.pdf/ }));
+    expect(schreibend(aufrufe)).toEqual([]);
+    await userEvent.click(await knopf(/Antworten|ausfüllen/));
+    await screen.findByRole('heading', { name: 'Formular wird ausgefüllt' });
+    expect(schreibend(aufrufe)).toEqual([
+      ['PUT', '/jobs/1/beilagen', { namen: ['Diplom.pdf', 'Zeugnis.pdf'] }],
+      ['POST', '/jobs/1/formular/pruefen', { ...LEER, antworten: { ort: 'Musterdorf' } }],
+    ]);
+  });
+
+  /** Merkt sich die Wahl wie der Server. */
+  const ablageMitStand = (namen: string[], pruefen?: () => Response | undefined) => {
+    const s = { namen };
+    const vor: Vor = (a) => {
+      if (a.pfad.endsWith('/formular/pruefen')) return pruefen?.();
+      if (a.pfad !== '/jobs/1/beilagen') return ablage(a);
+      if (a.methode === 'PUT') s.namen = (a.body as { namen: string[] }).namen;
+      return json(200, { namen: s.namen, herkunft: 'eigene' });
+    };
+    return { s, vor };
+  };
+
+  it('verlangt eine Datei oder eine Beilage', async () => {
+    const { aufrufe } = start(fragen(felder[0]!), ablageMitStand([]).vor);
+    await screen.findByRole('checkbox', { name: /Zeugnis\.pdf/ });
+    await userEvent.click(await knopf('Antworten übernehmen'));
+    expect(screen.getByText('Wähl eine Datei.')).toBeInTheDocument();
+    expect(schreibend(aufrufe)).toEqual([]);
+    await userEvent.click(screen.getByRole('checkbox', { name: /Zeugnis\.pdf/ }));
+    expect(screen.queryByText('Wähl eine Datei.')).not.toBeInTheDocument();
+  });
+
+  it('nimmt eine gespeicherte Beilage beim Abwählen auch auf dem Server weg', async () => {
+    const { s, vor } = ablageMitStand(['Diplom.pdf'], () => json(409, { fehler: 'Es läuft schon ein Formular.' }));
+    start(fragen(felder[0]!), vor);
+    await userEvent.click(await screen.findByRole('checkbox', { name: /Zeugnis\.pdf/ }));
+    await userEvent.click(await knopf('Antworten übernehmen'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Es läuft schon ein Formular.');
+    expect(s.namen).toEqual(['Diplom.pdf', 'Zeugnis.pdf']);
+    expect(screen.getByRole('checkbox', { name: /Zeugnis\.pdf/ })).toBeChecked();
+    await userEvent.click(screen.getByRole('checkbox', { name: /Zeugnis\.pdf/ }));
+    expect(await screen.findByText('«Zeugnis.pdf» geht nicht mehr mit.')).toBeInTheDocument();
+    expect(s.namen).toEqual(['Diplom.pdf']);
+    expect(screen.getByRole('checkbox', { name: /Zeugnis\.pdf/ })).not.toBeChecked();
+  });
+});
+
 describe('Formular ausfüllen', () => {
   it('sagt, was passiert, und startet auch bei Doppelklick nur einmal', async () => {
     const { aufrufe } = start(mitFormular());

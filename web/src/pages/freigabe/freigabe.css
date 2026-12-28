@@ -1,0 +1,50 @@
+/* Zur Freigabe. Nur Tokens, Klassen mit Präfix «fg-». */
+.fg-leise { color: var(--gedaempft); font-size: var(--schrift-s); }
+.fg-warnung { color: var(--akzent-text); font-size: var(--schrift-s); font-weight: 650; }
+.fg-knoepfe { display: flex; flex-wrap: wrap; gap: var(--abstand-2); }
+.fg-hinweis { margin-bottom: var(--abstand-4); padding: var(--abstand-3) var(--abstand-4); background: var(--flaeche-2); border-radius: var(--radius-m); }
+.fg-fehler { padding: var(--abstand-3) var(--abstand-4); background: var(--fehler-flaeche); color: var(--fehler-text); border-radius: var(--radius-m); }
+.fg-stapel { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--abstand-3); }
+.fg-stapel > .btn, .fg-teil > .btn { justify-self: start; }
+.fg-stapel h2 { font-size: var(--schrift-l); }
+.fg-stapel h2:focus { outline: none; }
+
+/* Liste */
+.fg-gruppe { margin-bottom: var(--abstand-6); }
+.fg-gruppe h2 { margin-bottom: var(--abstand-2); }
+.fg-gruppe h2 .fg-leise { font-weight: 400; font-variant-numeric: tabular-nums; }
+.fg-liste { list-style: none; display: grid; gap: var(--abstand-2); margin: 0; padding: 0; }
+.fg-zeile { display: grid; grid-template-columns: 6rem minmax(0, 1fr) auto; align-items: center; gap: var(--abstand-4); min-height: 4.5rem; padding: var(--abstand-3) var(--abstand-4); background: var(--flaeche); border-radius: var(--radius-m); text-decoration: none; }
+.fg-zeile:hover { background: var(--flaeche-2); }
+.fg-zeile .match { font-size: var(--schrift-xl); }
+.fg-zeile .match-leer { font-size: var(--schrift-xs); line-height: 1.3; }
+.fg-zeile-text { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.fg-zeile-stand { display: grid; justify-items: end; gap: 2px; }
+
+/* Detail: das PDF bleibt beim Lesen der Texte in Sicht. */
+.fg-seite { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: var(--abstand-5); align-items: start; }
+.fg-pdf { position: sticky; top: var(--abstand-4); display: grid; gap: var(--abstand-2); }
+.fg-pdf iframe { width: 100%; height: calc(100vh - 7rem); border: 0; border-radius: var(--radius-m); background: var(--flaeche); }
+.fg-kein-pdf { display: grid; place-items: center; min-height: 24rem; padding: var(--abstand-5); border: 1px dashed var(--rahmen); border-radius: var(--radius-m); color: var(--gedaempft); text-align: center; }
+.fg-brief { display: grid; gap: var(--abstand-3); max-height: 50vh; overflow-y: auto; padding: var(--abstand-3) 0; }
+.fg-pdf summary, .fg-inserat > summary { min-height: var(--ziel); display: list-item; align-content: center; font-weight: 650; cursor: pointer; }
+.fg-rechts { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--abstand-4); }
+.fg-rechts > .fg-hinweis { margin-bottom: 0; }
+/* Mit ungespeicherten Änderungen bleibt «Speichern» in Sicht. */
+.fg-klebt { position: sticky; top: var(--abstand-2); z-index: 5; box-shadow: 0 0 0 var(--abstand-2) var(--bg); }
+.fg-rechts :is(input, textarea, .auswahl-knopf) { scroll-margin-block: 17rem 2rem; }
+.fg-sperren { margin: 0; padding-left: 1.25rem; }
+
+.fg-gruppe-felder { min-width: 0; margin: 0; padding: 0; border: 0; }
+.fg-gruppe-felder legend { font-weight: 650; }
+.fg-gruppe-felder .haken { display: flex; }
+.fg-gruppe-felder:disabled { opacity: 0.6; }
+.fg-teil { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--abstand-2); }
+.fg-beleg { display: grid; gap: var(--abstand-1); margin: 0; }
+.fg-beleg figcaption { color: var(--gedaempft); font-size: var(--schrift-s); }
+.fg-beleg blockquote { margin: 0; padding: var(--abstand-2) var(--abstand-3); background: var(--flaeche-2); border-radius: var(--radius-s); font-size: var(--schrift-s); overflow-wrap: anywhere; }
+.fg-fest { color: var(--gedaempft); font-size: var(--schrift-s); }
+/* Beispiele und Technik können lang sein: umbrechen statt über den Rand laufen */
+.fg-rechts .auswahl-liste { min-width: 0; }
+.fg-rechts .auswahl-option { padding-block: var(--abstand-2); }
+.fg-inserat-text { padding-top: var(--abstand-2); white-space: pre-wrap; overflow-wrap: anywhere; }

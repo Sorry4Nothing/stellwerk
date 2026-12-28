@@ -1,5 +1,6 @@
 /* Bewerbungen: Tafel, Zeitachse, «Jetzt dran», Seitenpanel. Nur Tokens, keine festen Farben. */
 
+.bw-ansicht { display: flex; flex-wrap: wrap; align-items: center; gap: var(--abstand-3); }
 .bw-ansicht .segment legend {
   position: absolute;
   width: 1px;
