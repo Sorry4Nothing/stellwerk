@@ -44,7 +44,8 @@ _EINWILLIGUNG = re.compile(
     r"newsletter|talent ?pool", re.I)
 _FREIWILLIG = re.compile(r"newsletter|talent|\bpool\b|werbung|marketing|optional|freiwillig|informier|facultatif", re.I)
 
-_NACHWEIS = r"zeugnis|diplom|zertifikat|abschluss|abschlüsse|nachweis|certificate|transcript|testimonial"
+_NACHWEIS = (r"zeugnis|dipl[oô]m|zertifi[kz]|abschl(?:u|ü|ue)ss|nachweis|certificat|attest|transcript|testimonial"
+             r"|r[eé]f[eé]ren[zc]|empfehlung|bescheinigung|arbeitsbestätigung|recomm[ae]nd|raccomand")
 DATEI_ARTEN = ("gesamt", "anschreiben", "lebenslauf", "beilage")
 _DATEI = {
     "lebenslauf": re.compile(r"lebenslauf|\bcv\b|curriculum|resume|résumé", re.I),
@@ -52,6 +53,15 @@ _DATEI = {
     "beilage": re.compile(_NACHWEIS + r"|beilage|weitere|anhang|anhänge|attachment|other documents", re.I),
     "gesamt": re.compile(r"bewerbungsdossier|dossier|bewerbungsunterlagen|unterlagen|komplett|gesamt|vollständige bewerbung", re.I),
 }
+
+# Zusätze, die einen Nachweis nur erwähnen. Eng gefasst: was hier nicht genau passt, wird gefragt.
+_NACHWEISE = rf"[\w-]*(?:{_NACHWEIS})[\w-]*(?:\s*(?:/|&|\bund\b|\boder\b|\band\b|\bor\b|\bet\b)\s*[\w-]*(?:{_NACHWEIS})[\w-]*)*"
+_ENDE = r"(?=\s*(?:[,;)\]*]|\((?:pdf|max|pflicht)|:?\s*$))"
+_ZUSATZ = r"(?:(?<=[(\[,;])|(?<=\s[–-]))"
+_NICHT_VERLANGT = re.compile(
+    rf"(?:{_ZUSATZ}|(?<=lebenslauf)|(?<=\bcv)|(?<=dossier)|(?<=unterlagen))\s*\b(?:ohne|without|sans|senza)\s+{_NACHWEISE}{_ENDE}"
+    rf"|(?<=lebenslauf)[\s,(]+(?:inkl\.?|inklusive)\s+(?:ausbildungs|berufs|lehr|schul|studien)abschluss{_ENDE}", re.I)
+_OPTIONAL = re.compile(rf"{_ZUSATZ}\s*{_NACHWEISE}\s*\(?\b(?:optional|freiwillig|facultatif|facultatifs)\b\)?{_ENDE}", re.I)
 
 _FREMDDIENST = re.compile(r"linkedin|xing|indeed|google|facebook|apple|dropbox|onedrive|whatsapp", re.I)
 _WEITER = re.compile(
@@ -157,13 +167,18 @@ def option_fuer(wert, optionen):
     return treffer[0] if len(treffer) == 1 else None
 
 
+def _datei_text(feld):
+    """(Text, passende Arten) eines Datei-Felds: die Beschriftung, und nur wenn sie nichts sagt, der technische Name."""
+    for text in (_NICHT_VERLANGT.sub(" ", feld["beschriftung"]), re.sub(r"[_\[\]-]", " ", feld["name"])):
+        arten = [a for a, muster in _DATEI.items() if muster.search(text)]
+        if arten:
+            break
+    return text, arten
+
+
 def datei_art(feld, anzahl_dateifelder):
     """Art der Datei für ein Datei-Feld, "" wenn unklar."""
-    text = feld["beschriftung"]
-    arten = [a for a, muster in _DATEI.items() if muster.search(text)]
-    if not arten:
-        technisch = re.sub(r"[_\[\]-]", " ", feld["name"])
-        arten = [a for a, muster in _DATEI.items() if muster.search(technisch)]
+    _, arten = _datei_text(feld)
     if "gesamt" in arten or len(arten) > 1:
         return "gesamt"
     if arten:
@@ -173,7 +188,7 @@ def datei_art(feld, anzahl_dateifelder):
 
 def verlangt_nachweis(feld):
     """Pflichtfeld, das Zeugnisse oder Diplome nennt, allein oder mit anderen Unterlagen zusammen."""
-    return feld["pflicht"] and bool(re.search(_NACHWEIS, feld["beschriftung"], re.I))
+    return feld["pflicht"] and bool(re.search(_NACHWEIS, _OPTIONAL.sub(" ", _datei_text(feld)[0]), re.I))
 
 
 def datei_passt(datei, annahme):

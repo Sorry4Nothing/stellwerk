@@ -45,8 +45,7 @@ class Druck:
             log.error("PDF gescheitert: %s", type(e).__name__)
             return 500, {"fehler": "Der Browser ist beim PDF gescheitert"}
         finally:
-            # Auf einem voll ausgelasteten Rechner braucht das Schliessen über 20 s. Ein Neustart wäre dann falsch.
-            self.sauber = await aufraeumen(self.browser and self.browser.close, self.pw and self.pw.stop, limit=30)
+            self.sauber = await aufraeumen(self.browser and self.browser.close, self.pw and self.pw.stop)
 
     async def _drucken(self):
         self.pw = await async_playwright().start()

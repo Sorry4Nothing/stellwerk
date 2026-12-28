@@ -666,8 +666,10 @@ async def _still(aufgabe):
         pass
 
 
-async def aufraeumen(*schritte, limit=10):
-    """Führt alle Schritte aus. False, wenn sich einer nicht beenden liess."""
+async def aufraeumen(*schritte, limit=30):
+    """Führt alle Schritte aus. False, wenn sich einer nicht beenden liess.
+
+    Auf einem voll ausgelasteten Rechner braucht das Schliessen über 20 s. Ein Neustart wäre dann falsch."""
     sauber = True
     for schritt in schritte:
         if not schritt:

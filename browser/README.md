@@ -35,8 +35,14 @@ Host zudem Namensräume zulassen (`kernel.apparmor_restrict_unprivileged_userns=
 `Authorization: Bearer <BROWSER_TOKEN>` überall ausser `GET /health`. Fehler: `{"fehler": "..."}` mit
 400 (Eingabe), 401 (Token), 404, 409 (es läuft schon ein Auftrag), 411, 413 (über 40 MiB). Bei all
 diesen Codes wurde sicher nichts abgesendet. **Bricht die Verbindung bei `/absenden` ab oder kommt 5xx,
-gilt «unklar».** Nie wiederholen. Ein PDF in Arbeit belegt den Dienst ebenfalls: `/pruefen` und `/absenden`
-antworten dann mit 409, und ein neuer Versuch ein paar Sekunden später klappt.
+gilt «unklar».** Nie wiederholen.
+
+**Warten:** Es läuft immer nur ein Auftrag, ein PDF zählt auch dazu. Alle drei Routen warten bis 120 s, bis der Browser
+frei ist, erst dann kommt 409. `/pruefen` und `/absenden` haben danach 90 s, dazu kommt das Aufräumen (höchstens
+100 s). Der Aufrufer muss länger warten als der Dienst (`browserLimit` in `internal/versand/browser.go`: 340 s), sonst
+endet `/absenden` als «unklar».
+Legt der Aufrufer beim Warten auf, fällt sein Auftrag weg: es wird nichts geöffnet, gedruckt oder abgesendet.
+Nach der Anfrage darf er deshalb weder weitere Daten schicken noch seine Seite der Verbindung schliessen.
 
 ### `POST /pruefen`
 
@@ -55,7 +61,8 @@ Antwort: `zustand` (`bereit`, `fragen`, `von_hand`, `fehler`), `grund`, `felder`
   `land`, `anrede`, `geburtsdatum`, `nationalitaet`. Dazu jeder weitere, der gleich heisst wie die Beschriftung.
 - **Merken:** `schluessel` eines Felds nennt den Schlüssel, unter dem eine Antwort beim nächsten Mal als Angabe wieder passt. Leer: geht nicht.
 - **Dateifelder:** `optionen` nennt die vorhandenen Arten. Eine Antwort ist eine Art, zum Beispiel `lebenslauf`.
-  Nennt ein Pflichtfeld Zeugnisse, Diplome oder Ähnliches und ist keine `beilage` im Auftrag, bleibt es offen (`fragen`).
+  Nennt ein Pflichtfeld Zeugnisse, Diplome, Referenzen oder Ähnliches und ist keine `beilage` im Auftrag, bleibt es offen
+  (`fragen`). Ein klarer Zusatz wie «(ohne Zeugnisse)» oder «Zeugnisse optional» verlangt nichts.
 - **Häkchen:** `wert` ist `ja` oder `nein`. Einwilligungen gehen nur über `einwilligungen`; ohne Angabe
   nimmt der Dienst auch ein vorausgewähltes Häkchen weg. Andere Häkchen gehen über `antworten` (`ja`, `nein`).
 - **Pflicht mit Vorgabe der Seite** (zum Beispiel eine vorausgewählte Anrede) gilt als offen: die Seite hat gewählt, nicht der Nutzer.
@@ -79,7 +86,7 @@ auf die Seite passt, ohne PDF `{"zu_lang": [{"seite": 1, "teil": "brief"}]}`. `t
 - **Alles eingebettet:** Schrift, CSS und Bilder stehen als `data:` im HTML. Der Dienst bricht jede andere Anfrage ab.
   Skripte, `onerror` und `javascript:`-Links laufen nicht, nur die eigene Messung.
 - **Schrift:** Lädt keine eingebettete Schrift oder ist eine kaputt, kommt 422 statt eines PDF mit Ersatzschrift.
-- **Warten:** Läuft schon ein Auftrag, wartet `/pdf` bis 120 s, erst dann kommt 409. Je PDF gelten 30 s, danach 504.
+- **Zeit:** Je PDF gelten 30 s, danach 504.
   Scheitert der Browser, kommt 500. Hier wird nichts abgesendet: Wiederholen ist immer erlaubt.
 - Messung und PDF-Optionen sind dieselben wie in `internal/vorlage/referenz/erzeugen.py`.
   Wer dort etwas ändert, zieht `druck.py` nach.

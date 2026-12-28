@@ -59,6 +59,12 @@ func (s *Store) DossierDateien(ctx context.Context, id int64, docxPfad, pdfPfad 
 	return gefunden(res, err)
 }
 
+// DossierVerwerfen entfernt eine Version, deren Dateien sich nicht ablegen liessen.
+func (s *Store) DossierVerwerfen(ctx context.Context, id int64) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM dossier WHERE id = ?`, id)
+	return err
+}
+
 // Dossiers liefert alle Versionen einer Stelle, neueste zuerst.
 func (s *Store) Dossiers(ctx context.Context, jobID int64) ([]model.Dossier, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT `+dossierSpalten+` FROM dossier WHERE job_id = ? ORDER BY version DESC`, jobID)

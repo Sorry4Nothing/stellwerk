@@ -66,10 +66,40 @@ def test_bestaetigung(text, klar):
 @pytest.mark.parametrize("text,einzig,art", [
     ("Lebenslauf (PDF)", 3, "lebenslauf"), ("Motivationsschreiben", 3, "anschreiben"), ("Zeugnisse und Diplome", 3, "beilage"),
     ("Lebenslauf und Zeugnisse", 1, "gesamt"), ("Datei", 1, "gesamt"), ("Datei", 2, ""),
+    ("Lebenslauf (ohne Zeugnisse)", 1, "lebenslauf"), ("Lebenslauf inkl. Ausbildungsabschluss", 2, "lebenslauf"),
+    ("Lebenslauf, Zeugnisse optional", 1, "gesamt"), ("Diplômes", 1, "beilage"), ("Reference letters", 1, "beilage"),
     ("Abschlüsse", 1, "beilage"), ("Diplome *", 1, "beilage"), ("Unterlagen (Zeugnisse, Diplome)", 1, "gesamt"),
 ])
 def test_datei_art(text, einzig, art):
     assert regeln.datei_art(feld(text), einzig) == art
+
+
+@pytest.mark.parametrize("text,name,verlangt", [
+    ("Certificats de travail et diplômes", "", True), ("Diplômes *", "", True), ("DIPLÔMES", "", True), ("Reference letters", "", True),
+    ("Attestati di lavoro", "", True), ("Referenzen", "", True), ("Références", "", True), ("Referenze", "", True),
+    ("Arbeitsbestätigungen", "", True), ("Lettre de recommandation", "", True), ("Zertifizierungen", "", True),
+    ("Datei hochladen", "bewerbung[arbeits_zeugnisse]", True), ("", "abschluesse", True), ("Datei", "upload", False),
+    ("Lebenslauf", "zeugnisse", False),     # die Beschriftung geht vor, wie bei datei_art
+    ("Lebenslauf (ohne Zeugnisse)", "", False), ("Lebenslauf ohne Zeugnisse und Diplome *", "", False),
+    ("Lebenslauf - ohne Arbeitszeugnisse (PDF)", "", False), ("Dossier (ohne Zeugnisse)", "", False),
+    ("Lebenslauf, Zeugnisse optional", "", False), ("Lebenslauf (Zeugnisse optional) *", "", False),
+    ("Lebenslauf, Zeugnisse und Diplome (optional)", "", False),
+    ("Lebenslauf inkl. Ausbildungsabschluss", "", False), ("Lebenslauf (inkl. Ausbildungsabschluss)", "", False),
+    # Im Zweifel fragen
+    ("Lebenslauf inkl. Zeugnisse", "", True), ("Lebenslauf inkl. Ausbildungsabschluss und Zeugnisse", "", True),
+    ("Lebenslauf inkl. Ausbildungsabschluss (Kopie)", "", True), ("Lebenslauf und Ausbildungsabschluss", "", True),
+    ("Ausbildungsabschluss", "", True), ("Lebenslauf inkl. Abschlusszeugnis", "", True),
+    ("Lebenslauf (nicht ohne Zeugnisse)", "", True), ("Lebenslauf (keine Bewerbung ohne Zeugnisse)", "", True),
+    ("Unterlagen (ohne Zeugnisse keine Bearbeitung)", "", True), ("Unterlagen, ohne Zeugnisse: keine Bearbeitung", "", True),
+    ("Lebenslauf (ohne Foto), Zeugnisse", "", True), ("Lebenslauf (ohne Foto und Zeugnisse)", "", True),
+    ("Zeugnisse (ohne Diplome)", "", True), ("Lebenslauf (ohne Zeugnisse), Diplome", "", True),
+    ("Lebenslauf, Zeugnisse nicht optional", "", True), ("Lebenslauf, Zeugnisse, Diplome optional", "", True),
+    ("Lebenslauf und Zeugnisse optional", "", True), ("Zeugnisse, Lebenslauf optional", "", True),
+])
+def test_verlangt_nachweis(text, name, verlangt):
+    f = feld(text, name, "file")
+    assert regeln.verlangt_nachweis(f | {"pflicht": True}) is verlangt
+    assert not regeln.verlangt_nachweis(f | {"pflicht": False})
 
 
 @pytest.mark.parametrize("ip", [

@@ -6,7 +6,7 @@
 :root{--blau:#1b3150;--blau-text:#2a62a6;--hell:#e6ebf2;--auf-blau:#d9e2ee;--grau:#4d5868;--text:#1d2327;--text-2:#343a40}
 @page{size:A4;margin:0}
 *{box-sizing:border-box;margin:0;padding:0}
-body{font-family:Barlow,sans-serif;font-size:10.7pt;line-height:1.42;color:var(--text);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{font-family:Barlow,sans-serif;font-size:10.7pt;line-height:1.42;overflow-wrap:anywhere;color:var(--text);-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .seite{width:210mm;height:297mm;position:relative;overflow:hidden;background:#fff;break-after:page}
 .seite:last-child{break-after:auto}
 b,h3{font-weight:600}

@@ -8,7 +8,6 @@ import logging
 import os
 import shutil
 import subprocess
-import tempfile
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -84,12 +83,25 @@ def _mehr(l, **listen):
     return l
 
 
+LANGE_MAIL = "maximilian.mustermann@example.com"
+LANGES_WORT = "Donaudampfschifffahrtsgesellschaft"
+
+
+def _lange_woerter(l):
+    """Mailadresse breiter als die Randspalte, Titel breiter als die linke Spalte von .zeile."""
+    l = copy.deepcopy(l)
+    l["person"]["mail"] = LANGE_MAIL
+    l["lebenslauf"]["projekte"][0]["titel"] = LANGES_WORT
+    return l
+
+
 ZEICHEN = "A & B < C > D \" E ' F"
 GLEICH = {
     "beispiel": (LEBENSLAUF, BRIEF),
     "ohne_brief": (LEBENSLAUF, None),
     "laenger": (_mehr(LEBENSLAUF, projekte=2, beruf=1, homelab=3, weitere_projekte=2, freizeit=2),
                 BRIEF | {"absaetze": BRIEF["absaetze"] * 2}),
+    "lange_woerter": (_lange_woerter(LEBENSLAUF), BRIEF),
     "leere_felder": (_alles(LEBENSLAUF, ""), _alles(BRIEF, "")),
     "leere_listen": (_leere_listen(LEBENSLAUF), BRIEF | {"empfaenger": [], "absaetze": []}),
     "zeichen": (_alles(LEBENSLAUF, ZEICHEN), _alles(BRIEF, ZEICHEN)),
@@ -121,8 +133,6 @@ def faelle(tmp_path_factory):
 
 
 def referenz(ordner):
-    # Der Dienst läuft im selben Prozess und hat TMP auf einen Ordner gesetzt, den es nicht mehr gibt.
-    os.environ.update(dict.fromkeys(("TMPDIR", "TEMP", "TMP"), tempfile.gettempdir()))
     brief = ordner / "brief_fertig.json"
     erzeugen.main(ordner / "lebenslauf.json", brief if brief.exists() else "-", ordner / "foto.png", ordner / "referenz")
 
@@ -151,6 +161,18 @@ def test_gleich_wie_referenz(dienst, faelle, name):
         assert len(b_neu) == len(b_alt) and seiten in (None, len(b_neu)), dokument_name
         for i, (n, r) in enumerate(zip(b_neu, b_alt), 1):
             assert n == r, f"{dokument_name}, Seite {i} sieht anders aus"
+
+
+def test_langes_wort_bleibt_in_der_spalte(dienst, faelle):
+    """Zeichen für Zeichen: die Mail endet vor der Randspalte (65 mm), der Titel vor dem Text daneben (105.5 mm)."""
+    pdf = drucken(dienst, (faelle / "lange_woerter" / "Lebenslauf.html").read_text("utf-8"))[1]["pdf"]
+    seite = pypdfium2.PdfDocument(base64.b64decode(pdf))[0].get_textpage()
+    zeichen = [(seite.get_text_range(i, 1), seite.get_charbox(i)[2] * 25.4 / 72) for i in range(seite.count_chars())]
+    zeichen = [z for z in zeichen if z[0].isprintable() and z[0].strip()]
+    alles = "".join(z for z, _ in zeichen)
+    for wort, grenze in ((LANGE_MAIL, 65 - 6), (LANGES_WORT, 65 + 11 + 29.5)):
+        i = alles.index(wort)
+        assert max(rechts for _, rechts in zeichen[i:i + len(wort)]) <= grenze + 0.2, wort
 
 
 def test_vergleich_erkennt_unterschied(dienst, faelle):

@@ -3,6 +3,7 @@ package dossier
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -13,7 +14,7 @@ import (
 
 // Fertig legt eine Fassung aus der eigenen Vorlage als neue Version ab. Die Dateien stehen schon fest und werden
 // später nie mehr geändert. In die Ablage kommt sie erst mit Vormerken, nach der Freigabe.
-func (d *Dienst) Fertig(ctx context.Context, jobID int64, jsonText string, dateien vorlage.Dateien) (model.Dossier, error) {
+func (d *Dienst) Fertig(ctx context.Context, jobID int64, jsonText string, dateien vorlage.Dateien) (_ model.Dossier, err error) {
 	nichts := model.Dossier{}
 	jobOrdner := filepath.Join(d.ordner, strconv.FormatInt(jobID, 10))
 	if err := os.MkdirAll(jobOrdner, 0o750); err != nil {
@@ -40,6 +41,12 @@ func (d *Dienst) Fertig(ctx context.Context, jobID int64, jsonText string, datei
 	if err != nil {
 		return nichts, err
 	}
+	fertig := false
+	defer func() {
+		if !fertig { // eine Version ohne Dateien wäre sonst die neueste, und der Versand hielte sie für nicht erzeugt
+			err = errors.Join(err, d.store.DossierVerwerfen(context.WithoutCancel(ctx), dos.ID))
+		}
+	}()
 	rel := filepath.Join(strconv.FormatInt(jobID, 10), "v"+strconv.Itoa(dos.Version))
 	ziel := filepath.Join(d.ordner, rel)
 	if err := os.RemoveAll(ziel); err != nil { // Reste einer Version, die es in der Datenbank nicht gibt
@@ -51,6 +58,7 @@ func (d *Dienst) Fertig(ctx context.Context, jobID int64, jsonText string, datei
 	if err := d.store.DossierDateien(ctx, dos.ID, filepath.Join(rel, erg.AnschreibenPDF), filepath.Join(rel, erg.GesamtPDF)); err != nil {
 		return nichts, err
 	}
+	fertig = true
 	if err := d.bereitMelden(ctx, jobID, dos.Version); err != nil {
 		return nichts, err
 	}
