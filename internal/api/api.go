@@ -187,6 +187,11 @@ func (a *API) routen() http.Handler {
 	mux.HandleFunc("POST /api/v1/jobs/{id}/anschreiben/freigeben", a.nurDashboard(a.mitAnschreiben(a.mitStelle(a.anschreibenFreigeben))))
 	mux.HandleFunc("POST /api/v1/jobs/{id}/anschreiben/verwerfen", a.nurDashboard(a.mitAnschreiben(a.mitStelle(a.anschreibenVerwerfen))))
 	mux.HandleFunc("PUT /api/v1/jobs/{id}/inserat-text", a.nurDashboard(a.mitAnschreiben(a.mitStelle(a.inseratText))))
+	// Nachweis der Arbeitsbemühungen: lesen darf auch der MCP-Server, eintragen und abhaken nur der Mensch im Dashboard.
+	mux.HandleFunc("GET /api/v1/nachweis", a.nachweisLesen)
+	mux.HandleFunc("PUT /api/v1/jobs/{id}/nachweis/von-hand", a.nurDashboard(a.mitVersand(a.nachweisVonHand)))
+	mux.HandleFunc("PUT /api/v1/jobs/{id}/nachweis/angaben", a.nurDashboard(a.mitVersand(a.nachweisErgaenzen)))
+	mux.HandleFunc("PUT /api/v1/jobs/{id}/nachweis/zustand", a.nurDashboard(a.mitVersand(a.nachweisZustand)))
 	// Alles andere unter /api/ ist ein sauberes 404 im selben JSON-Format.
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { fehler(w, http.StatusNotFound, "Route unbekannt") })
 

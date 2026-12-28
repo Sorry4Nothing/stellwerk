@@ -39,6 +39,10 @@ import type {
   VersandInhalt,
   VersandUebersicht,
   VersandZeit,
+  Bewerbungsform,
+  NachweisAngaben,
+  NachweisMonat,
+  NachweisZustand,
 } from './types';
 import type { Statistik, StatistikZeitraum } from './types';
 
@@ -88,6 +92,14 @@ export const bewerbungUrl = (id: number, version: number) => `/api/v1/jobs/${id}
 export const bewerbungen = async (o: Signal = {}) =>
   liste(await anfrage<Bewerbung[] | null>('/applications', o));
 export const versandUebersicht = (o: Signal = {}) => anfrage<VersandUebersicht>('/versand', o);
+/** Ohne Monat der laufende. */
+export const nachweisLesen = (monat?: string, o: Signal = {}) => anfrage<NachweisMonat>('/nachweis', { query: { monat }, ...o });
+/** Leeres Datum und leere Form nehmen die Angabe zurück. */
+export const nachweisVonHand = (id: number, datum: string, form: Bewerbungsform | '') =>
+  anfrage<{ ok: boolean }>(`/jobs/${id}/nachweis/von-hand`, { methode: 'PUT', body: { datum, form } });
+export const nachweisErgaenzen = (id: number, body: NachweisAngaben) => anfrage<{ ok: boolean }>(`/jobs/${id}/nachweis/angaben`, { methode: 'PUT', body });
+export const nachweisZustand = (id: number, zustand: NachweisZustand, grund = '') =>
+  anfrage<{ ok: boolean }>(`/jobs/${id}/nachweis/zustand`, { methode: 'PUT', body: { zustand, grund } });
 export const versandLesen = (id: number, o: Signal = {}) => anfrage<VersandDetail>(`/jobs/${id}/versand`, o);
 /** «Geprüft»: bestätigt den Empfänger und friert die PDF ein. Kann ein paar Sekunden dauern. */
 export const versandPruefen = (id: number, body: VersandInhalt) =>

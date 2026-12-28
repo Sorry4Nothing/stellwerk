@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { anschreibenListe, bewerbungen, jobAendern, useApi, versandUebersicht, type Bewerbung, type JobPatch, type Status } from '../../api';
 import { Button, ButtonLink, FehlerZustand, LeerZustand, Segment, Skeleton, fehlerMeldung, useSeitentitel, useToast } from '../../ui';
+import { VonHandDialog } from '../nachweis/Dialoge';
 import { ModusHinweis } from '../versand/Modus';
 import { Sammelfreigabe } from '../versand/Sammelfreigabe';
 import './bewerbungen.css';
@@ -43,6 +44,7 @@ export default function BewerbungenSeite({ uhr = echteUhr }: { uhr?: () => Date 
   const [sammelt, setSammelt] = useState(false);
   const [ansicht, setAnsicht] = useState<Ansicht>('tafel');
   const [offenId, setOffenId] = useState<number | null>(null);
+  const [vonHand, setVonHand] = useState<Bewerbung | null>(null);
   const [version, setVersion] = useState(0);
   const jetzt = uhr(); // bei jedem Zeichnen neu, damit «seit 12 Tagen» stimmt
   // Verschobene Karten stehen sofort am Ziel (optimistisch). Fehlschlag: Eintrag weg, die Karte gleitet zurück.
@@ -68,6 +70,11 @@ export default function BewerbungenSeite({ uhr = echteUhr }: { uhr?: () => Date 
     setVersion((v) => v + 1);
     stand.neuLaden();
     versand.neuLaden();
+  }
+
+  function vonHandOeffnen(b: Bewerbung) {
+    setOffenId(null); // sonst schlösse Escape Panel und Dialog zugleich
+    setVonHand(b);
   }
 
   /** Speichert und bietet «Rückgängig» an. Wirft ApiFehler. */
@@ -176,8 +183,10 @@ export default function BewerbungenSeite({ uhr = echteUhr }: { uhr?: () => Date 
       )}
 
       {offen && (
-        <Detail key={offen.id} b={offen} jetzt={jetzt} version={version} onSchliessen={() => setOffenId(null)} onVerschieben={verschieben} />
+        <Detail key={offen.id} b={offen} jetzt={jetzt} version={version} onSchliessen={() => setOffenId(null)} onVerschieben={verschieben} onVonHand={versand.zustand === 'fertig' && versand.daten.nachweis ? vonHandOeffnen : undefined} />
       )}
+
+      {vonHand && <VonHandDialog jobId={vonHand.id} name={firmaOderTitel(vonHand)} onSchliessen={() => setVonHand(null)} onGespeichert={neuLaden} uhr={uhr} />}
 
       {sammelt && versand.zustand === 'fertig' && (
         <Sammelfreigabe liste={bereit} uebersicht={versand.daten} onSchliessen={() => setSammelt(false)} onFreigegeben={neuLaden} uhr={uhr} />

@@ -91,6 +91,10 @@ type VersandMonat struct {
 	Monat        string `json:"monat"` // JJJJ-MM
 	Verschickt   int    `json:"verschickt"`
 	Ziel         int    `json:"ziel"` // 0 = keines gesetzt
+	// Nachweis der Arbeitsbemühungen: nil = ausgeschaltet.
+	Nachweis *NachweisStand `json:"nachweis"`
+	// Vormonat ist gesetzt, solange seine Frist läuft und noch nicht alles im Job-Room steht.
+	Vormonat *NachweisStand `json:"vormonat"`
 }
 
 // Freigabe nennt eine geprüfte Bewerbung und die Prüfsumme dessen, was der Nutzer gesehen hat.

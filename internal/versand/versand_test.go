@@ -2,6 +2,7 @@ package versand
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"io"
@@ -48,6 +49,7 @@ func (d *dossiers) Bewerbung(ctx context.Context, _ int64, version int) (model.B
 type umgebung struct {
 	*Dienst
 	t          *testing.T
+	conn       *sql.DB
 	dos        *dossiers
 	uhr        time.Time
 	job        int64
@@ -72,7 +74,7 @@ func aufbau(t *testing.T, modus string) *umgebung {
 	if err != nil {
 		t.Fatal(err)
 	}
-	u := &umgebung{t: t, uhr: time.Now().Truncate(time.Second), beilagen: []string{"Zeugnis.pdf"}, dos: &dossiers{ordner: t.TempDir(), quelle: "dossier:beilagen"}}
+	u := &umgebung{t: t, conn: conn, uhr: time.Now().Truncate(time.Second), beilagen: []string{"Zeugnis.pdf"}, dos: &dossiers{ordner: t.TempDir(), quelle: "dossier:beilagen"}}
 	u.Dienst = Neu(Angaben{Store: st, Dossiers: u.dos, DatenOrdner: t.TempDir(), Zone: zone,
 		Konfig: config.Versand{User: "ich@muster.example", Passwort: "geheim", Modus: modus},
 		Beilagen: func(context.Context, int64) (model.BeilagenWahl, error) {

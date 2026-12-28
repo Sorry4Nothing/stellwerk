@@ -13,6 +13,7 @@ import (
 
 // VersandDienst prüft, plant und verschickt Bewerbungen. Umgesetzt in Paket versand.
 type VersandDienst interface {
+	NachweisDienst
 	Kurz(ctx context.Context, jobs []model.Job) (map[int64]model.VersandKurz, error)
 	Detail(ctx context.Context, jobID int64) (model.VersandDetail, error)
 	Monat(ctx context.Context) (model.VersandMonat, error)

@@ -379,6 +379,62 @@ paths:
       responses:
         "200": {description: Monatsstand, content: {application/json: {schema: {$ref: "#/components/schemas/VersandMonat"}}}}
         "501": {$ref: "#/components/responses/Fehler"}
+  /nachweis:
+    get:
+      summary: Nachweis der Arbeitsbemühungen, alle wirklich verschickten Bewerbungen eines Monats mit den Feldern des Job-Rooms
+      description: Testversand und «unklar» zählen nie. Stellwerk überträgt nichts selbst, der Nutzer kopiert die Felder und hakt ab.
+      operationId: nachweisLesen
+      parameters:
+        - {name: monat, in: query, schema: {type: string, pattern: "^[0-9]{4}-[0-9]{2}$"}, description: "Leer = der laufende Monat"}
+      responses:
+        "200": {description: Monat, content: {application/json: {schema: {$ref: "#/components/schemas/NachweisMonat"}}}}
+        "422": {$ref: "#/components/responses/Fehler"}
+        "501": {$ref: "#/components/responses/Fehler"}
+  /jobs/{id}/nachweis/von-hand:
+    parameters: [{$ref: "#/components/parameters/Id"}]
+    put:
+      summary: Selbst verschickte Bewerbung mit Datum und Weg nachtragen (nur auf dem Dashboard-Port, sonst 403)
+      operationId: nachweisVonHand
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/NachweisVonHand"}}}
+      responses:
+        "200": {description: Gespeichert, content: {application/json: {schema: {type: object, properties: {ok: {type: boolean}}}}}}
+        "403": {$ref: "#/components/responses/Fehler"}
+        "404": {$ref: "#/components/responses/Fehler"}
+        "409": {$ref: "#/components/responses/Fehler"}  # Nachweis ausgeschaltet oder passt nicht zum Stand
+        "422": {$ref: "#/components/responses/Fehler"}
+        "501": {$ref: "#/components/responses/Fehler"}
+  /jobs/{id}/nachweis/angaben:
+    parameters: [{$ref: "#/components/parameters/Id"}]
+    put:
+      summary: Angaben ergänzen, die nur der Nutzer kennt (nur auf dem Dashboard-Port, sonst 403)
+      operationId: nachweisErgaenzen
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/NachweisAngaben"}}}
+      responses:
+        "200": {description: Gespeichert, content: {application/json: {schema: {type: object, properties: {ok: {type: boolean}}}}}}
+        "403": {$ref: "#/components/responses/Fehler"}
+        "404": {$ref: "#/components/responses/Fehler"}
+        "409": {$ref: "#/components/responses/Fehler"}  # Nachweis ausgeschaltet oder passt nicht zum Stand
+        "422": {$ref: "#/components/responses/Fehler"}
+        "501": {$ref: "#/components/responses/Fehler"}
+  /jobs/{id}/nachweis/zustand:
+    parameters: [{$ref: "#/components/parameters/Id"}]
+    put:
+      summary: Übertragung in den Job-Room festhalten (nur auf dem Dashboard-Port, sonst 403)
+      operationId: nachweisZustand
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/NachweisZustand"}}}
+      responses:
+        "200": {description: Gespeichert, content: {application/json: {schema: {type: object, properties: {ok: {type: boolean}}}}}}
+        "403": {$ref: "#/components/responses/Fehler"}
+        "404": {$ref: "#/components/responses/Fehler"}
+        "409": {$ref: "#/components/responses/Fehler"}  # Nachweis ausgeschaltet oder passt nicht zum Stand
+        "422": {$ref: "#/components/responses/Fehler"}
+        "501": {$ref: "#/components/responses/Fehler"}
   /versand/freigabe:
     post:
       summary: Geprüfte Bewerbungen freigeben, sofort oder auf Datum und Uhrzeit (nur auf dem Dashboard-Port, sonst 403)
@@ -870,8 +926,80 @@ components:
         modus: {type: string, enum: [aus, test, ein]}
         eingerichtet: {type: boolean}
         monat: {type: string, description: "JJJJ-MM"}
-        verschickt: {type: integer}
+        verschickt: {type: integer, description: "Auch von Hand verschickte mit Datum und Weg"}
         ziel: {type: integer, description: "0 = keines gesetzt"}
+        nachweis: {allOf: [{$ref: "#/components/schemas/NachweisStand"}], nullable: true, description: "null = ausgeschaltet"}
+        vormonat: {allOf: [{$ref: "#/components/schemas/NachweisStand"}], nullable: true, description: "Nur bis zur Frist und solange etwas offen ist"}
+    NachweisStand:
+      type: object
+      properties:
+        monat: {type: string, description: "JJJJ-MM"}
+        verschickt: {type: integer, description: "Wirklich verschickt, auch von Hand"}
+        uebertragen: {type: integer, description: "Davon im Job-Room"}
+        frist: {type: string, format: date, description: "Der 5. des Folgemonats"}
+    NachweisMonat:
+      allOf:
+        - $ref: "#/components/schemas/NachweisStand"
+        - type: object
+          properties:
+            aktiv: {type: boolean, description: "In den Einstellungen eingeschaltet"}
+            ziel: {type: integer, description: "0 = keines gesetzt"}
+            eintraege: {type: array, items: {$ref: "#/components/schemas/NachweisEintrag"}}
+            ungezaehlte:
+              type: array
+              description: Stellen auf «beworben» ohne belegtes Datum und ohne Weg. Sie zählen nicht.
+              items: {type: object, properties: {job_id: {type: integer, format: int64}, titel: {type: string}, firma: {type: string}, datum: {type: string, format: date}}}
+    NachweisEintrag:
+      type: object
+      properties:
+        job_id: {type: integer, format: int64}
+        datum: {type: string, format: date, description: "Tag des Versands in der eingestellten Zeitzone"}
+        von_hand: {type: boolean}
+        form: {type: string, enum: [elektronisch, brieflich, persoenlich, telefonisch]}
+        firma: {type: string}
+        strasse: {type: string}
+        plz_ort: {type: string}
+        kontaktperson: {type: string}
+        email: {type: string}
+        link: {type: string}
+        telefon: {type: string}
+        titel: {type: string}
+        zuweisung_rav: {type: boolean, nullable: true, description: "null = noch nicht gesagt"}
+        pensum: {type: string, enum: ["", vollzeit, teilzeit]}
+        ergebnis: {type: string, enum: [offen, gespraech, anstellung, absage]}
+        absagegrund: {type: string}
+        fehlt: {type: array, items: {type: string}, description: "Felder, die nur der Nutzer kennt"}
+        zustand: {type: string, enum: [offen, uebertragen, fehlgeschlagen]}
+        grund: {type: string}
+        uebertragen_am: {type: string, format: date-time, nullable: true}
+    NachweisVonHand:
+      type: object
+      additionalProperties: false
+      description: Beide Felder leer nehmen die Angabe zurück.
+      properties:
+        datum: {type: string, description: "JJJJ-MM-TT, nicht in der Zukunft"}
+        form: {type: string, enum: ["", elektronisch, brieflich, persoenlich, telefonisch]}
+    NachweisAngaben:
+      type: object
+      additionalProperties: false
+      description: Nur was sich ändert. null oder weggelassen = unverändert, leerer Text = bewusst leer.
+      properties:
+        strasse: {type: string, nullable: true, maxLength: 200}
+        plz_ort: {type: string, nullable: true, maxLength: 200}
+        kontaktperson: {type: string, nullable: true, maxLength: 200}
+        email: {type: string, nullable: true, maxLength: 200}
+        link: {type: string, nullable: true, maxLength: 2000}
+        telefon: {type: string, nullable: true, maxLength: 200}
+        zuweisung_rav: {type: boolean, nullable: true}
+        pensum: {type: string, nullable: true, enum: [vollzeit, teilzeit, null]}
+        absagegrund: {type: string, nullable: true, maxLength: 200}
+    NachweisZustand:
+      type: object
+      additionalProperties: false
+      required: [zustand]
+      properties:
+        zustand: {type: string, enum: [offen, uebertragen, fehlgeschlagen]}
+        grund: {type: string, description: "Nur bei fehlgeschlagen, darf leer sein"}
     VersandEingabe:
       type: object
       additionalProperties: false
@@ -1340,6 +1468,7 @@ components:
         dossiers_ab_match: {type: integer, minimum: 0, maximum: 100, description: "Dossiers selbst erzeugen ab diesem Match, 0 = aus. Ändern nur auf dem Dashboard-Port"}
         floskeln: {type: array, maxItems: 200, items: {type: string, maxLength: 80}}
         sperrwoerter: {type: array, maxItems: 200, items: {type: string, maxLength: 80}}
+        nachweis: {type: boolean, description: "Nachweis der Arbeitsbemühungen, Vorgabe aus"}
         beilagen_standard: {type: array, items: {type: string}, description: "Beilagen für IT-Stellen, solange bei der Bewerbung nichts gewählt ist"}
         claude:
           type: object
@@ -1366,6 +1495,7 @@ components:
         dossiers_ab_match: {type: integer, minimum: 0, maximum: 100, description: "Dossiers selbst erzeugen ab diesem Match, 0 = aus. Ändern nur auf dem Dashboard-Port"}
         floskeln: {type: array, maxItems: 200, items: {type: string, maxLength: 80}, description: "Nur auf dem Dashboard-Port, sonst 403"}
         sperrwoerter: {type: array, maxItems: 200, items: {type: string, maxLength: 80}, description: "Nur auf dem Dashboard-Port, sonst 403"}
+        nachweis: {type: boolean, description: "Nur auf dem Dashboard-Port, sonst 403"}
         beilagen_standard: {type: array, maxItems: 20, items: {type: string}, description: "Nur auf dem Dashboard-Port, sonst 403"}
     Ablage:
       type: object

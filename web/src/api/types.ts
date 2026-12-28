@@ -230,6 +230,71 @@ export interface VersandUebersicht {
   verschickt: number;
   /** 0 = keines gesetzt */
   ziel: number;
+  /** Nachweis der Arbeitsbemühungen, null = ausgeschaltet */
+  nachweis: NachweisStand | null;
+  /** Nur bis zur Frist und solange dort etwas offen ist */
+  vormonat: NachweisStand | null;
+}
+
+export interface NachweisStand {
+  /** JJJJ-MM */
+  monat: string;
+  verschickt: number;
+  uebertragen: number;
+  /** JJJJ-MM-TT, der 5. des Folgemonats */
+  frist: string;
+}
+
+export type NachweisZustand = 'offen' | 'uebertragen' | 'fehlgeschlagen';
+export type Bewerbungsform = 'elektronisch' | 'brieflich' | 'persoenlich' | 'telefonisch';
+
+/** Eine wirklich verschickte Bewerbung mit den Feldern des Job-Rooms. */
+export interface NachweisEintrag {
+  job_id: number;
+  /** JJJJ-MM-TT */
+  datum: string;
+  von_hand: boolean;
+  form: Bewerbungsform;
+  firma: string;
+  strasse: string;
+  plz_ort: string;
+  kontaktperson: string;
+  email: string;
+  link: string;
+  telefon: string;
+  titel: string;
+  /** null = noch nicht gesagt */
+  zuweisung_rav: boolean | null;
+  pensum: '' | 'vollzeit' | 'teilzeit';
+  ergebnis: 'offen' | 'gespraech' | 'anstellung' | 'absage';
+  absagegrund: string;
+  /** Namen der Felder, die nur der Nutzer kennt */
+  fehlt: string[];
+  zustand: NachweisZustand;
+  grund: string;
+  uebertragen_am: string | null;
+}
+
+/** GET /nachweis */
+export interface NachweisMonat extends NachweisStand {
+  aktiv: boolean;
+  ziel: number;
+  eintraege: NachweisEintrag[];
+  /** Auf «beworben», aber ohne belegtes Datum und ohne Weg: zählt nicht. */
+  ungezaehlte: { job_id: number; titel: string; firma: string; datum: string }[];
+}
+
+/** Nur was sich ändert: null oder weggelassen = unverändert, leerer Text = bewusst leer. */
+export interface NachweisAngaben {
+  strasse?: string | null;
+  plz_ort?: string | null;
+  kontaktperson?: string | null;
+  email?: string | null;
+  link?: string | null;
+  telefon?: string | null;
+  zuweisung_rav?: boolean | null;
+  pensum?: 'vollzeit' | 'teilzeit' | null;
+  absagegrund?: string | null;
 }
 
 export type QuellenArt = 'portal' | 'firma' | 'mail' | 'adzuna';
@@ -555,6 +620,8 @@ export interface Einstellungen {
   /** Wendungen und Wörter, die im Anschreiben nicht vorkommen dürfen. */
   floskeln: string[];
   sperrwoerter: string[];
+  /** Nachweis der Arbeitsbemühungen, Vorgabe aus */
+  nachweis: boolean;
   claude: { port_aktiv: boolean; zuletzt: string | null };
 }
 
@@ -571,6 +638,7 @@ export interface EinstellungenPatch {
   dossiers_ab_match?: number;
   floskeln?: string[];
   sperrwoerter?: string[];
+  nachweis?: boolean;
 }
 
 export interface Beilage {

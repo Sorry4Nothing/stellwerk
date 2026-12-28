@@ -43,6 +43,7 @@ flowchart LR
 - Der Vorfilter sortiert nur klar Unpassendes aus und nennt den Grund. Er benutzt kein Sprachmodell. Den Match in Prozent trägt Claude über den MCP-Server ein; ohne Match steht «noch nicht bewertet».
 - Das Dossier-Skript (`dossier/dossier.py`) macht aus Text und Word-Vorlage Anschreiben und Lebenslauf als Word und PDF.
 - Bewerbungen verschickt Stellwerk auf Wunsch selbst per Mail (`STELLWERK_VERSAND`, Standard aus). Raus geht nur, was du im Dashboard geprüft und freigegeben hast, sofort oder zu einem geplanten Zeitpunkt, und höchstens einmal. Hat die Firma ein Online-Formular, füllt es ein eigener Dienst mit Chromium aus und hält vor dem Absenden an (`STELLWERK_BROWSER_URL`, Standard aus, siehe [browser/](browser/README.md)). Siehe [Entscheid 006](docs/entscheide/006-versand-nach-freigabe.md).
+- Nachweis der Arbeitsbemühungen fürs RAV auf Wunsch (Schalter in den Einstellungen, Standard aus): Stellwerk zählt die wirklich verschickten Bewerbungen im Monat und zeigt alle Felder zum Kopieren in den Job-Room. Übertragen tut der Mensch. Siehe [Installation](docs/installation.md#nachweis-der-arbeitsbemühungen-optional) und [Entscheid 007](docs/entscheide/007-nachweis-ohne-automatik.md).
 - Der MCP-Server ([stellwerk-mcp](https://github.com/Sorry4Nothing/stellwerk-mcp)) ist ein eigenes Repo. Er spricht nur mit der API, nie mit der Datenbank, und kann nichts löschen und nichts versenden. Über ihn holt Claude Stellen, trägt Match und Dossier-Text ein und liest Job-Mails, die Stellwerk selbst nicht liest.
 
 Nie nach aussen gehen: das Dashboard, die Datenbank, die Dossiers sowie Profil und Stammdaten. Stellwerk veröffentlicht keinen Port im Internet. Nach aussen geht höchstens der Port des MCP-Servers, mit eigener Anmeldung.
@@ -216,6 +217,7 @@ Kurze Notizen, warum es so gebaut ist:
 - [004 Kein Crawling von Jobportalen](docs/entscheide/004-kein-portal-crawling.md)
 - [005 Kein Login, zwei Ports](docs/entscheide/005-kein-login-zwei-ports.md)
 - [006 Versand nur nach Freigabe](docs/entscheide/006-versand-nach-freigabe.md)
+- [007 Nachweis der Arbeitsbemühungen ohne Automatik](docs/entscheide/007-nachweis-ohne-automatik.md)
 
 ## Lizenz
 

@@ -30,4 +30,5 @@ type Einstellungen struct {
 	DossiersAbMatch int      `json:"dossiers_ab_match"`
 	Floskeln        []string `json:"floskeln"`     // Wendungen, die im Anschreiben nicht vorkommen dürfen
 	Sperrwoerter    []string `json:"sperrwoerter"` // ebenso einzelne Wörter
+	Nachweis        bool     `json:"nachweis"`     // Nachweis der Arbeitsbemühungen, Vorgabe aus
 }

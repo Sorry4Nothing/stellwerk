@@ -39,6 +39,8 @@ export const uebersicht = (ueber: Partial<VersandUebersicht> = {}): VersandUeber
   monat: '2026-12',
   verschickt: 7,
   ziel: 10,
+  nachweis: null,
+  vormonat: null,
   ...ueber,
 });
 

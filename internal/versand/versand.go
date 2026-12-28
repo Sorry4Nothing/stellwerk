@@ -69,7 +69,8 @@ type Angaben struct {
 	DatenOrdner string
 	Konfig      config.Versand
 	Zone        *time.Location
-	Ziel        func(ctx context.Context) int // Monatsziel aus den Einstellungen
+	Ziel        func(ctx context.Context) int  // Monatsziel aus den Einstellungen
+	Nachweis    func(ctx context.Context) bool // Nachweis der Arbeitsbemühungen eingeschaltet? nil = nein
 	// Gesendet sucht die Message-ID im Ordner «Gesendet» des Postfachs.
 	Gesendet func(ctx context.Context, messageID string) (bool, error)
 	Log      *slog.Logger
@@ -289,16 +290,29 @@ func (d *Dienst) Detail(ctx context.Context, jobID int64) (model.VersandDetail, 
 	return out, nil
 }
 
-// Monat zählt die in diesem Monat wirklich verschickten Bewerbungen.
+// Monat zählt die in diesem Monat wirklich verschickten Bewerbungen, auch die von Hand verschickten.
 func (d *Dienst) Monat(ctx context.Context) (model.VersandMonat, error) {
 	j := d.jetzt().In(d.Zone)
 	von := time.Date(j.Year(), j.Month(), 1, 0, 0, 0, 0, d.Zone)
-	n, err := d.Store.VersandZaehlen(ctx, von, von.AddDate(0, 1, 0))
-	out := model.VersandMonat{Modus: d.Konfig.Modus, Eingerichtet: d.eingerichtet(), Monat: von.Format("2006-01"), Verschickt: n}
+	n, err := d.nachweisStand(ctx, von)
+	out := model.VersandMonat{Modus: d.Konfig.Modus, Eingerichtet: d.eingerichtet(), Monat: n.Monat, Verschickt: n.Verschickt}
 	if d.Ziel != nil {
 		out.Ziel = d.Ziel(ctx)
 	}
-	return out, err
+	if err != nil || !d.nachweisAktiv(ctx) {
+		return out, err
+	}
+	out.Nachweis = &n
+	if j.Day() <= nachweisFrist {
+		v, err := d.nachweisStand(ctx, von.AddDate(0, -1, 0))
+		if err != nil {
+			return out, err
+		}
+		if v.Uebertragen < v.Verschickt {
+			out.Vormonat = &v
+		}
+	}
+	return out, nil
 }
 
 // Datei liefert den Pfad der eingefrorenen PDF und den Namen des Anhangs.
@@ -369,6 +383,9 @@ func (d *Dienst) unterlagen(ctx context.Context, jobID int64) (v model.Versand, 
 	if !offen(j) {
 		return v, nil, a, konflikt("Diese Stelle ist schon weiter als «Dossier bereit»")
 	}
+	if err := d.nichtVonHand(ctx, jobID); err != nil {
+		return v, nil, a, err
+	}
 	if alt, err = d.Store.VersandLesen(ctx, jobID); err != nil {
 		return v, nil, a, err
 	}
@@ -408,6 +425,17 @@ func (d *Dienst) aufraeumen(alt *model.Versand, neu string) {
 	if alt != nil && alt.DateiPfad != "" && alt.DateiPfad != neu {
 		_ = os.RemoveAll(filepath.Dir(d.pfad(*alt)))
 	}
+}
+
+const grundVonHand = "Du hast diese Bewerbung im Nachweis als selbst verschickt eingetragen. Nimm das zuerst dort zurück, falls sie doch nicht raus ist."
+
+// nichtVonHand lehnt ab, was der Nutzer schon selbst verschickt hat: eine Bewerbung geht nie zweimal raus.
+func (d *Dienst) nichtVonHand(ctx context.Context, jobID int64) error {
+	ja, err := d.Store.VonHandVerschickt(ctx, jobID)
+	if ja {
+		return konflikt(grundVonHand)
+	}
+	return err
 }
 
 func gesperrt(z string) bool {
@@ -462,6 +490,9 @@ func (d *Dienst) freigeben(ctx context.Context, f model.Freigabe, am time.Time) 
 	}
 	if v == nil {
 		return konflikt("Prüf die Bewerbung zuerst")
+	}
+	if err := d.nichtVonHand(ctx, f.JobID); err != nil {
+		return err
 	}
 	if wartet(v.Zustand) {
 		if v, err = d.auffrischen(ctx, *v); err != nil {
@@ -714,6 +745,11 @@ func (d *Dienst) verschicken(ctx context.Context, v model.Versand) error {
 	}
 	if !offen(j) {
 		return d.Store.VersandZustand(ctx, v.ID, geplant, model.VersandEntwurf, "Der Status der Stelle hat sich geändert, darum ging nichts raus.")
+	}
+	if ja, err := d.Store.VonHandVerschickt(ctx, v.JobID); err != nil {
+		return err
+	} else if ja {
+		return d.Store.VersandZustand(ctx, v.ID, geplant, model.VersandEntwurf, grundVonHand)
 	}
 	neu, err := d.auffrischen(ctx, v)
 	if err != nil || neu.Zustand != model.VersandGeplant {

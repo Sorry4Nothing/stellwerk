@@ -327,6 +327,23 @@ Die Ausgabe enthält deine Angaben und geht nur ins Terminal.
 - Änderst du deine Angaben, sind bestehende Dossiers als «veraltet» markiert. Eine Freigabe und ein geplanter Versand bleiben gültig, bis du das PDF neu erzeugst.
 - Deine Angaben liegen mit allen früheren Fassungen unter `angaben/` im Ordner der Dossiers. Die tägliche Sicherung umfasst nur die Datenbank, nicht diesen Ordner: behalte die drei Dateien auch bei dir.
 
+## Nachweis der Arbeitsbemühungen (optional)
+
+Wer beim RAV angemeldet ist, meldet jeden Monat seine Bewerbungen im [Job-Room](https://www.job-room.ch). Stellwerk zeigt dafür jede verschickte Bewerbung mit allen Feldern der Maske zum Kopieren und merkt sich, was schon übertragen ist. Nach einem Update ist das aus.
+
+**Einschalten:** im Dashboard unter «Einstellungen» den Schalter «Nachweis» setzen. Eine Variable in `.env` braucht es nicht. Danach steht auf «Bewerbungen» zum Beispiel «7 von 10 verschickt, 5 im Job-Room, Frist 5. Januar» mit einem Link zum Nachweis. Das Monatsziel steht ebenfalls in den Einstellungen.
+
+**So geht es:** Nachweis öffnen, im Job-Room anmelden, dort «Arbeitsbemühungen» und «Erfassen» wählen, die Felder übernehmen, dann in Stellwerk «Im Job-Room eingetragen» wählen. Hat etwas nicht geklappt, hältst du auch das fest, und die Bewerbung bleibt in der Liste.
+
+**Gut zu wissen:**
+
+- Stellwerk überträgt nichts selbst, ruft den Job-Room nie ab und kennt keine Zugangsdaten. Den Grund nennt [Entscheid 007](entscheide/007-nachweis-ohne-automatik.md).
+- Es zählt nur, was wirklich verschickt ist, mit dem Tag des Versands. Testversand und «Unklar» zählen nicht.
+- Selbst verschickte Bewerbungen trägst du mit Datum und Form nach: auf «Bewerbungen» in den Details der Stelle, oder im Nachweis, wenn die Stelle schon auf «Beworben» steht. Ohne diese Angaben zählt sie nicht.
+- Was Stellwerk nicht sicher weiss, etwa die Zuweisung durch das RAV, steht als «Fehlt» da. Es rät nicht.
+- Die Frist ist der 5. des Folgemonats. Fällt er auf ein Wochenende oder einen Feiertag, endet sie rechtlich erst am nächsten Werktag (Art. 26 AVIV). Stellwerk zeigt trotzdem den 5., weil der Job-Room dann übermittelt.
+- Der Kopierknopf braucht HTTPS oder `localhost`. Sonst nutzt Stellwerk den älteren Weg des Browsers; geht auch der nicht, ist der Text markiert und du kopierst mit Ctrl+C.
+
 ## 8. Weitere Einträge
 
 Heimdall und RackPeek: den Dienst dort von Hand eintragen, mit der Adresse `http://<server>:<port>/`.

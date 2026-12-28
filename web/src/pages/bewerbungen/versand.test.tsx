@@ -70,6 +70,21 @@ describe('Monatsstand', () => {
     start([geprueft(1, 'A')]);
     expect(await screen.findByText('7 von 10 verschickt')).toBeInTheDocument();
   });
+  it('nennt mit eingeschaltetem Nachweis Job-Room und Frist, auch für den Vormonat', async () => {
+    start([geprueft(1, 'A')], uebersicht({ nachweis: { monat: '2026-12', verschickt: 7, uebertragen: 5, frist: '2027-01-05' }, vormonat: { monat: '2026-11', verschickt: 8, uebertragen: 6, frist: '2026-12-05' } }));
+    expect((await screen.findByText('7 von 10 verschickt')).parentElement).toHaveTextContent('Dezember: 7 von 10 verschickt, 5 im Job-Room, Frist 5. Januar');
+    expect(screen.getByText('2 noch nicht im Job-Room').parentElement).toHaveTextContent('November: 2 noch nicht im Job-Room, Frist 5. Dezember');
+    expect(screen.getByRole('link', { name: 'November nachweisen' })).toHaveAttribute('href', '/bewerbungen/nachweis?monat=2026-11');
+  });
+  it('bietet das Nachtragen nur bei offenen Bewerbungen und eingeschaltetem Nachweis an', async () => {
+    const nutzer = userEvent.setup();
+    start([geprueft(1, 'A'), mit(2, 'B', { stand: 'geplant', zeitpunkt: '2026-12-30T07:00:00Z' })], uebersicht({ nachweis: { monat: '2026-12', verschickt: 7, uebertragen: 5, frist: '2027-01-05' } }));
+    await nutzer.click(await screen.findByRole('button', { name: 'Stelle 2' }));
+    expect(screen.queryByRole('button', { name: 'Selbst verschickt eintragen' })).not.toBeInTheDocument();
+    await nutzer.click(screen.getByRole('button', { name: 'Stelle 1' }));
+    await nutzer.click(await screen.findByRole('button', { name: 'Selbst verschickt eintragen' }));
+    expect(screen.getByRole('dialog', { name: 'Selbst verschickte Bewerbung' })).toBeInTheDocument();
+  });
   it('führt ohne Ziel zur Einstellung', async () => {
     start([], uebersicht({ ziel: 0 }));
     expect(await screen.findByText('7 verschickt')).toBeInTheDocument();

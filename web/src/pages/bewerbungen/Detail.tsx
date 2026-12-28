@@ -17,6 +17,7 @@ import {
   zeitCH,
 } from '../../ui';
 import { formularHost } from '../versand/formularLogik';
+import { kannVonHand } from '../nachweis/logik';
 import { NACHFASS_TAGE, SCHRITTE, SPALTEN, SPALTEN_NAMEN, firmaOderTitel, nachfassenTage, offenerVersand, tagMonat, tagMonatLang, wochentagLang } from './logik';
 
 interface Props {
@@ -26,6 +27,8 @@ interface Props {
   version: number;
   onSchliessen: () => void;
   onVerschieben: (b: Bewerbung, ziel: Status) => void;
+  /** Selbst verschickt, mit Datum und Weg. Fehlt, solange der Nachweis ausgeschaltet ist. */
+  onVonHand?: (b: Bewerbung) => void;
 }
 
 interface Hinweis {
@@ -104,7 +107,7 @@ function verlaufText(v: Verlauf): string {
 }
 
 /** Seitenpanel mit Hinweis, nächsten Schritten, Verlauf. Nicht modal: die Tafel dahinter bleibt erreichbar. */
-export function Detail({ b, jetzt, version, onSchliessen, onVerschieben }: Props) {
+export function Detail({ b, jetzt, version, onSchliessen, onVerschieben, onVonHand }: Props) {
   const titelId = useId();
   const panel = useRef<HTMLElement>(null);
   const stand = useApi((signal) => jobLesen(b.id, { signal }), [b.id, version]);
@@ -247,6 +250,7 @@ export function Detail({ b, jetzt, version, onSchliessen, onVerschieben }: Props
 
         <div className="bw-detail-aktionen">
           <ButtonLink to={`/stellen/${b.id}`}>Zur Stelle</ButtonLink>
+          {onVonHand && kannVonHand(b) && <Button onClick={() => onVonHand(b)}>Selbst verschickt eintragen</Button>}
           {schritte.slice(versand ? 0 : 1).map((s) => (
             <Button key={s.ziel} onClick={() => onVerschieben(b, s.ziel)}>
               {s.label}
