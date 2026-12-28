@@ -1,13 +1,11 @@
 package firmen
 
 import (
-	"bytes"
 	"net/url"
 	"strings"
 
 	xhtml "golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
-	"golang.org/x/net/html/charset"
 
 	"github.com/Sorry4Nothing/stellwerk/internal/crawler"
 	"github.com/Sorry4Nothing/stellwerk/internal/model"
@@ -51,20 +49,16 @@ func htmlStellen(seite *crawler.Antwort, q model.Quelle) []model.NeueStelle {
 	if err != nil {
 		return nil
 	}
-	r, err := charset.NewReader(bytes.NewReader(seite.Body), seite.ContentType)
-	if err != nil {
+	doc, hatFormular := inhalt(seite)
+	if doc == nil {
 		return nil
 	}
-	doc, err := xhtml.Parse(r)
-	if err != nil {
-		return nil
-	}
-	bereinigen(doc, false, 0)
 	zeilen := textZeilen(doc)
 	if keineStellen.MatchString(strings.Join(zeilen, "\n")) {
 		return nil
 	}
 	if s, ok := inserat(doc, zeilen, seite.URL, q); ok {
+		s.Weg = wegWaehlen(s.Text, angabenAus(doc, basis, hatFormular), seite.URL)
 		return []model.NeueStelle{s}
 	}
 	return liste(doc, basis, q)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/Sorry4Nothing/stellwerk/internal/crawler"
@@ -15,25 +16,29 @@ import (
 const (
 	// textFrist: pro Stelle versuchen wir höchstens einmal in dieser Zeit, den Text zu holen.
 	textFrist = 7 * 24 * time.Hour
-	// textMax: so viele Stellen mit bekannter Karriereseite je Durchgang.
+	// textMax: so viele Stellen mit bekannter Firma je Durchgang.
 	textMax = 20
 )
 
 // TextSpeicher ist, was TextErgaenzer von der Datenbank braucht (store.Store).
 type TextSpeicher interface {
 	JobsOhneText(ctx context.Context, vor time.Time) ([]model.Job, error)
+	Job(ctx context.Context, id int64) (model.Job, error)
 	TextVersuchVermerken(ctx context.Context, id int64) error
-	FirmenMitKarriereseite(ctx context.Context) ([]store.FirmaSeite, error)
+	FirmenBekannt(ctx context.Context) ([]store.FirmaSeite, error)
 	Quellen(ctx context.Context) ([]model.Quelle, error)
 	QuelleZustandSetzen(ctx context.Context, id int64, zustand, grund string) error
 	FirmaErgebnis(ctx context.Context, host, ergebnis, karriereseite string) error
 	StelleSpeichern(ctx context.Context, n model.NeueStelle) (model.Job, bool, error)
+	BewerbungswegVorschlagen(ctx context.Context, jobID int64, w model.Bewerbungsweg) error
+	WegeAusTextNachtragen(ctx context.Context) (int, error)
 }
 
 // TextErgaenzer holt den fehlenden Inserat-Text von Stellen (meist aus Job-Mails)
-// bei der Karriereseite der Firma. Gesucht wird nur bei Firmen, deren Karriereseite
-// Stellwerk schon kennt (Firmenprüfung oder Firmen-Quelle); eine Websuche oder
-// geratene Adressen gibt es nicht. Abgerufen wird nur über Client.
+// bei der Firma und bestimmt, wohin die Bewerbung geht. Gesucht wird nur bei Firmen,
+// die Stellwerk schon kennt (Firmenliste aus OpenStreetMap oder Firmen-Quelle); eine
+// Websuche oder geratene Adressen gibt es nicht, und der Link aus der Mail wird nie
+// abgerufen. Abgerufen wird nur über Client.
 type TextErgaenzer struct {
 	Speicher TextSpeicher
 	Client   firmen.Holer
@@ -44,17 +49,24 @@ type TextErgaenzer struct {
 	NachText func(ctx context.Context, jobID int64)
 }
 
-// karriereseite ist eine Seite, die zu einer Firma gehört. quelleID ist 0, wenn es keine Quelle dazu gibt.
-type karriereseite struct {
-	adresse, name, host string
-	quelleID            int64
+// firmenseite ist, was Stellwerk von einer Firma kennt: Webseite, Karriereseite oder beides.
+// quelleID ist 0, wenn es keine Quelle dazu gibt.
+type firmenseite struct {
+	name, host, ort, website, karriere string
+	quelleID                           int64
+	gesperrt                           bool // nicht abrufen
 }
 
 // Ergaenzen geht die Stellen ohne Text durch, bei denen die letzte Suche mehr als
 // sieben Tage her ist. Eine Stelle bekommt nur dann Text, wenn auf der Karriereseite
 // der Firma genau ein Text zu einer Stelle mit ähnlichem Titel gehört (model.Merkmale.GleicheStelle);
-// im Zweifel bleibt sie, wie sie ist. Gesucht wird nur bei Stellen ohne Text; der Text der Firmenseite hat Rang 3 und ersetzt nach den Regeln aus model.TextErsetzt.
+// im Zweifel bleibt sie, wie sie ist. Der Text der Firmenseite hat Rang 3 und ersetzt nach den Regeln aus
+// model.TextErsetzt. Ohne Treffer wird eine allgemeine Adresse der Firma vorgeschlagen, sonst gilt der Weg
+// als «keiner». Stellen mit Text bekommen ihren Weg aus dem Text, ohne Abruf.
 func (t *TextErgaenzer) Ergaenzen(ctx context.Context) {
+	if _, err := t.Speicher.WegeAusTextNachtragen(ctx); err != nil && ctx.Err() == nil {
+		t.Log.Warn("Bewerbungswege aus Texten bestimmen fehlgeschlagen", "fehler", err)
+	}
 	jobs, err := t.Speicher.JobsOhneText(ctx, t.jetzt().Add(-textFrist))
 	if err != nil || len(jobs) == 0 {
 		if err != nil && ctx.Err() == nil {
@@ -62,59 +74,46 @@ func (t *TextErgaenzer) Ergaenzen(ctx context.Context) {
 		}
 		return
 	}
-	seiten, err := t.seiten(ctx)
+	bekannt, err := t.firmenseiten(ctx)
 	if err != nil {
-		t.Log.Warn("Karriereseiten lesen fehlgeschlagen", "fehler", err)
+		t.Log.Warn("Firmenseiten lesen fehlgeschlagen", "fehler", err)
 		return
 	}
 	grenze := t.Max
 	if grenze <= 0 {
 		grenze = textMax
 	}
+	h := &merker{h: t.Client, seiten: map[string]gemerkt{}}
 	versucht, ergaenzt := 0, 0
-	blockiert := map[string]bool{}
 	for _, j := range jobs {
-		if ctx.Err() != nil || versucht >= grenze {
+		if ctx.Err() != nil {
 			break
 		}
-		var kandidaten []karriereseite
-		for _, s := range seiten[model.FirmaKey(j.Firma, j.Ort)] {
-			if !blockiert[s.adresse] {
-				kandidaten = append(kandidaten, s)
+		kandidaten := bekannt[model.FirmaKey(j.Firma, j.Ort)]
+		// Firma unbekannt oder gesperrt: nichts abrufen, nichts raten. Das zählt nicht zur Obergrenze.
+		// shortcut: kommt die Firma erst danach in die Firmenliste, wartet die Stelle bis zu einer Woche;
+		// den Versuch in FirmenErsetzen zurücksetzen, falls das stört.
+		if slices.ContainsFunc(kandidaten, func(s *firmenseite) bool { return !s.gesperrt }) {
+			if versucht >= grenze {
+				continue
 			}
+			versucht++
 		}
-		if len(kandidaten) == 0 {
-			continue // Firma unbekannt: nichts suchen, nichts raten
+		n, weg := t.suchen(ctx, h, j, kandidaten)
+		if ctx.Err() != nil {
+			return // abgebrochen: keinen Versuch vermerken
 		}
-		versucht++
-		for _, s := range kandidaten {
-			text, url, err := t.lesen(ctx, j, s)
-			if ctx.Err() != nil {
-				return // abgebrochen: keinen Versuch vermerken
-			}
-			if hart(err) {
-				blockiert[s.adresse] = true
-				t.sperren(ctx, s, err)
-				continue
-			}
-			if err != nil {
-				t.Log.Debug("Karriereseite nicht lesbar", "firma", j.Firma, "fehler", err)
-				continue
-			}
-			if text == "" {
-				continue
-			}
-			if _, _, err := t.Speicher.StelleSpeichern(ctx, model.NeueStelle{
-				Titel: j.Titel, Firma: j.Firma, Ort: j.Ort, Text: text, TextRang: model.TextRangFirmenseite, URL: url, QuelleID: s.quelleID,
-			}); err != nil {
+		if n.Text != "" {
+			if _, _, err := t.Speicher.StelleSpeichern(ctx, n); err != nil {
 				t.Log.Error("Text speichern", "stelle", j.ID, "fehler", err)
-				break
+			} else {
+				ergaenzt++
+				if t.NachText != nil {
+					t.NachText(ctx, j.ID)
+				}
 			}
-			ergaenzt++
-			if t.NachText != nil {
-				t.NachText(ctx, j.ID)
-			}
-			break
+		} else if err := t.wegFesthalten(ctx, j.ID, weg); err != nil {
+			t.Log.Error("Bewerbungsweg speichern", "stelle", j.ID, "fehler", err)
 		}
 		if err := t.Speicher.TextVersuchVermerken(ctx, j.ID); err != nil {
 			t.Log.Error("Versuch vermerken", "stelle", j.ID, "fehler", err)
@@ -125,17 +124,153 @@ func (t *TextErgaenzer) Ergaenzen(ctx context.Context) {
 	}
 }
 
-// lesen sucht auf der Karriereseite die eine Stelle, die zu j passt, und gibt ihren
-// Text und ihre Adresse zurück. Leerer Text heisst: nichts Eindeutiges gefunden.
-func (t *TextErgaenzer) lesen(ctx context.Context, j model.Job, s karriereseite) (text, url string, err error) {
+// wegFesthalten speichert den Vorschlag. Ohne Vorschlag gilt «keiner», mit dem Link der Stelle als Fundstelle,
+// damit der Nutzer dort von Hand weiterkommt.
+func (t *TextErgaenzer) wegFesthalten(ctx context.Context, id int64, w model.Bewerbungsweg) error {
+	if w.Art == "" {
+		j, err := t.Speicher.Job(ctx, id)
+		if err != nil {
+			return err
+		}
+		w.Art = model.WegKeiner
+		if len(j.Fundorte) > 0 {
+			w.Fundstelle = j.Fundorte[0].URL
+		}
+	}
+	return t.Speicher.BewerbungswegVorschlagen(ctx, id, w)
+}
+
+// suchen sucht die Stelle j bei den Firmen in kandidaten. Findet sich ihr Text, kommt er als n zurück (samt Weg
+// von der Stellenseite, falls eindeutig). Sonst ist weg eine allgemeine Adresse der Firma oder leer.
+func (t *TextErgaenzer) suchen(ctx context.Context, h firmen.Holer, j model.Job, kandidaten []*firmenseite) (n model.NeueStelle, weg model.Bewerbungsweg) {
+	gelesen := map[*firmenseite][]string{}
+	for _, s := range kandidaten {
+		if s.gesperrt {
+			continue
+		}
+		seiten, err := t.karriereseiten(ctx, h, s)
+		for _, adresse := range seiten {
+			if n, err = t.lesen(ctx, h, j, s, adresse); err != nil && !hart(err) {
+				t.Log.Debug("Karriereseite nicht lesbar", "firma", j.Firma, "fehler", err)
+				err = nil
+			}
+			if err != nil || ctx.Err() != nil {
+				break
+			}
+			if n.Text != "" {
+				return model.NeueStelle{Titel: j.Titel, Firma: j.Firma, Ort: j.Ort, Text: n.Text, TextRang: model.TextRangFirmenseite,
+					Weg: n.Weg, URL: n.URL, QuelleID: s.quelleID}, weg
+			}
+		}
+		if ctx.Err() != nil {
+			return model.NeueStelle{}, weg
+		}
+		if hart(err) {
+			t.sperren(ctx, s, err)
+			continue
+		}
+		gelesen[s] = seiten
+	}
+	if s := eineFirma(kandidaten, j.Ort); s != nil && !s.gesperrt {
+		weg = t.allgemein(ctx, h, s, gelesen[s])
+	}
+	return model.NeueStelle{}, weg
+}
+
+// karriereseiten sind die Seiten, auf denen die Stellen der Firma stehen können: die bekannte Karriereseite,
+// sonst die Links der Startseite (wie in der Firmenprüfung).
+func (t *TextErgaenzer) karriereseiten(ctx context.Context, h firmen.Holer, s *firmenseite) ([]string, error) {
+	if s.karriere != "" {
+		return []string{s.karriere}, nil
+	}
+	start, err := firmen.Abrufen(ctx, h, s.website)
+	if err != nil || start.Status != 200 {
+		return nil, err
+	}
+	return karriereLinks(start.URL, start.Body), nil
+}
+
+// allgemein sucht eine allgemeine Bewerbungs- oder Kontaktadresse: auf den Karriereseiten, der Startseite und
+// ihrer Kontaktseite. Verbietet robots.txt eine davon, bleibt sie ungelesen; eine Sperre beendet die Suche.
+func (t *TextErgaenzer) allgemein(ctx context.Context, h firmen.Holer, s *firmenseite, karriere []string) model.Bewerbungsweg {
+	lesen := func(adresse string, auchEinzelne bool) (*crawler.Antwort, string) {
+		if s.gesperrt || ctx.Err() != nil {
+			return nil, ""
+		}
+		a, err := firmen.Abrufen(ctx, h, adresse)
+		if errors.Is(err, crawler.ErrGesperrt) {
+			t.sperren(ctx, s, err)
+		}
+		if err != nil || a.Status != 200 {
+			return nil, ""
+		}
+		return a, firmen.AllgemeineMail(a, s.host, auchEinzelne)
+	}
+	vorschlag := func(a *crawler.Antwort, mail string) model.Bewerbungsweg {
+		return model.Bewerbungsweg{Art: model.WegMail, Adresse: mail, Fundstelle: a.URL}
+	}
+	for _, k := range karriere {
+		// Eine einzelne Adresse auf der Karriereseite gehört oft zu einer anderen Stelle.
+		if a, mail := lesen(k, false); mail != "" {
+			return vorschlag(a, mail)
+		}
+	}
+	start := s.website
+	if start == "" {
+		start = s.karriere
+	}
+	a, mail := lesen(start, s.website != "")
+	if mail != "" {
+		return vorschlag(a, mail)
+	}
+	if a == nil {
+		return model.Bewerbungsweg{}
+	}
+	for _, k := range firmen.KontaktLinks(a) {
+		if b, mail := lesen(k, true); mail != "" {
+			return vorschlag(b, mail)
+		}
+	}
+	return model.Bewerbungsweg{}
+}
+
+// eineFirma: tragen mehrere Firmen denselben Namen, gilt für einen allgemeinen Vorschlag nur die eine am Ort
+// der Stelle. nil: nicht eindeutig. Einträge mit Webseite gehen vor, eine blosse Quelle nennt oft nur das
+// Bewerbungssystem.
+func eineFirma(kandidaten []*firmenseite, ort string) *firmenseite {
+	auswahl := func(l []*firmenseite, passt func(*firmenseite) bool) (aus []*firmenseite) {
+		for _, s := range l {
+			if passt(s) {
+				aus = append(aus, s)
+			}
+		}
+		return aus
+	}
+	if mit := auswahl(kandidaten, func(s *firmenseite) bool { return s.website != "" }); len(mit) > 0 {
+		kandidaten = mit
+	}
+	if len(kandidaten) > 1 {
+		stadt := model.NeueMerkmale("", "", ort).Stadt
+		kandidaten = auswahl(kandidaten, func(s *firmenseite) bool {
+			return stadt != "" && model.NeueMerkmale("", "", s.ort).Stadt == stadt
+		})
+	}
+	if len(kandidaten) != 1 {
+		return nil
+	}
+	return kandidaten[0]
+}
+
+// lesen sucht auf der Karriereseite adresse die eine Stelle, die zu j passt. Leerer Text heisst: nichts Eindeutiges gefunden.
+func (t *TextErgaenzer) lesen(ctx context.Context, h firmen.Holer, j model.Job, s *firmenseite, adresse string) (model.NeueStelle, error) {
 	gesucht := model.NeueMerkmale(j.Firma, j.Titel, j.Ort)
 	// Die Firma ist über die Liste schon bestimmt; verglichen werden Titel und Ort.
 	passt := func(n model.NeueStelle) bool {
 		return gesucht.GleicheStelle(model.NeueMerkmale(j.Firma, n.Titel, n.Ort))
 	}
-	stellen, err := firmen.Stellen(ctx, t.Client, model.Quelle{ID: s.quelleID, Name: s.name, Adresse: s.adresse}, passt)
+	stellen, err := firmen.Stellen(ctx, h, model.Quelle{ID: s.quelleID, Name: s.name, Adresse: adresse}, passt)
 	if hart(err) {
-		return "", "", err
+		return model.NeueStelle{}, err
 	}
 	var treffer []model.NeueStelle
 	for _, n := range stellen {
@@ -143,60 +278,66 @@ func (t *TextErgaenzer) lesen(ctx context.Context, j model.Job, s karriereseite)
 			treffer = append(treffer, n)
 		}
 	}
-	for _, n := range treffer {
-		if n.Text != treffer[0].Text {
-			return "", "", nil // mehrere verschiedene Texte: im Zweifel nichts
+	if len(treffer) == 0 {
+		return model.NeueStelle{}, err
+	}
+	erste := treffer[0]
+	for _, n := range treffer[1:] {
+		if n.Text != erste.Text {
+			return model.NeueStelle{}, nil // mehrere verschiedene Texte: im Zweifel nichts
+		}
+		if n.Weg.Adresse != erste.Weg.Adresse {
+			erste.Weg = model.Bewerbungsweg{} // gleicher Text, verschiedene Wege: keinen still wählen
 		}
 	}
-	if len(treffer) == 0 {
-		return "", "", err
+	if model.AdresseKey(erste.URL) == "" {
+		erste.URL = adresse
 	}
-	url = treffer[0].URL
-	if model.AdresseKey(url) == "" {
-		url = s.adresse
-	}
-	return treffer[0].Text, url, nil
+	return erste, nil
 }
 
-// seiten ordnet die bekannten Karriereseiten den Firmen zu (nach model.FirmaKey):
-// Firmen-Quellen, die laufen dürfen, und die Firmen der Prüfung mit gefundener Karriereseite.
-// Angehaltene oder abgeschaltete Quellen bleiben aussen vor.
-func (t *TextErgaenzer) seiten(ctx context.Context) (map[string][]karriereseite, error) {
+// firmenseiten ordnet die bekannten Firmen ihrem Namen zu (nach model.FirmaKey): die Firmen der Prüfung und
+// die Firmen-Quellen. Ist eine Quelle angehalten oder abgeschaltet, wird bei dieser Firma nichts abgerufen.
+func (t *TextErgaenzer) firmenseiten(ctx context.Context) (map[string][]*firmenseite, error) {
 	quellen, err := t.Speicher.Quellen(ctx)
 	if err != nil {
 		return nil, err
 	}
-	liste, err := t.Speicher.FirmenMitKarriereseite(ctx)
+	liste, err := t.Speicher.FirmenBekannt(ctx)
 	if err != nil {
 		return nil, err
 	}
-	aus := map[string][]karriereseite{}
-	gesehen := map[string]bool{}
-	nimm := func(key string, s karriereseite) {
-		if key != "" && s.adresse != "" && !gesehen[key+"|"+s.adresse] {
-			gesehen[key+"|"+s.adresse] = true
-			aus[key] = append(aus[key], s)
-		}
-	}
+	aus := map[string][]*firmenseite{}
 	nachAdresse := map[string]model.Quelle{}
+	zu := map[string]bool{} // Name oder Host einer angehaltenen oder abgeschalteten Quelle
 	for _, q := range quellen {
 		if q.Art != model.ArtFirma {
 			continue
 		}
 		nachAdresse[q.Adresse] = q
-		if q.Aktiv && q.Zustand != model.ZustandAngehalten {
-			nimm(model.FirmaKey(q.Name, ""), karriereseite{adresse: q.Adresse, name: q.Name, quelleID: q.ID})
+		if !q.Aktiv || q.Zustand == model.ZustandAngehalten {
+			zu["name "+model.FirmaKey(q.Name, "")] = true
+			zu["host "+hostSchluessel(q.Adresse)] = true
 		}
 	}
+	vergeben := map[string]bool{}
 	for _, f := range liste {
-		s := karriereseite{adresse: f.Karriereseite, name: f.Name, host: f.Host}
-		if q, ok := nachAdresse[f.Karriereseite]; ok {
-			if !q.Aktiv || q.Zustand == model.ZustandAngehalten {
-				continue // die Quelle ist angehalten oder abgeschaltet: nicht anfassen
-			}
-			s.quelleID = q.ID
+		key := model.FirmaKey(f.Name, f.Ort)
+		if key == "" {
+			continue
 		}
-		nimm(model.FirmaKey(f.Name, f.Ort), s)
+		q := nachAdresse[f.Karriereseite]
+		s := &firmenseite{name: f.Name, host: f.Host, ort: f.Ort, website: f.Website, karriere: f.Karriereseite, quelleID: q.ID,
+			gesperrt: f.Gesperrt || zu["name "+key] || zu["host "+f.Host] || zu["host "+hostSchluessel(f.Karriereseite)]}
+		vergeben[key+"|"+f.Karriereseite] = true
+		aus[key] = append(aus[key], s)
+	}
+	for _, q := range quellen {
+		key := model.FirmaKey(q.Name, "")
+		if q.Art != model.ArtFirma || key == "" || q.Adresse == "" || zu["name "+key] || zu["host "+hostSchluessel(q.Adresse)] || vergeben[key+"|"+q.Adresse] {
+			continue
+		}
+		aus[key] = append(aus[key], &firmenseite{name: q.Name, host: hostSchluessel(q.Adresse), karriere: q.Adresse, quelleID: q.ID})
 	}
 	return aus, nil
 }
@@ -208,9 +349,10 @@ func hart(err error) bool {
 
 // sperren hält fest, dass die Seite nicht mehr abgerufen werden darf: die Quelle wird
 // angehalten (wie im Lauf), eine Firma ohne Quelle bekommt das Ergebnis «gesperrt» oder «verboten»
-// und kommt erst nach der langen Frist wieder dran.
-func (t *TextErgaenzer) sperren(ctx context.Context, s karriereseite, err error) {
-	t.Log.Warn("Karriereseite gesperrt", "firma", s.name, "grund", err.Error())
+// und kommt erst nach der langen Frist wieder dran. In diesem Durchgang ruft Stellwerk dort nichts mehr ab.
+func (t *TextErgaenzer) sperren(ctx context.Context, s *firmenseite, err error) {
+	s.gesperrt = true
+	t.Log.Warn("Firmenseite gesperrt", "firma", s.name, "grund", err.Error())
 	var e error
 	switch {
 	case s.quelleID != 0:
@@ -230,4 +372,33 @@ func (t *TextErgaenzer) jetzt() time.Time {
 		return t.Jetzt()
 	}
 	return time.Now()
+}
+
+// merker hält die Seiten eines Durchgangs fest: mehrere Stellen derselben Firma und die Suche nach einer
+// allgemeinen Adresse holen dieselbe Seite nur einmal.
+type merker struct {
+	h      firmen.Holer
+	seiten map[string]gemerkt
+	bytes  int
+}
+
+type gemerkt struct {
+	a   *crawler.Antwort
+	err error
+}
+
+const merkerMax = 32 << 20 // darüber wird nichts Neues festgehalten, nur noch abgerufen
+
+func (m *merker) Holen(ctx context.Context, adresse string) (*crawler.Antwort, error) {
+	if g, ok := m.seiten[adresse]; ok {
+		return g.a, g.err
+	}
+	a, err := m.h.Holen(ctx, adresse)
+	if a != nil {
+		m.bytes += len(a.Body)
+	}
+	if ctx.Err() == nil && m.bytes <= merkerMax {
+		m.seiten[adresse] = gemerkt{a, err}
+	}
+	return a, err
 }

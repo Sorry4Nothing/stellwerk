@@ -234,6 +234,15 @@ func TestTextObergrenzeUndWochenfrist(t *testing.T) {
 	a := &attrappe{seiten: map[string]string{}}
 	u := neueTextUmgebung(t, a)
 	u.e.Max = 2
+	// Gezählt werden die Karriereseiten; die Startseite für eine allgemeine Adresse kommt je Firma dazu.
+	karriere := func() (n int) {
+		for _, adr := range a.abgerufen {
+			if strings.HasSuffix(adr, "/jobs") {
+				n++
+			}
+		}
+		return n
+	}
 	for _, f := range []string{"Alpha", "Beta", "Gamma"} {
 		host := strings.ToLower(f) + ".example"
 		seite := "https://karriere." + host + "/jobs"
@@ -243,24 +252,24 @@ func TestTextObergrenzeUndWochenfrist(t *testing.T) {
 	}
 
 	u.e.Ergaenzen(context.Background())
-	if len(a.abgerufen) != 2 {
+	if karriere() != 2 {
 		t.Fatalf("Obergrenze 2, Abrufe %v", a.abgerufen)
 	}
 
 	// Gleich danach: die zwei sind erledigt, die dritte kommt dran.
 	u.e.Ergaenzen(context.Background())
-	if len(a.abgerufen) != 3 {
+	if karriere() != 3 {
 		t.Fatalf("dritte Firma fehlt, Abrufe %v", a.abgerufen)
 	}
 	// Nach 6 Tagen noch nichts, nach 8 Tagen wieder (höchstens 2 je Durchgang).
 	u.jetzt = u.jetzt.Add(6 * 24 * time.Hour)
 	u.e.Ergaenzen(context.Background())
-	if len(a.abgerufen) != 3 {
+	if karriere() != 3 {
 		t.Fatalf("vor Ablauf der Woche gesucht: %v", a.abgerufen)
 	}
 	u.jetzt = u.jetzt.Add(2 * 24 * time.Hour)
 	u.e.Ergaenzen(context.Background())
-	if len(a.abgerufen) != 5 {
+	if karriere() != 5 {
 		t.Fatalf("nach der Woche erwartet 2 weitere Abrufe, Abrufe %v", a.abgerufen)
 	}
 }

@@ -47,6 +47,7 @@ func (l StandardLeser) Lesen(seite *crawler.Antwort, q model.Quelle) []model.Neu
 		var stellen []model.NeueStelle
 		for _, p := range postings {
 			if s, ok := stelleAus(p, seite.URL, q, jetzt()); ok {
+				s.Weg = wegAusPosting(p, s, seite, len(postings) == 1)
 				stellen = append(stellen, s)
 			}
 		}
