@@ -18,6 +18,7 @@ export function versand(ueber: Partial<VersandDetail> = {}): VersandDetail {
     dossier_version: 2,
     datei: null,
     link: 'https://tannrain.example/jobs/1',
+    formular: null,
     ...ueber,
   };
 }
