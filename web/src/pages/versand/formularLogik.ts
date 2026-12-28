@@ -112,7 +112,7 @@ export function herkunft(f: FormularFeld): string {
     case 'antwort':
       return f.einwilligung ? 'von dir entschieden' : f.gemerkt ? 'von dir, für später gemerkt' : 'von dir';
     case 'regel':
-      return 'aus deinem Profil';
+      return f.gemerkt ? 'von dir, für später gemerkt' : 'aus deinem Profil';
     case 'zuordnung':
       return 'aus deinem Profil, vom lokalen Modell zugeordnet';
     case 'datei':
