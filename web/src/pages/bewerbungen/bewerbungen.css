@@ -40,6 +40,16 @@
 .bw-dran-gruen { background: var(--gruen); color: var(--bg); }
 .bw-dran-karte :focus-visible { outline-color: currentColor; }
 
+/* Firma und Stand stehen nebeneinander, das braucht zwei Kacheln. */
+.bw-dran-breit { grid-column: span 2; }
+.bw-dran-karte .bw-dran-versand { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--abstand-3); }
+.bw-dran-karte .versand-stand { color: inherit; }
+
+.bw-monat { color: var(--gedaempft); font-size: var(--schrift-s); font-variant-numeric: tabular-nums; }
+.bw-monat strong { color: var(--text); }
+.bw-sammeln { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--abstand-3); margin-bottom: var(--abstand-4); }
+.bw-versand { margin-top: var(--abstand-3); }
+
 /* Tafel: fünf gleich breite Spalten, alle so hoch wie die höchste */
 .bw-tafel {
   display: grid;
@@ -86,6 +96,7 @@
   text-align: left;
   font-weight: 650;
   line-height: 1.3;
+  max-width: 100%;
   overflow-wrap: inherit;
   hyphens: inherit;
 }

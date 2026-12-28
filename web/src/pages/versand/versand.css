@@ -1,0 +1,32 @@
+/* Versand prüfen und freigeben. Nur Tokens, Klassen mit Präfix «vs-». */
+.vs-seite { display: grid; grid-template-columns: minmax(0, 1fr) 21rem; gap: var(--abstand-4); align-items: start; }
+.vs-haupt, .vs-seitenspalte { display: grid; gap: var(--abstand-4); min-width: 0; }
+/* Der nächste Schritt bleibt beim Lesen eines langen Texts in Sicht. */
+.vs-seitenspalte { position: sticky; top: var(--abstand-4); }
+.vs-stapel { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--abstand-3); }
+.vs-stapel > .btn { justify-self: start; }
+.vs-stapel h2:focus { outline: none; }
+.vs-leise { color: var(--gedaempft); font-size: var(--schrift-s); }
+.vs-adresse { overflow-wrap: anywhere; }
+.vs-knoepfe { display: flex; flex-wrap: wrap; gap: var(--abstand-2); }
+.vs-warnung { color: var(--akzent-text); font-size: var(--schrift-s); font-weight: 650; }
+.vs-herkunft { display: grid; gap: var(--abstand-1); margin-top: calc(var(--abstand-2) * -1); color: var(--gedaempft); font-size: var(--schrift-s); }
+.vs-fehler { padding: var(--abstand-3) var(--abstand-4); background: var(--fehler-flaeche); color: var(--fehler-text); border-radius: var(--radius-m); }
+.vs-modus { margin-bottom: var(--abstand-4); padding: var(--abstand-3) var(--abstand-4); background: var(--flaeche-2); border-radius: var(--radius-m); }
+.dialog .vs-modus { margin-bottom: 0; }
+
+.vs-mail { display: grid; grid-template-columns: 6rem minmax(0, 1fr); gap: var(--abstand-3); margin: 0; }
+.vs-mail dt { color: var(--gedaempft); font-size: var(--schrift-s); }
+.vs-mail dd { margin: 0; overflow-wrap: anywhere; }
+.vs-text { white-space: pre-wrap; }
+
+.vs-teile { margin: 0; padding-left: 1.25rem; font-size: var(--schrift-s); overflow-wrap: anywhere; }
+
+.vs-zeit, .vs-gruppe { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--abstand-3); min-width: 0; margin: 0; padding: 0; border: 0; }
+.vs-gruppe { gap: 0; }
+.vs-zeit-felder { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: start; gap: var(--abstand-3); }
+
+.vs-auswahl { list-style: none; display: grid; margin: 0; padding: 0; }
+.vs-auswahl li { display: grid; padding: var(--abstand-2) 0; border-top: 1px solid var(--leiste-rand); }
+.vs-auswahl-text { display: grid; min-width: 0; }
+.vs-auswahl small { color: var(--gedaempft); font-weight: 400; }

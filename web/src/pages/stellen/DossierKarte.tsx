@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router';
 import { istReduziert } from '../../bewegung';
-import { dossierErzeugen, type JobDetail } from '../../api';
-import { Button, ButtonLink, datumCH, fehlerMeldung, zeitCH } from '../../ui';
+import { dossierErzeugen, useApi, versandLesen, type JobDetail } from '../../api';
+import { Button, ButtonLink, VersandAnzeige, datumCH, fehlerMeldung, zeitCH } from '../../ui';
 import { AussenLink } from './Bausteine';
 import { BeilagenBlock } from './Beilagen';
 import type { Dokument } from './DossierLesen';
@@ -25,6 +26,36 @@ function plusTage(iso: string, tage: number): Date {
 }
 
 const fehlerText = fehlerMeldung;
+
+/** Beilagen und Dossier ändern den Stand auf dem Server, darum still nachsehen. */
+const VERSAND_MS = 10_000;
+
+/** Stand des Versands. 404: für diese Stelle gibt es keinen. */
+function VersandBlock({ jobId, status, version, offen }: { jobId: number; status: string; version: number; offen: boolean }) {
+  const stand = useApi((signal) => versandLesen(jobId, { signal }), [jobId, status, version], { intervallMs: VERSAND_MS });
+  if (stand.zustand === 'laden' || (stand.zustand === 'fehler' && stand.fehler.status === 404)) return null;
+  // Schon beworben oder abgelaufen: ein Entwurf lädt nicht zu einem zweiten Versand ein.
+  if (!offen && stand.daten?.stand === 'entwurf') return null;
+  return (
+    <section className="stellen-beilagen" aria-labelledby="stellen-versand-titel">
+      <h3 id="stellen-versand-titel">Versand</h3>
+      {stand.zustand === 'fehler' ? (
+        <p className="stellen-gedaempft">Stand des Versands nicht geladen. {fehlerMeldung(stand.fehler)}</p>
+      ) : (
+        <>
+          <VersandAnzeige versand={stand.daten} />
+          {stand.daten.grund && <p>{stand.daten.grund}</p>}
+          {stand.daten.modus === 'test' && <p className="stellen-gedaempft">Testbetrieb: Mails gehen nur an deine eigene Adresse, nicht an die Firma.</p>}
+          {!offen && (
+            <p>
+              <Link to={`/bewerbungen/${jobId}/versand`}>Versand ansehen</Link>
+            </p>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
 
 export function DossierKarte({ job, onLesen, onBeworben, onGeaendert }: Props) {
   const neuestes = job.dossiers[0];
@@ -132,9 +163,16 @@ export function DossierKarte({ job, onLesen, onBeworben, onGeaendert }: Props) {
       )}
       {neuestes && !laeuft && <BeilagenBlock jobId={job.id} version={neuestes.version} />}
 
+      {neuestes && !laeuft && <VersandBlock jobId={job.id} status={job.status} version={neuestes.version} offen={offen} />}
+
       <div className="stellen-aktionen">
+        {neuestes && offen && (
+          <ButtonLink to={`/bewerbungen/${job.id}/versand`} variante="primaer">
+            Versand prüfen
+          </ButtonLink>
+        )}
         {offen && (
-          <Button variante="primaer" onClick={onBeworben}>
+          <Button variante={neuestes ? 'sekundaer' : 'primaer'} onClick={onBeworben}>
             Als beworben markieren
           </Button>
         )}

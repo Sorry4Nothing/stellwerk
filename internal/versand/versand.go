@@ -176,6 +176,15 @@ func (d *Dienst) Detail(ctx context.Context, jobID int64) (model.VersandDetail, 
 	if err != nil {
 		return out, err
 	}
+	if angaben[jobID].Weg.Art == "" && offen(j) {
+		// Sonst käme die Adresse aus dem Inserat erst mit dem nächsten Suchlauf.
+		if _, err := d.Store.WegeAusTextNachtragen(ctx); err != nil {
+			return out, err
+		}
+		if angaben, err = d.Store.VersandAngaben(ctx, []int64{jobID}); err != nil {
+			return out, err
+		}
+	}
 	a := angaben[jobID]
 	out.VersandKurz, _ = kurz(j, v, a)
 	out.Weg, out.WegBestaetigt = a.Weg, a.Fest

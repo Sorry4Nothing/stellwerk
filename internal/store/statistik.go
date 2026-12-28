@@ -11,9 +11,6 @@ import (
 	"github.com/Sorry4Nothing/stellwerk/internal/model"
 )
 
-// MonatsZiel ist das Ziel an Bewerbungen pro Monat. Vorerst fest, nicht einstellbar.
-const MonatsZiel = 8
-
 // MinBewerbungen: darunter sagen die Quoten noch wenig.
 const MinBewerbungen = 10
 
@@ -125,7 +122,7 @@ type Zaehler struct {
 type MonatsStand struct {
 	Monat  string `json:"monat"` // 2027-03
 	Anzahl int    `json:"anzahl"`
-	Ziel   int    `json:"ziel"`
+	Ziel   int    `json:"ziel"` // aus den Einstellungen, setzt die API
 }
 
 // GespraechEintrag ist eine Bewerbung, die zu einem Gespräch geführt hat.
@@ -277,7 +274,7 @@ func StatistikBerechnen(zeilen []BewerbungsZeile, jetzt time.Time, zeitraum stri
 		Zeitraum: zeitraum, MinBewerbungen: MinBewerbungen,
 		NachMatch: []Gruppe{}, NachQuelle: []Gruppe{}, ProWoche: []Zaehler{}, ProMonat: []Zaehler{},
 		Gespraeche: []GespraechEintrag{}, Stand: []StandZeile{},
-		Monat: MonatsStand{Monat: jetzt.In(loc).Format("2006-01"), Ziel: MonatsZiel},
+		Monat: MonatsStand{Monat: jetzt.In(loc).Format("2006-01")},
 	}
 
 	var alle, drin []bewerbung // alle: auch ausserhalb des Zeitraums (für die Zeitreihen)

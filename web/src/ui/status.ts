@@ -1,4 +1,4 @@
-import type { Status } from '../api/types';
+import type { Status, VersandStand } from '../api/types';
 
 export const STATUS_ALLE: readonly Status[] = [
   'gefunden',
@@ -32,4 +32,17 @@ export const STATUS_TON: Record<Status, 'neutral' | 'akzent' | 'blau' | 'gruen'>
   zusage: 'gruen',
   absage: 'neutral',
   passt_nicht: 'neutral',
+};
+
+export const VERSAND_NAMEN: Record<VersandStand, string> = {
+  entwurf: 'Entwurf',
+  frage_offen: 'Frage offen',
+  bereit: 'Bereit zur Freigabe',
+  geplant: 'Geplant',
+  laeuft: 'Wird verschickt',
+  verschickt: 'Verschickt',
+  von_hand: 'Von Hand nötig',
+  fehlgeschlagen: 'Fehlgeschlagen',
+  unklar: 'Unklar',
+  verpasst: 'Verpasst',
 };

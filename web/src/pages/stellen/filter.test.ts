@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { STANDARD, filterAusAdresse, filterInAdresse, grundfilter, istStandard, listenfilter, mailAdresse, mitAnsicht, pensumText, sichereAdresse, zahlenfilter, type Filter } from './filter';
+import { STANDARD, filterAusAdresse, filterInAdresse, grundfilter, istStandard, listenfilter, mailAdresse, mitAnsicht, pensumText, sichereAdresse, zahlenfilter, type Filter, textHinweis } from './filter';
 
 const mit = (teil: Partial<Filter>): Filter => ({ ...STANDARD, ...teil });
 const gesetzt = (o: object) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
@@ -75,4 +75,11 @@ describe('Hilfen', () => {
     expect(mailAdresse('jobs@alpha.example?bcc=x@y.example')).toBeNull();
     expect(mailAdresse('Telefon 000 000 00 00')).toBeNull();
   });
+});
+
+it('textHinweis sagt nur ohne Text etwas', () => {
+  expect(textHinweis({ text: 'Inserat', text_suche: 'laeuft' })).toBe('');
+  expect(textHinweis({ text: ' ', text_suche: 'laeuft' })).toBe('Text wird gesucht');
+  expect(textHinweis({ text: '', text_suche: 'nicht_gefunden' })).toBe('Kein Text gefunden');
+  expect(textHinweis({ text: '' })).toBe('Inserat-Text fehlt');
 });

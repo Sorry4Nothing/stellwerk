@@ -22,5 +22,11 @@ func (a *API) statistik(w http.ResponseWriter, r *http.Request) {
 		a.intern(w, r, err)
 		return
 	}
+	e, err := a.Einstellungen.Lesen(r.Context())
+	if err != nil {
+		a.intern(w, r, err)
+		return
+	}
+	st.Monat.Ziel = e.Monatsziel
 	json200(w, http.StatusOK, st)
 }

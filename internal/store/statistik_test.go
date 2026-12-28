@@ -47,9 +47,6 @@ func TestStatistikKeineDaten(t *testing.T) {
 		if st.ProWoche == nil || st.ProMonat == nil || st.Gespraeche == nil || st.NachQuelle == nil {
 			t.Errorf("%s: Listen müssen [] sein, nicht null", z)
 		}
-		if st.Monat.Ziel != MonatsZiel {
-			t.Errorf("Ziel = %d", st.Monat.Ziel)
-		}
 	}
 }
 

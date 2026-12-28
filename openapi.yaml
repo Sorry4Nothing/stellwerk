@@ -884,7 +884,7 @@ components:
           items: {$ref: "#/components/schemas/StatistikZaehler"}
         monat:
           type: object
-          description: "Bewerbungen im laufenden Monat gegen das Ziel (fest, nicht einstellbar)"
+          description: "Bewerbungen im laufenden Monat gegen das Monatsziel aus den Einstellungen"
           properties:
             monat: {type: string, description: "2027-03"}
             anzahl: {type: integer}
@@ -980,7 +980,7 @@ components:
           properties:
             aktiv: {type: boolean}
             zeiten: {type: array, maxItems: 8, items: {type: string, pattern: "^[0-2][0-9]:[0-5][0-9]$"}}
-        monatsziel: {type: integer, minimum: 0, maximum: 100, description: "Bewerbungen pro Monat, 0 = keines"}
+        monatsziel: {type: integer, minimum: 0, maximum: 100, description: "Bewerbungen pro Monat, Vorgabe 8, 0 = keines"}
         beilagen_standard: {type: array, items: {type: string}, description: "Beilagen für IT-Stellen, solange bei der Bewerbung nichts gewählt ist"}
         claude:
           type: object

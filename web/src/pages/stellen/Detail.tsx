@@ -5,6 +5,7 @@ import {
   jobLesen,
   quellenListe,
   useApi,
+  useTakt,
   type JobDetail,
   type JobPatch,
   type Quelle,
@@ -31,7 +32,7 @@ import {
 import { AussenLink } from './Bausteine';
 import { DossierKarte } from './DossierKarte';
 import { DossierLesen, type Dokument } from './DossierLesen';
-import { pensumText, sichereAdresse } from './filter';
+import { pensumText, sichereAdresse, textHinweis } from './filter';
 import './stellen.css';
 
 export default function StelleDetail() {
@@ -84,6 +85,7 @@ export default function StelleDetail() {
 }
 
 const fehlerText = fehlerMeldung;
+const TEXTSUCHE_MS = 10_000;
 
 function Inhalt({ start, quellen }: { start: JobDetail; quellen: Quelle[] }) {
   const [job, setJob] = useState(start);
@@ -94,6 +96,8 @@ function Inhalt({ start, quellen }: { start: JobDetail; quellen: Quelle[] }) {
   useSeitentitel(job.titel);
 
   const neuLesen = async () => setJob(await jobLesen(job.id));
+  // Solange der Server den Text sucht, still nachsehen. Ein Fehler lässt stehen, was da ist.
+  useTakt(job.text_suche === 'laeuft' && !job.text.trim() ? TEXTSUCHE_MS : undefined, () => void neuLesen().catch(() => undefined));
 
   async function aendern(patch: JobPatch): Promise<JobDetail | null> {
     setFehler('');
@@ -207,7 +211,7 @@ function Inhalt({ start, quellen }: { start: JobDetail; quellen: Quelle[] }) {
 
         <section>
           <h2 className="stellen-klein">Aus dem Inserat</h2>
-          <InseratText text={job.text} />
+          <InseratText job={job} />
         </section>
 
         <section>
@@ -283,9 +287,25 @@ const statusName = (s: string) => STATUS_NAMEN[s as Status] ?? s;
 const LANG = 1500;
 
 /** Inserat-Text als reiner Text: Zeilenumbrüche bleiben, HTML wird nie gerendert. */
-function InseratText({ text }: { text: string }) {
+function InseratText({ job }: { job: JobDetail }) {
+  const { text } = job;
   const [ganz, setGanz] = useState(false);
-  if (!text.trim()) return <p className="stellen-gedaempft">Zu dieser Stelle ist kein Text gespeichert.</p>;
+  if (!text.trim()) {
+    return (
+      <div role="status">
+        <p>
+          <strong>{textHinweis(job)}</strong>
+        </p>
+        <p className="stellen-gedaempft">
+          {job.text_suche === 'laeuft'
+            ? 'Sobald er da ist, steht er hier.'
+            : job.text_suche === 'nicht_gefunden' && job.fundorte?.length
+              ? 'Lies das Inserat über den Link bei «Fundorte».'
+              : 'Zu dieser Stelle ist kein Text gespeichert.'}
+        </p>
+      </div>
+    );
+  }
   const lang = text.length > LANG;
   return (
     <>

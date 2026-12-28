@@ -61,7 +61,11 @@ func (s *Store) WegeAusTextNachtragen(ctx context.Context) (int, error) {
 		}
 		if mail, _ := model.BewerbungsMail(text); mail != "" {
 			// Rang 1 ist eine Zusammenfassung oder von aussen eingetragen: kein Beleg für das Inserat selbst.
-			neu[id] = model.Bewerbungsweg{Art: model.WegMail, Adresse: mail, Fundstelle: model.FundstelleInserat, AusInserat: rang > model.TextRangZusammenfassung}
+			w := model.Bewerbungsweg{Art: model.WegMail, Adresse: mail, Fundstelle: model.FundstelleInserat, AusInserat: true}
+			if rang <= model.TextRangZusammenfassung {
+				w.Fundstelle, w.AusInserat = "Gespeicherter Text, nicht das Original", false
+			}
+			neu[id] = w
 		}
 	}
 	if err := rows.Err(); err != nil {

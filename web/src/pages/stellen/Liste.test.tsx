@@ -35,6 +35,14 @@ describe('Stellenliste', () => {
     });
   });
 
+  it('sagt bei jeder Stelle ohne Text, ob er gesucht wird, auch wenn sie schon einen Match hat', async () => {
+    stellenServer([stelle({ id: 1, text: '', text_suche: 'laeuft' }), stelle({ id: 2, titel: 'Support', text: '', text_suche: 'nicht_gefunden', match: null })]);
+    zeige(routen, '/stellen');
+    expect(await screen.findByText('Text wird gesucht')).toBeInTheDocument();
+    await userEvent.setup().click(reiter(/Noch nicht bewertet/));
+    expect(await screen.findByText('Kein Text gefunden')).toBeInTheDocument();
+  });
+
   it('kennzeichnet Vermittler, Abgelaufene und Aussortierte mit Worten', async () => {
     stellenServer(SAMMLUNG);
     zeige(routen, '/stellen?status=alle&aussortierte=1&abgelaufene=1');
@@ -173,7 +181,12 @@ describe('Nachladen', () => {
   });
 
   it('lädt beim Scrollen von selbst nach, nach einem Fehler nicht mehr', async () => {
-    let sichtbar: () => void = () => undefined;
+    let sichtbar: (() => void) | null = null;
+    // Der Beobachter meldet sich erst nach dem Zeichnen an.
+    const scrollen = async () => {
+      await waitFor(() => expect(sichtbar).not.toBeNull());
+      await act(async () => sichtbar?.());
+    };
     vi.stubGlobal(
       'IntersectionObserver',
       class {
@@ -182,7 +195,7 @@ describe('Nachladen', () => {
         }
         observe() {}
         disconnect() {
-          sichtbar = () => undefined;
+          sichtbar = null;
         }
       },
     );
@@ -190,13 +203,13 @@ describe('Nachladen', () => {
     const s = stellenServer(viele(160), { vor: (a) => (kaputt && a.pfad.includes('offset=100') ? json(500, { fehler: 'kaputt' }) : undefined) });
     zeige(routen, '/stellen');
     await screen.findByText('160 Stellen');
-    await act(async () => sichtbar());
+    await scrollen();
     await waitFor(() => expect(zeilen()).toHaveLength(100));
     kaputt = true;
-    await act(async () => sichtbar());
+    await scrollen();
     await screen.findByRole('alert');
     const vorher = s.aufrufe.length;
-    await act(async () => sichtbar());
+    expect(sichtbar).toBeNull();
     expect(s.aufrufe).toHaveLength(vorher);
   });
 });
