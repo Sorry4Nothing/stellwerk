@@ -843,6 +843,7 @@ components:
           properties:
             nachfassen: {type: boolean, description: "10 Tage nach «beworben» ohne Antwort"}
             tage_seit_bewerbung: {type: integer}
+            gespraech_gehabt: {type: boolean, description: "Es gibt oder gab ein Gespräch, auch wenn die Stelle inzwischen auf «absage» steht. Ein zurückgenommener Wechsel auf «gespraech» zählt nicht"}
             versand: {allOf: [{$ref: "#/components/schemas/VersandKurz"}], nullable: true, description: "null = nichts zu verschicken"}
     VersandKurz:
       type: object

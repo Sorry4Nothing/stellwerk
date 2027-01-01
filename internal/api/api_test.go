@@ -331,6 +331,37 @@ func TestBewerbungenEnthaltenVorgemerkte(t *testing.T) {
 	}
 }
 
+func TestBewerbungenSagenObEsEinGespraechGab(t *testing.T) {
+	for name, f := range map[string]struct {
+		schritte []string // PATCH nacheinander
+		gehabt   bool
+	}{
+		"direkte Absage":              {[]string{`{"status":"beworben"}`, `{"status":"absage"}`}, false},
+		"läuft":                       {[]string{`{"status":"beworben"}`, `{"status":"gespraech"}`}, true},
+		"Absage nach dem Gespräch":    {[]string{`{"status":"beworben"}`, `{"status":"gespraech"}`, `{"status":"absage"}`}, true},
+		"Zusage, dann Absage":         {[]string{`{"status":"gespraech"}`, `{"status":"zusage"}`, `{"status":"absage"}`}, true},
+		"Gespräch zurückgenommen":     {[]string{`{"status":"beworben"}`, `{"status":"gespraech"}`, `{"status":"beworben"}`, `{"status":"absage"}`}, false},
+		"Absage zurück, Gespräch weg": {[]string{`{"status":"gespraech"}`, `{"status":"absage"}`, `{"status":"gespraech"}`, `{"status":"beworben"}`, `{"status":"absage"}`}, false},
+		"Termin eingetragen":          {[]string{`{"status":"beworben","gespraech_am":"2027-01-10T09:00:00Z"}`, `{"status":"absage"}`}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			u := neueUmgebung(t, nil)
+			if rec := u.anfrage("POST", "/api/v1/jobs", `{"titel":"Dev","firma":"Muster AG"}`); rec.Code != http.StatusCreated {
+				t.Fatalf("anlegen: %d %s", rec.Code, rec.Body)
+			}
+			for _, s := range f.schritte {
+				if rec := u.anfrage("PATCH", "/api/v1/jobs/1", s); rec.Code != http.StatusOK {
+					t.Fatalf("%s: %d %s", s, rec.Code, rec.Body)
+				}
+			}
+			apps := lies[[]bewerbung](t, u.anfrage("GET", "/api/v1/applications", ""))
+			if len(apps) != 1 || apps[0].GespraechGehabt != f.gehabt {
+				t.Fatalf("gespraech_gehabt: erwartet %v, bekam %+v", f.gehabt, apps)
+			}
+		})
+	}
+}
+
 func TestTextRangUndPatchText(t *testing.T) {
 	u := neueUmgebung(t, nil)
 	// Der Client kann den Rang nicht vorgeben: unbekanntes Feld, und der Server setzt Rang 1.

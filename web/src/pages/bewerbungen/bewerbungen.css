@@ -1,4 +1,4 @@
-/* Bewerbungen: Tafel, Zeitachse, «Jetzt dran», Seitenpanel. Nur Tokens, keine festen Farben. */
+/* Bewerbungen: Ablauf (Sankey), Zeitachse, «Jetzt dran», Seitenpanel. Nur Tokens, keine festen Farben. */
 
 .bw-ansicht { display: flex; flex-wrap: wrap; align-items: center; gap: var(--abstand-3); }
 .bw-ansicht .segment legend {
@@ -51,33 +51,47 @@
 .bw-sammeln { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--abstand-3); margin-bottom: var(--abstand-4); }
 .bw-versand { margin-top: var(--abstand-3); }
 
-/* Tafel: fünf gleich breite Spalten, alle so hoch wie die höchste */
-.bw-tafel {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 0.625rem;
-}
-.bw-spalte {
-  min-height: 19rem;
-  padding: 0.625rem;
-  background: var(--flaeche);
-  border-radius: var(--radius-l);
-  outline: 2px solid transparent;
-}
-.bw-spalte[data-ziel] { outline: 2px dashed var(--akzent-text); outline-offset: -2px; }
-.bw-spalte-kopf {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--abstand-2);
-  padding: var(--abstand-2) var(--abstand-2) var(--abstand-3);
+/* Sankey: Ströme durchscheinend, Balken voll. Name und Anzahl stehen an jeder Stufe, die Farbe allein sagt nichts. */
+.bw-ablauf { margin-bottom: var(--abstand-5); }
+.bw-sankey { display: block; }
+.bw-stufe, .bw-strom { fill: var(--stufe); cursor: pointer; }
+.bw-strom { fill-opacity: 0.38; transition: fill-opacity 0.12s; }
+.bw-strom[data-blass] { fill-opacity: 0.14; }
+.bw-strom:hover { fill-opacity: 0.6; }
+.bw-stufe-alle { --stufe: var(--text); }
+.bw-stufe-beworben, .bw-stufe-antwort, .bw-stufe-wartet { --stufe: var(--blau); }
+.bw-stufe-gespraech, .bw-stufe-laeuft, .bw-stufe-zusage { --stufe: var(--gruen); }
+.bw-stufe-dossier { --stufe: var(--akzent); }
+.bw-stufe-vorgemerkt, .bw-stufe-absage, .bw-stufe-absage_gespraech { --stufe: var(--rahmen); }
+.bw-stufe-knopf {
+  height: 1.5rem; /* WCAG 2.5.8: mindestens 24 px */
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  white-space: nowrap;
   font-size: var(--schrift-s);
+  text-underline-offset: 0.25em;
 }
+.bw-stufe-knopf:hover { text-decoration: underline; }
+.bw-stufe-knopf[aria-pressed='true'] { font-weight: 650; text-decoration: underline; text-decoration-thickness: 2px; }
+.bw-sankey foreignObject { overflow: visible; } /* sonst fehlt der Fokusring */
+
+.bw-liste-kopf { margin-bottom: var(--abstand-3); scroll-margin-bottom: 14rem; font-size: var(--schrift-l); }
 .bw-anzahl { color: var(--gedaempft); font-weight: 400; }
-.bw-karten { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--abstand-2); list-style: none; margin: 0; padding: 0; }
+.bw-karten {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: var(--abstand-2);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
 .bw-karte {
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  align-content: start;
   padding: var(--abstand-3);
   background: var(--flaeche-2);
   border-radius: var(--radius-m);
@@ -86,8 +100,7 @@
   transition: background 0.12s;
 }
 .bw-karte:hover { background: color-mix(in srgb, var(--flaeche-2), var(--text) 5%); }
-.bw-karte[data-zieht] { opacity: 0.5; }
-.bw-karte-titel { padding-right: 1.25rem; font-size: var(--schrift-s); }
+.bw-karte-titel { font-size: var(--schrift-s); }
 .bw-karte-titel button {
   display: block;
   min-height: 1.5rem;
@@ -119,25 +132,6 @@
   text-underline-offset: 0.2em;
 }
 .bw-schritt:hover { color: var(--text); }
-/* Nur am Griff lässt sich eine Karte ziehen, nur dort zeigt der Mauszeiger die Hand. */
-.bw-griff {
-  position: absolute;
-  top: var(--abstand-2);
-  right: var(--abstand-1);
-  display: grid;
-  place-items: center;
-  width: 1.5rem;
-  height: 1.75rem;
-  border-radius: var(--radius-s);
-  color: var(--gedaempft);
-  opacity: 0.5;
-  cursor: grab;
-  transition: opacity 0.12s, background 0.12s;
-}
-.bw-griff:active { cursor: grabbing; }
-.bw-karte:hover .bw-griff { opacity: 1; }
-.bw-griff:hover { background: var(--aktiv); color: var(--text); }
-
 /* Zeitachse */
 .bw-zeit { padding: 0 var(--abstand-5) var(--abstand-1); }
 .bw-zeit-liste, .bw-legende { list-style: none; margin: 0; padding: 0; }

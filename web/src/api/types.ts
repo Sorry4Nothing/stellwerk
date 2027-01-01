@@ -93,6 +93,8 @@ export interface Bewerbung extends Job {
   /** 10 Tage nach «beworben» ohne Antwort */
   nachfassen: boolean;
   tage_seit_bewerbung: number;
+  /** Es gibt oder gab ein Gespräch, auch wenn die Stelle inzwischen auf «absage» steht */
+  gespraech_gehabt: boolean;
   /** null = für diese Bewerbung gibt es noch nichts zu verschicken */
   versand?: VersandKurz | null;
 }

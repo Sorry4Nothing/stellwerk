@@ -16,11 +16,12 @@ var bewerbungsStatus = []model.Status{
 	model.StatusGespraech, model.StatusZusage, model.StatusAbsage,
 }
 
-// bewerbung ist eine Stelle im Bewerbungsablauf, dazu der Nachfass-Hinweis.
+// bewerbung ist eine Stelle im Bewerbungsablauf, dazu der Nachfass-Hinweis und ob es ein Gespräch gab.
 type bewerbung struct {
 	model.Job
 	Nachfassen        bool               `json:"nachfassen"`
 	TageSeitBewerbung int                `json:"tage_seit_bewerbung"` // 0, solange nicht beworben
+	GespraechGehabt   bool               `json:"gespraech_gehabt"`    // auch nach einer Absage
 	Versand           *model.VersandKurz `json:"versand"`             // null = nichts zu verschicken
 }
 
@@ -44,10 +45,15 @@ func (a *API) bewerbungen(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	gespraech, err := a.Store.GespraechGehabt(r.Context())
+	if err != nil {
+		a.intern(w, r, err)
+		return
+	}
 	jetzt := a.Jetzt()
 	out := make([]bewerbung, 0, len(jobs))
 	for _, j := range jobs {
-		b := bewerbung{Job: j}
+		b := bewerbung{Job: j, GespraechGehabt: gespraech[j.ID]}
 		if j.BeworbenAm != nil {
 			b.TageSeitBewerbung = int(jetzt.Sub(*j.BeworbenAm).Hours() / 24)
 			b.Nachfassen = j.Status == model.StatusBeworben && j.AntwortAm == nil && b.TageSeitBewerbung >= NachfassenNachTagen

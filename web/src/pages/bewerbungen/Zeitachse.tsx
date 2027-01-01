@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
 import type { Bewerbung } from '../../api';
 import { datumCH } from '../../ui';
 import { achse, balken, firmaOderTitel, statusZeile, zeilenRang, type BalkenArt } from './logik';
+import { useBreite } from './useBreite';
 
 /** Höhe einer Zeile in Pixel, gleich wie `.bw-zeit-zeile` im CSS. Die Zeichnung ist 1:1 in Pixeln, damit die Schrift nicht mitskaliert. */
 const ZEILE = 56;
@@ -12,22 +12,6 @@ const BALKEN_NAME: Record<BalkenArt, string> = {
   dran: 'Du bist dran',
   gespraech: 'Gespräch oder Zusage',
 };
-
-/** Breite des Elements in Pixel, nachgeführt bei jeder Grössenänderung. Ohne ResizeObserver (Tests) bleibt der Startwert. */
-function useBreite<T extends HTMLElement>(start: number) {
-  const ref = useRef<T>(null);
-  const [breite, setBreite] = useState(start);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
-    const messen = () => setBreite(Math.max(1, Math.floor(el.getBoundingClientRect().width)));
-    messen();
-    const beobachter = new ResizeObserver(messen);
-    beobachter.observe(el);
-    return () => beobachter.disconnect();
-  }, []);
-  return [ref, breite] as const;
-}
 
 interface Props {
   liste: readonly Bewerbung[];

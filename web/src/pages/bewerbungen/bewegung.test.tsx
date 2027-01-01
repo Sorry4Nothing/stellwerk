@@ -24,7 +24,7 @@ interface Spiel {
 let daten: Bewerbung[];
 let spiele: Spiel[];
 
-/** jsdom hat weder Web Animations noch ein Layout: beides wird nachgebildet. */
+/** jsdom hat keine Web Animations: sie werden nachgebildet. */
 function bewegungAn() {
   spiele = [];
   Object.defineProperty(Element.prototype, 'animate', {
@@ -35,20 +35,6 @@ function bewegungAn() {
       const cancel = vi.fn(() => ende());
       spiele.push({ ziel: this, keyframes, opt, cancel, ende });
       return { cancel, finished, playState: 'running' };
-    },
-  });
-  // Platz einer Karte: Spalte mal 200, Zeile mal 100.
-  Object.defineProperty(HTMLElement.prototype, 'offsetLeft', {
-    configurable: true,
-    get(this: HTMLElement) {
-      const s = this.closest('.bw-spalte');
-      return s ? [...s.parentElement!.children].indexOf(s) * 200 : 0;
-    },
-  });
-  Object.defineProperty(HTMLElement.prototype, 'offsetTop', {
-    configurable: true,
-    get(this: HTMLElement) {
-      return this.matches('li.bw-karte') ? 50 + [...this.parentElement!.children].indexOf(this) * 100 : 0;
     },
   });
 }
@@ -89,10 +75,6 @@ function zeige() {
   );
 }
 
-const spalte = (name: string) => screen.getByRole('region', { name: new RegExp(`^${name}`) });
-const karte = (titel: string) => screen.getByRole('button', { name: titel }).closest('li')!;
-const gehoben = () => spiele.filter((s) => s.keyframes.some((k) => String(k.transform).includes('scale(1.05)')));
-const zaehlerSprung = () => spiele.filter((s) => s.ziel.classList.contains('bw-anzahl'));
 const station = (i: number) => document.querySelector(`[data-station="${i}"]`)!;
 
 beforeEach(() => {
@@ -101,7 +83,7 @@ beforeEach(() => {
     bewerbung(2, { titel: 'Junior Softwareentwickler/-in', status: 'dossier_bereit', beworben_am: null }),
     bewerbung(3, { titel: 'Full-Stack-Entwickler/-in', firma: 'Kornfeld Logistik AG', status: 'gespraech', antwort_am: '2026-12-17T12:00:00Z', gespraech_am: '2026-12-28T13:00:00Z' }),
     bewerbung(4, { titel: 'IT-Allrounder/-in', firma: 'Marchwerk AG', status: 'absage', antwort_am: '2026-12-19T12:00:00Z' }),
-    bewerbung(5, { titel: 'IT-Support/-in', firma: 'Birkenau Handels AG', beworben_am: '2026-12-20T12:00:00Z' }), // steht unter Karte 1
+    bewerbung(5, { titel: 'IT-Support/-in', firma: 'Birkenau Handels AG', beworben_am: '2026-12-20T12:00:00Z' }),
   ];
   api();
   bewegungAn();
@@ -110,77 +92,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
   delete (Element.prototype as { animate?: unknown }).animate;
-  delete (HTMLElement.prototype as { offsetLeft?: unknown }).offsetLeft;
-  delete (HTMLElement.prototype as { offsetTop?: unknown }).offsetTop;
-});
-
-describe('Karte verschieben', () => {
-  it('hebt die Karte ab, gleitet sie an den Platz, lässt die anderen nachrücken und lässt die Zähler orange springen', async () => {
-    const user = userEvent.setup();
-    zeige();
-    await user.click(await screen.findByRole('button', { name: /^Als Gespräch markieren: ICT Supporter/ }));
-    await waitFor(() => expect(within(spalte('Gespräch')).getByRole('button', { name: 'ICT Supporter/-in' })).toBeInTheDocument());
-
-    const heben = gehoben();
-    expect(heben).toHaveLength(1);
-    expect(heben[0]!.ziel).toBe(karte('ICT Supporter/-in'));
-    expect(heben[0]!.opt.duration).toBe(550); // abheben 0,2 s + gleiten 0,35 s
-    expect(heben[0]!.keyframes[1]).toMatchObject({ transform: expect.stringContaining('rotate(-1.5deg)'), offset: 200 / 550 });
-    // Die Karte unter der abgehobenen rückt nach oben, die in «Gespräch» macht Platz; beide ohne Anheben.
-    const nachrueck = spiele.filter((s) => s.opt.duration === 380);
-    expect(nachrueck.map((s) => s.ziel)).toEqual([karte('IT-Support/-in'), karte('Full-Stack-Entwickler/-in')]);
-    expect(nachrueck[0]!.keyframes[0]).toMatchObject({ transform: 'translate(0px, 100px)' });
-    // Beide betroffenen Spalten: Zähler springen (nicht hochzählen: der Text ist sofort der neue).
-    expect(zaehlerSprung()).toHaveLength(2);
-    expect(zaehlerSprung()[0]!.keyframes[0]).toMatchObject({ transform: 'translateY(-8px)', color: 'var(--akzent-text)' });
-    expect(within(spalte('Gespräch')).getByLabelText('2 Stellen')).toHaveTextContent('2');
-  });
-
-  it('bewegt sich auch beim Statuswechsel über das Menü im Seitenpanel', async () => {
-    const user = userEvent.setup();
-    zeige();
-    await user.click(await screen.findByRole('button', { name: 'ICT Supporter/-in' }));
-    const panel = await screen.findByRole('complementary');
-    await waehle(user, 'Status ändern', 'Dossier bereit', within(panel));
-    await waitFor(() => expect(gehoben()).toHaveLength(1));
-  });
-
-  it('lässt beim stillen Nachladen alles stehen, auch wenn sich ein Status geändert hat', async () => {
-    zeige();
-    await screen.findByRole('button', { name: 'ICT Supporter/-in' });
-    daten[0]!.status = 'gespraech'; // von aussen geändert
-    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 120_000 });
-    await act(async () => {
-      document.dispatchEvent(new Event('visibilitychange'));
-    });
-    vi.useRealTimers();
-    await waitFor(() => expect(within(spalte('Gespräch')).getByRole('button', { name: 'ICT Supporter/-in' })).toBeInTheDocument());
-    expect(spiele.filter((s) => !s.ziel.closest('.bw-zusage'))).toHaveLength(0);
-  });
-
-  it('gleitet die Karte zurück und meldet es, wenn das Speichern scheitert; der Status bleibt', async () => {
-    api({ patchFehler: true });
-    const user = userEvent.setup();
-    zeige();
-    await user.click(await screen.findByRole('button', { name: /^Als beworben markieren/ }));
-    expect(await screen.findByText(/konnte nicht verschoben werden\. Kaputt/)).toBeInTheDocument();
-    expect(within(spalte('Dossier bereit')).getByRole('button', { name: 'Junior Softwareentwickler/-in' })).toBeInTheDocument();
-    expect(daten[1]!.status).toBe('dossier_bereit');
-    // einmal hin, einmal zurück
-    await waitFor(() => expect(gehoben()).toHaveLength(2));
-    expect(gehoben()[0]!.ziel).not.toBe(gehoben()[1]!.ziel); // jedes Mal eine frische Karte in der anderen Spalte
-    expect(screen.queryByRole('status', { name: /Zusage/ })).not.toBeInTheDocument();
-  });
-
-  it('zeigt bei «Bewegung reduzieren» den Endzustand sofort, ohne Animation', async () => {
-    reduziert();
-    const user = userEvent.setup();
-    zeige();
-    await user.click(await screen.findByRole('button', { name: /^Als beworben markieren/ }));
-    await waitFor(() => expect(within(spalte('Beworben')).getByRole('button', { name: 'Junior Softwareentwickler/-in' })).toBeInTheDocument());
-    expect(spiele).toHaveLength(0);
-    expect(karte('Junior Softwareentwickler/-in').style.zIndex).toBe('');
-  });
 });
 
 describe('Zusage', () => {
@@ -288,7 +199,7 @@ describe('Zusage', () => {
       document.dispatchEvent(new Event('visibilitychange'));
     });
     vi.useRealTimers();
-    await waitFor(() => expect(within(spalte('Entschieden')).getByRole('button', { name: 'ICT Supporter/-in' })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Zusage 2/ })).toBeInTheDocument());
     expect(screen.queryByText('Zusage eingetragen')).not.toBeInTheDocument();
     expect(spiele).toHaveLength(0);
   });

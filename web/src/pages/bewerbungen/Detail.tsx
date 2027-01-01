@@ -106,7 +106,7 @@ function verlaufText(v: Verlauf): string {
   return v.notiz ? `${name}: ${v.notiz}` : name;
 }
 
-/** Seitenpanel mit Hinweis, nächsten Schritten, Verlauf. Nicht modal: die Tafel dahinter bleibt erreichbar. */
+/** Seitenpanel mit Hinweis, nächsten Schritten, Verlauf. Nicht modal: die Seite dahinter bleibt erreichbar. */
 export function Detail({ b, jetzt, version, onSchliessen, onVerschieben, onVonHand }: Props) {
   const titelId = useId();
   const panel = useRef<HTMLElement>(null);

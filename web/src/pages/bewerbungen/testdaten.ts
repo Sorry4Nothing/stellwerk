@@ -32,6 +32,7 @@ export function bewerbung(id: number, ueber: Partial<Bewerbung> = {}): Bewerbung
     gespraech_ort: '',
     nachfassen: false,
     tage_seit_bewerbung: 0,
+    gespraech_gehabt: false,
     ...ueber,
   };
 }

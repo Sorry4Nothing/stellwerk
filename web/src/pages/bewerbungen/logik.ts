@@ -19,24 +19,6 @@ export const SPALTEN_NAMEN: Record<(typeof SPALTEN)[number], string> = {
   absage: 'Absage',
 };
 
-export interface TafelSpalte {
-  id: string;
-  name: string;
-  /** Welche Status in dieser Spalte stehen. */
-  stati: readonly Status[];
-  /** Status, den eine hierher gezogene Karte bekommt. null: Ziehen geht nicht (Zusage oder Absage wählt man mit dem Knopf). */
-  ziel: Status | null;
-}
-
-/** Die fünf Spalten der Tafel wie im Design. «Antwort» steht bei «Beworben», «Zusage» und «Absage» bei «Entschieden». */
-export const TAFEL: readonly TafelSpalte[] = [
-  { id: 'vorgemerkt', name: 'Vorgemerkt', stati: ['gefunden'], ziel: 'gefunden' },
-  { id: 'dossier', name: 'Dossier bereit', stati: ['dossier_bereit'], ziel: 'dossier_bereit' },
-  { id: 'beworben', name: 'Beworben', stati: ['beworben', 'antwort'], ziel: 'beworben' },
-  { id: 'gespraech', name: 'Gespräch', stati: ['gespraech'], ziel: 'gespraech' },
-  { id: 'entschieden', name: 'Entschieden', stati: ['zusage', 'absage'], ziel: null },
-];
-
 /** Nächste Schritte je Status; der erste steht als Knopf auf der Karte. */
 export const SCHRITTE: Partial<Record<Status, { ziel: Status; label: string }[]>> = {
   gefunden: [{ ziel: 'dossier_bereit', label: 'Als bereit markieren' }],
