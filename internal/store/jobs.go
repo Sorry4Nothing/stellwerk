@@ -503,6 +503,29 @@ func (s *Store) Verlauf(ctx context.Context, jobID int64) ([]model.Verlauf, erro
 	return out, rows.Err()
 }
 
+// GespraechGehabt nennt die Stellen, bei denen es ein Gespräch gibt oder gab, auch wenn sie inzwischen auf «Absage» stehen.
+// Massgebend ist der letzte Schritt weg von «Gespräch»: Führt er nicht zu einem Entscheid, war es ein Rückgängig.
+func (s *Store) GespraechGehabt(ctx context.Context) (map[int64]bool, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id FROM job j
+		WHERE j.gespraech_am IS NOT NULL OR j.status = ?
+		   OR (SELECT v.nach FROM status_verlauf v WHERE v.job_id = j.id AND v.von = ? AND v.nach <> v.von
+		       ORDER BY v.id DESC LIMIT 1) IN (?, ?)`,
+		model.StatusGespraech, model.StatusGespraech, model.StatusZusage, model.StatusAbsage)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]bool{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out[id] = true
+	}
+	return out, rows.Err()
+}
+
 // gefunden macht aus «0 Zeilen geändert» den Fehler ErrNichtGefunden.
 func gefunden(res sql.Result, err error) error {
 	if err != nil {

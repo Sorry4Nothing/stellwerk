@@ -76,12 +76,12 @@ func aufbau(t *testing.T, modus string) *umgebung {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { conn.Close() })
-	st := store.New(conn)
+	u := &umgebung{t: t, conn: conn, uhr: time.Now().Truncate(time.Second), beilagen: []string{"Zeugnis.pdf"}, dos: &dossiers{ordner: t.TempDir(), quelle: "dossier:beilagen"}}
+	st := store.NewMitUhr(conn, func() time.Time { return u.uhr }) // dieselbe Uhr wie der Dienst
 	zone, err := time.LoadLocation("Europe/Zurich")
 	if err != nil {
 		t.Fatal(err)
 	}
-	u := &umgebung{t: t, conn: conn, uhr: time.Now().Truncate(time.Second), beilagen: []string{"Zeugnis.pdf"}, dos: &dossiers{ordner: t.TempDir(), quelle: "dossier:beilagen"}}
 	u.Dienst = Neu(Angaben{Store: st, Dossiers: u.dos, DatenOrdner: t.TempDir(), Zone: zone,
 		Konfig: config.Versand{User: "ich@muster.example", Passwort: "geheim", Modus: modus},
 		Beilagen: func(context.Context, int64) (model.BeilagenWahl, error) {

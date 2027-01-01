@@ -20,7 +20,12 @@ type Store struct {
 
 // New erstellt einen Store auf einer geöffneten Datenbank (siehe package db).
 func New(d *sql.DB) *Store {
-	return &Store{db: d, jetzt: func() time.Time { return time.Now().UTC() }}
+	return NewMitUhr(d, time.Now)
+}
+
+// NewMitUhr nimmt die Zeit von jetzt statt von der Systemuhr. Für Tests anderer Pakete mit fester Uhr.
+func NewMitUhr(d *sql.DB, jetzt func() time.Time) *Store {
+	return &Store{db: d, jetzt: func() time.Time { return jetzt().UTC() }}
 }
 
 // Zeiten liegen als RFC-3339-Text in der Datenbank.

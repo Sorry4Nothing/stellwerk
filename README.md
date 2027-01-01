@@ -14,7 +14,7 @@ Dunkles Dashboard mit erfundenen Beispieldaten (Firmen, Orte und Personen gibt e
 
 ![Stellen: Liste der noch nicht beworbenen Stellen mit Match in Prozent, Firma, Ort, Pensum und Funddatum](docs/bilder/stellen.png)
 
-![Bewerbungen: Tafel mit den Spalten Vorgemerkt, Dossier bereit, Beworben, Gespräch und Entschieden, oben die Hinweise zum Nachfassen und zu anstehenden Gesprächen](docs/bilder/bewerbungen.png)
+![Bewerbungen: Sankey-Diagramm von allen Stellen über Beworben und Gespräch bis zur Zusage oder Absage, oben die Hinweise zum Nachfassen und zu anstehenden Gesprächen](docs/bilder/bewerbungen.png)
 
 ![Statistik: Quoten von der Bewerbung bis zur Zusage, Stand der Bewerbungen, Antwortdauer, Gesprächsquote nach Match und Quelle, Bewerbungen pro Monat](docs/bilder/statistik.png)
 

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -77,34 +77,61 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-const spalte = (name: string) => screen.getByRole('region', { name: new RegExp(`^${name}`) });
+const stufe = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name} \\d`) });
+const liste = (name: string) => screen.getByRole('region', { name: new RegExp(`^${name} \\d`) });
+const titel = (name: string) => within(liste(name)).getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
 
-describe('Tafel', () => {
-  it('zeigt die Karten in den Spalten ihres Status mit Anzahl', async () => {
+describe('Ablauf', () => {
+  it('zeigt jede Stufe mit Anzahl und darunter alle Stellen, das Dringende zuerst', async () => {
     zeige();
-    const beworben = await screen.findByRole('region', { name: /^Beworben/ });
-    expect(within(beworben).getByRole('button', { name: 'ICT Supporter/-in' })).toBeInTheDocument();
-    expect(within(beworben).getByText('12 Tage ohne Antwort')).toBeInTheDocument();
-    expect(within(spalte('Dossier bereit')).getByText('Bereit zum Abschicken')).toBeInTheDocument();
-    expect(within(spalte('Gespräch')).getByText(/^Mo 28\.12\., \d\d:\d\d$/)).toBeInTheDocument();
-    expect(within(spalte('Entschieden')).getByRole('button', { name: 'IT-Allrounder/-in' })).toBeInTheDocument();
-    expect(within(spalte('Entschieden')).getByText('Absage')).toBeInTheDocument();
-    expect(within(spalte('Vorgemerkt')).getByRole('button', { name: 'ICT-Techniker/-in' })).toBeInTheDocument();
-    expect(within(spalte('Vorgemerkt')).getByText('Dossier-Text liegt vor')).toBeInTheDocument();
-    // Fünf Spalten wie im Design, in dieser Reihenfolge; Antwort steht bei «Beworben».
-    const spalten = screen.getAllByRole('region').filter((r) => r.className.includes('bw-spalte'));
-    expect(spalten.map((r) => within(r).getByRole('heading', { level: 2 }).textContent)).toEqual([
-      'Vorgemerkt1', 'Dossier bereit1', 'Beworben1', 'Gespräch1', 'Entschieden1',
+    await screen.findByRole('group', { name: 'Ablauf der Bewerbungen' });
+    const knoepfe = within(screen.getByRole('group', { name: 'Ablauf der Bewerbungen' })).getAllByRole('button');
+    expect(knoepfe.map((k) => k.textContent)).toEqual([
+      'Alle Stellen 5 Stellen',
+      'Beworben 3 Stellen',
+      'Gespräch 1 Stelle, aus «Beworben»',
+      'Läuft noch 1 Stelle, aus «Gespräch»',
+      'Wartet auf Antwort 1 Stelle, aus «Beworben»',
+      'Absage 1 Stelle, aus «Beworben»',
+      'Dossier bereit 1 Stelle',
+      'Vorgemerkt 1 Stelle',
     ]);
+    expect(stufe('Alle Stellen')).toHaveAttribute('aria-pressed', 'true');
+    expect(titel('Alle Stellen')).toEqual([
+      'ICT Supporter/-in', 'Full-Stack-Entwickler/-in', 'Junior Softwareentwickler/-in', 'ICT-Techniker/-in', 'IT-Allrounder/-in',
+    ]);
+    expect(within(liste('Alle Stellen')).getByText('12 Tage ohne Antwort')).toBeInTheDocument();
+    expect(within(liste('Alle Stellen')).getByText(/^Mo 28\.12\., \d\d:\d\d$/)).toBeInTheDocument();
   });
 
-  it('stellt das Dringende nach oben und lässt «Antwort» bei «Beworben» stehen', async () => {
-    daten.push(bewerbung(6, { titel: 'Applikationsentwickler/-in', firma: 'Albisblick Versicherung', status: 'antwort', antwort_am: '2026-12-19T12:00:00Z' }));
-    daten.unshift(bewerbung(7, { titel: 'Frisch beworben', beworben_am: '2026-12-21T12:00:00Z' }));
+  it('ein Klick auf eine Stufe zeigt nur ihre Stellen, «Alle Stellen» wieder alle', async () => {
+    const user = userEvent.setup();
     zeige();
-    const beworben = await screen.findByRole('region', { name: /^Beworben/ });
-    const titel = within(beworben).getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
-    expect(titel).toEqual(['ICT Supporter/-in', 'Frisch beworben', 'Applikationsentwickler/-in']); // 12 Tage still, wartet, Antwort
+    await screen.findByRole('group', { name: 'Ablauf der Bewerbungen' });
+    await user.click(stufe('Beworben'));
+    expect(stufe('Beworben')).toHaveAttribute('aria-pressed', 'true');
+    expect(titel('Beworben')).toEqual(['ICT Supporter/-in', 'Full-Stack-Entwickler/-in', 'IT-Allrounder/-in']);
+    await user.click(stufe('Alle Stellen'));
+    expect(titel('Alle Stellen')).toHaveLength(5);
+  });
+
+  it('ein Klick auf den Strom tut dasselbe wie die Stufe', async () => {
+    const user = userEvent.setup();
+    zeige();
+    await screen.findByRole('group', { name: 'Ablauf der Bewerbungen' });
+    await user.click(document.querySelector('path.bw-stufe-absage')!);
+    expect(titel('Absage')).toEqual(['IT-Allrounder/-in']);
+    expect(document.querySelector('path.bw-stufe-absage')).not.toHaveAttribute('data-blass');
+    expect(document.querySelector('path.bw-stufe-gespraech')).toHaveAttribute('data-blass');
+  });
+
+  it('trennt die Absage nach einem Gespräch von der direkten', async () => {
+    daten.push(bewerbung(6, { titel: 'Applikationsentwickler/-in', status: 'absage', gespraech_gehabt: true }));
+    const user = userEvent.setup();
+    zeige();
+    await screen.findByRole('group', { name: 'Ablauf der Bewerbungen' });
+    await user.click(stufe('Absage nach Gespräch'));
+    expect(titel('Absage nach Gespräch')).toEqual(['Applikationsentwickler/-in']);
   });
 
   it('«Als bereit markieren» setzt «Vorgemerkt» auf «Dossier bereit»', async () => {
@@ -123,85 +150,48 @@ describe('Tafel', () => {
     expect(within(dran).getByRole('link', { name: /Tannrain Software GmbH, liegt bereit/ })).toHaveAttribute('href', '/stellen/2');
   });
 
-  it('verschiebt per Knopf, meldet es und nimmt es auf Wunsch zurück', async () => {
+  it('wechselt den Status per Knopf, meldet es und nimmt es auf Wunsch zurück', async () => {
     const user = userEvent.setup();
     zeige();
     await user.click(await screen.findByRole('button', { name: /^Als beworben markieren/ }));
     expect(patches()).toEqual([['/api/v1/jobs/2', { status: 'beworben' }]]);
     expect(await screen.findByText('Tannrain Software GmbH ist jetzt bei «Beworben».')).toBeInTheDocument();
-    await waitFor(() => expect(within(spalte('Beworben')).getByRole('button', { name: 'Junior Softwareentwickler/-in' })).toBeInTheDocument());
+    await waitFor(() => expect(stufe('Beworben')).toHaveTextContent('Beworben 4'));
 
     await user.click(screen.getByRole('button', { name: 'Rückgängig' }));
-    await waitFor(() => expect(within(spalte('Dossier bereit')).getByRole('button', { name: 'Junior Softwareentwickler/-in' })).toBeInTheDocument());
+    await waitFor(() => expect(stufe('Dossier bereit')).toHaveTextContent('Dossier bereit 1'));
     expect(patches()[1]).toEqual(['/api/v1/jobs/2', { status: 'dossier_bereit', status_notiz: 'Rückgängig gemacht' }]);
   });
 
-  it('lässt den Fokus bei der Karte, wenn sie nach dem Knopf in die nächste Spalte zieht', async () => {
+  it('behält den Fokus in der Liste, auch wenn die Karte aus der gewählten Stufe verschwindet', async () => {
+    daten.push(bewerbung(6, { titel: 'Applikationsentwickler/-in', status: 'dossier_bereit', beworben_am: null }));
     const user = userEvent.setup();
     zeige();
-    const knopf = await screen.findByRole('button', { name: /^Als beworben markieren/ });
-    knopf.focus();
+    await screen.findByRole('group', { name: 'Ablauf der Bewerbungen' });
+    await user.click(stufe('Dossier bereit'));
+    screen.getByRole('button', { name: /^Als beworben markieren: Junior/ }).focus();
     await user.keyboard('{Enter}');
-    const titel = await waitFor(() => within(spalte('Beworben')).getByRole('button', { name: 'Junior Softwareentwickler/-in' }));
-    await waitFor(() => expect(titel).toHaveFocus());
+    await waitFor(() => expect(titel('Dossier bereit')).toEqual(['Applikationsentwickler/-in']));
+    expect(screen.getByRole('heading', { level: 2, name: /^Dossier bereit/ })).toHaveFocus();
   });
 
-  it('nimmt den Fokus nicht zurück, wenn das Speichern scheitert und er anderswo ist', async () => {
-    api({ patchFehler: { status: 500, fehler: 'Kaputt' } });
+  it('zeigt wieder alle Stellen, wenn die gewählte Stufe leer wird', async () => {
     const user = userEvent.setup();
     zeige();
-    await user.click(await screen.findByRole('button', { name: /^Als beworben markieren/ }));
-    await screen.findByText(/konnte nicht verschoben werden/);
-    expect(within(spalte('Dossier bereit')).getByRole('button', { name: 'Junior Softwareentwickler/-in' })).toBeInTheDocument();
+    await screen.findByRole('group', { name: 'Ablauf der Bewerbungen' });
+    await user.click(stufe('Dossier bereit'));
+    await user.click(screen.getByRole('button', { name: /^Als beworben markieren/ }));
+    await waitFor(() => expect(titel('Alle Stellen')).toHaveLength(5));
+    expect(screen.queryByRole('button', { name: /^Dossier bereit/ })).not.toBeInTheDocument();
   });
 
-  it('verschiebt per Ziehen dasselbe wie der Knopf', async () => {
-    zeige();
-    const karte = (await screen.findByRole('button', { name: 'Junior Softwareentwickler/-in' })).closest('li')!;
-    const ziel = spalte('Beworben');
-    fireEvent.dragStart(karte.querySelector('.bw-griff')!);
-    fireEvent.dragOver(ziel);
-    expect(ziel).toHaveAttribute('data-ziel');
-    fireEvent.drop(ziel);
-    await waitFor(() => expect(patches()).toEqual([['/api/v1/jobs/2', { status: 'beworben' }]]));
-  });
-
-  it('Ziehen auf «Gespräch» speichert sofort mit Datum jetzt und ohne Dialog', async () => {
-    zeige();
-    const karte = (await screen.findByRole('button', { name: 'ICT Supporter/-in' })).closest('li')!;
-    fireEvent.dragStart(karte.querySelector('.bw-griff')!);
-    fireEvent.drop(spalte('Gespräch'));
-    await waitFor(() =>
-      expect(patches()).toEqual([['/api/v1/jobs/1', { status: 'gespraech', antwort_am: JETZT.toISOString() }]]),
-    );
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(await screen.findByText('Seewarte Energie AG ist jetzt bei «Gespräch».')).toBeInTheDocument();
-  });
-
-  it('lässt sich nur am Griff ziehen, nicht an der ganzen Karte', async () => {
-    zeige();
-    const karte = (await screen.findByRole('button', { name: 'Junior Softwareentwickler/-in' })).closest('li')!;
-    expect(karte).not.toHaveAttribute('draggable');
-    expect(karte.querySelector('.bw-griff')).toHaveAttribute('draggable', 'true');
-  });
-
-  it('«Entschieden» nimmt keine gezogenen Karten an: Zusage oder Absage wählt man mit dem Knopf', async () => {
-    zeige();
-    const karte = (await screen.findByRole('button', { name: 'Full-Stack-Entwickler/-in' })).closest('li')!;
-    fireEvent.dragStart(karte.querySelector('.bw-griff')!);
-    fireEvent.dragOver(spalte('Entschieden'));
-    expect(spalte('Entschieden')).not.toHaveAttribute('data-ziel');
-    fireEvent.drop(spalte('Entschieden'));
-    expect(patches()).toEqual([]);
-  });
-
-  it('meldet einen Fehler beim Verschieben, ohne die Tafel zu ersetzen', async () => {
+  it('meldet einen Fehler beim Statuswechsel, und der alte Status gilt wieder', async () => {
     api({ patchFehler: { status: 500, fehler: 'Da ist etwas kaputtgegangen' } });
     const user = userEvent.setup();
     zeige();
     await user.click(await screen.findByRole('button', { name: /^Als beworben markieren/ }));
     expect(await screen.findByText(/konnte nicht verschoben werden\. Da ist etwas kaputtgegangen/)).toBeInTheDocument();
-    expect(within(spalte('Dossier bereit')).getByRole('button', { name: 'Junior Softwareentwickler/-in' })).toBeInTheDocument();
+    expect(stufe('Dossier bereit')).toHaveTextContent('Dossier bereit 1');
   });
 });
 
@@ -264,7 +254,7 @@ describe('Seitenpanel', () => {
     expect(within(panel).queryByRole('textbox')).not.toBeInTheDocument();
   });
 
-  it('«Status ändern» ersetzt das Ziehen für alle Spalten', async () => {
+  it('«Status ändern» geht in jede Stufe', async () => {
     const user = userEvent.setup();
     zeige();
     await user.click(await screen.findByRole('button', { name: 'ICT Supporter/-in' }));
@@ -283,7 +273,7 @@ describe('Zeitachse', () => {
     const bild = screen.getByRole('img', { name: /^ICT Supporter\/-in: Dossier 03\.12\.2026 bis 10\.12\.2026, Wartet auf Antwort .*Du bist dran/ });
     expect(bild).toBeInTheDocument();
     expect(screen.getByRole('list', { name: 'Legende' })).toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: /^Beworben/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Ablauf der Bewerbungen' })).not.toBeInTheDocument();
   });
 });
 

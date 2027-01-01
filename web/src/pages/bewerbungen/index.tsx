@@ -5,21 +5,21 @@ import { VonHandDialog } from '../nachweis/Dialoge';
 import { ModusHinweis } from '../versand/Modus';
 import { Sammelfreigabe } from '../versand/Sammelfreigabe';
 import './bewerbungen.css';
+import { Ablauf } from './Ablauf';
 import { Detail } from './Detail';
 import { JetztDran } from './JetztDran';
 import { Monatsstand } from './Monatsstand';
-import { Tafel } from './Tafel';
 import { Zusage } from './Zusage';
 import { Zeitachse } from './Zeitachse';
 import { SPALTEN_NAMEN, firmaOderTitel, istBereit, patchFuerStatus } from './logik';
 
-type Ansicht = 'tafel' | 'zeitachse';
+type Ansicht = 'ablauf' | 'zeitachse';
 const ANSICHTEN = [
-  { wert: 'tafel', label: 'Tafel' },
+  { wert: 'ablauf', label: 'Ablauf' },
   { wert: 'zeitachse', label: 'Zeitachse' },
 ] as const;
 
-/** Die Tafel lädt still nach, damit sie nach Änderungen auf anderem Weg (Mail, Stelle) nicht veraltet. */
+/** Die Seite lädt still nach, damit sie nach Änderungen auf anderem Weg (Mail, Stelle) nicht veraltet. */
 const NACHLADEN_MS = 60_000;
 /** Solange eine Mail unterwegs ist. */
 const UNTERWEGS_MS = 5000;
@@ -42,16 +42,14 @@ export default function BewerbungenSeite({ uhr = echteUhr }: { uhr?: () => Date 
   const soll = stand.daten?.some((b) => b.versand?.stand === 'laeuft') ? UNTERWEGS_MS : NACHLADEN_MS;
   if (soll !== takt) setTakt(soll);
   const [sammelt, setSammelt] = useState(false);
-  const [ansicht, setAnsicht] = useState<Ansicht>('tafel');
+  const [ansicht, setAnsicht] = useState<Ansicht>('ablauf');
   const [offenId, setOffenId] = useState<number | null>(null);
   const [vonHand, setVonHand] = useState<Bewerbung | null>(null);
   const [version, setVersion] = useState(0);
   const jetzt = uhr(); // bei jedem Zeichnen neu, damit «seit 12 Tagen» stimmt
-  // Verschobene Karten stehen sofort am Ziel (optimistisch). Fehlschlag: Eintrag weg, die Karte gleitet zurück.
+  // Ein neuer Status gilt sofort (optimistisch). Fehlschlag: Eintrag weg, der alte gilt wieder.
   // Gilt, solange das Speichern läuft, und danach nur bis die Liste neu geladen ist (`basis` ist dann überholt).
   const [ziele, setZiele] = useState<ReadonlyMap<number, { ziel: Status; basis: unknown; gespeichert: boolean }>>(new Map());
-  // Wessen Statuswechsel diese Person ausgelöst hat: nur dafür bewegt sich die Tafel, nie beim stillen Nachladen.
-  const [ausgeloest] = useState(() => new Set<number>());
   const [zusage, setZusage] = useState<{ b: Bewerbung; vorher: Status; nr: number } | null>(null);
   const zusagen = useRef(0);
 
@@ -94,26 +92,20 @@ export default function BewerbungenSeite({ uhr = echteUhr }: { uhr?: () => Date 
         aktion: {
           label: 'Rückgängig',
           onClick: () => {
-            ausgeloest.add(b.id); // die Karte gleitet auch beim Rückgängig zurück
             jobAendern(b.id, { status: alt, status_notiz: 'Rückgängig gemacht' })
               .then(neuLaden)
-              .catch((e: unknown) => {
-                ausgeloest.delete(b.id);
-                toast.zeige({ text: `Rückgängig hat nicht geklappt. ${fehlerText(e)}` });
-              });
+              .catch((e: unknown) => toast.zeige({ text: `Rückgängig hat nicht geklappt. ${fehlerText(e)}` }));
           },
         },
       });
     }
   }
 
-  /** Ein Klick oder Ziehen: Status wechseln, Datum ist jetzt, danach «Rückgängig». */
+  /** Ein Klick: Status wechseln, Datum ist jetzt, danach «Rückgängig». */
   function verschieben(b: Bewerbung, ziel: Status) {
     if (ziel === b.status) return;
-    ausgeloest.add(b.id);
     setZiele((m) => new Map(m).set(b.id, { ziel, basis: stand.daten, gespeichert: false }));
     speichern(b, patchFuerStatus(ziel, b, jetzt)).catch((e: unknown) => {
-      ausgeloest.add(b.id); // auch das Zurückgleiten zeigt sich
       setZiele((m) => {
         const n = new Map(m);
         n.delete(b.id);
@@ -174,8 +166,8 @@ export default function BewerbungenSeite({ uhr = echteUhr }: { uhr?: () => Date 
               <Button onClick={() => setSammelt(true)}>Zusammen freigeben</Button>
             </div>
           )}
-          {ansicht === 'tafel' ? (
-            <Tafel liste={liste} jetzt={jetzt} onOeffnen={(b) => setOffenId(b.id)} onVerschieben={verschieben} ausgeloest={ausgeloest} />
+          {ansicht === 'ablauf' ? (
+            <Ablauf liste={liste} jetzt={jetzt} onOeffnen={(b) => setOffenId(b.id)} onVerschieben={verschieben} />
           ) : (
             <Zeitachse liste={liste} jetzt={jetzt} onOeffnen={(b) => setOffenId(b.id)} />
           )}

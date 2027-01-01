@@ -42,9 +42,9 @@ describe('Stand auf «Bewerbungen»', () => {
       'Lindenhof AG, noch nicht geprüft. Zum Versand',
     ]);
     expect(dran.getAllByRole('link')[0]).toHaveAttribute('href', '/bewerbungen/2/versand');
-    const spalte = within(screen.getByRole('region', { name: /^Dossier bereit/ }));
-    expect(spalte.getByText('Geplant: 30.12.2026, 08:00')).toBeInTheDocument();
-    expect(spalte.queryByText('Bereit zum Abschicken')).not.toBeInTheDocument();
+    const liste = within(screen.getByRole('region', { name: /^Alle Stellen/ }));
+    expect(liste.getByText('Geplant: 30.12.2026, 08:00')).toBeInTheDocument();
+    expect(liste.queryByText('Bereit zum Abschicken')).not.toBeInTheDocument();
   });
 
   it('zeigt im Panel Stand, Grund und den Weg zum Versand', async () => {
@@ -60,7 +60,7 @@ describe('Stand auf «Bewerbungen»', () => {
 
   it('zeigt nach dem Versand den Beleg neben «Wartet auf Antwort»', async () => {
     start([mit(1, 'Tannrain GmbH', { stand: 'verschickt', verschickt_am: '2026-12-21T11:00:00Z' }, { status: 'beworben', beworben_am: '2026-12-21T11:00:00Z' })]);
-    expect(await screen.findByText('Wartet auf Antwort')).toBeInTheDocument();
+    expect(within(await screen.findByRole('region', { name: /^Alle Stellen/ })).getByText('Wartet auf Antwort')).toBeInTheDocument();
     expect(screen.getByText('Verschickt: 21.12.2026, 12:00')).toBeInTheDocument();
   });
 });
